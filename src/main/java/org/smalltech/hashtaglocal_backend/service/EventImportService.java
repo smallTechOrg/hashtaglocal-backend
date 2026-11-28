@@ -31,11 +31,12 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>Key behaviours:
  *
  * <ul>
- *   <li>Events with a blank {@code name}, no {@code startTime} or no image are skipped. scraper0
- *       returns the site's own image link (never a copy), and a signed link expires ({@code
- *       image_expires_at}), so the image is copied to GCS here, during the import. An item whose
- *       image can't be copied is skipped and counted in {@link ImportResult#imageSkipped()}; the
- *       rest of the batch is imported. Every new event gets a PENDING approval row.
+ *   <li>Events with a blank {@code name} or no {@code startTime} are skipped. The image is
+ *       optional: scraper0 returns the site's own image link (never a copy), and a signed link
+ *       expires ({@code image_expires_at}), so the image is copied to GCS here, during the import.
+ *       An item with no image, or whose image can't be copied, is imported without a picture (no
+ *       default image) and counted in {@link ImportResult#withoutImage()}. Every new event gets a
+ *       PENDING approval row.
  *   <li>Deduplication: a scraper0 item whose id is already in {@code external_id} is skipped, and
  *       so is an event with the same {@code name} + {@code startTime} as an existing row.
  *   <li>Geocoding (address → lat/lng) is NOT performed here. The {@code location_id} field is left
@@ -66,11 +67,11 @@ public class EventImportService {
   private final EventApprovalRepository eventApprovalRepository;
 
   /**
-   * Outcome of one import: events saved, and items left out because their image could not be copied
-   * (an expired signed link, a download or upload failure). Those are picked up by a later run,
-   * when scraper0 returns a fresh link.
+   * Outcome of one import: events saved, and how many of them were saved without a picture (no
+   * image link, or one that could not be copied: an expired signed link, a download or upload
+   * failure).
    */
-  public record ImportResult(int imported, int imageSkipped) {
+  public record ImportResult(int imported, int withoutImage) {
     public static final ImportResult NONE = new ImportResult(0, 0);
   }
 
@@ -97,8 +98,7 @@ public class EventImportService {
    * EventPortalModel#WEB}; {@code source_site_id} keeps the site. The type is the item's {@code
    * category}, {@code OTHER} when it is not an {@link EventTypeModel}.
    *
-   * @return the number of events saved, and of items skipped because their image could not be
-   *     copied
+   * @return the number of events saved, and how many of them have no picture
    */
   @Transactional
   public ImportResult importItems(String siteId, List<Item> items) {
@@ -118,7 +118,7 @@ public class EventImportService {
         continue;
       }
       LocalDateTime start = parseTime(d.startTime());
-      if (!hasRequiredFields(d.name(), start, d.image())) {
+      if (!hasRequiredFields(d.name(), start)) {
         continue;
       }
       String link = firstNonBlank(d.link(), d.sourceUrl());
@@ -155,17 +155,13 @@ public class EventImportService {
     return saveNew(candidates, items.size());
   }
 
-  private boolean hasRequiredFields(String name, LocalDateTime startTime, String image) {
+  private boolean hasRequiredFields(String name, LocalDateTime startTime) {
     if (name == null || name.isBlank()) {
       log.debug("Skipping event with blank name");
       return false;
     }
     if (startTime == null) {
       log.debug("Skipping event '{}' — startTime is null", name);
-      return false;
-    }
-    if (image == null || image.isBlank()) {
-      log.debug("Skipping event '{}' — image is null or blank", name);
       return false;
     }
     return true;
@@ -177,7 +173,7 @@ public class EventImportService {
    */
   private ImportResult saveNew(List<Candidate> candidates, int received) {
     List<EventEntity> toSave = new ArrayList<>();
-    int imageSkipped = 0;
+    int withoutImage = 0;
 
     for (Candidate c : candidates) {
       try {
@@ -187,11 +183,10 @@ public class EventImportService {
         }
 
         // Download the image from the site's link, upload to GCS, and persist a MediaEntity row.
-        // Skip the event if the image can't be stored — an event without a valid image is unusable.
-        MediaEntity media = copyImage(c);
+        // No image, or one that can't be stored: the event is imported without a picture.
+        MediaEntity media = c.image() == null || c.image().isBlank() ? null : copyImage(c);
         if (media == null) {
-          imageSkipped++;
-          continue;
+          withoutImage++;
         }
 
         toSave.add(toEntity(c, media));
@@ -216,13 +211,12 @@ public class EventImportService {
     eventApprovalRepository.saveAll(approvals);
 
     log.info(
-        "Imported {} new events ({} received, {} skipped, {} of them for an image that could not be"
-            + " copied)",
+        "Imported {} new events ({} received, {} skipped, {} imported without a picture)",
         toSave.size(),
         received,
         received - toSave.size(),
-        imageSkipped);
-    return new ImportResult(toSave.size(), imageSkipped);
+        withoutImage);
+    return new ImportResult(toSave.size(), withoutImage);
   }
 
   /** The stored image, or null (logged) when it could not be downloaded or uploaded. */
@@ -236,7 +230,7 @@ public class EventImportService {
     }
     if (media == null) {
       log.warn(
-          "Skipping event '{}' ({}) — image could not be copied: {}",
+          "Importing event '{}' ({}) without a picture — image could not be copied: {}",
           c.name(),
           c.externalId(),
           reason);

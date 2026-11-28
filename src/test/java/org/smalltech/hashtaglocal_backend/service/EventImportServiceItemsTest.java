@@ -205,7 +205,7 @@ class EventImportServiceItemsTest {
   }
 
   @Test
-  @DisplayName("Items without an image, a name or a start time are skipped")
+  @DisplayName("Items without a name or a start time are skipped; a missing image is allowed")
   void requiredFields() {
     int count =
         importedCount(
@@ -219,19 +219,26 @@ class EventImportServiceItemsTest {
                 new Item("no_data", null, null),
                 item("ok", data("E", START, "https://img/ok", "OTHER"))));
 
-    assertThat(count).isEqualTo(1);
-    assertThat(saved()).extracting(EventEntity::getExternalId).containsExactly("ok");
+    assertThat(count).isEqualTo(3);
+    assertThat(saved())
+        .extracting(EventEntity::getExternalId)
+        .containsExactly("no_image", "blank_image", "ok");
+    assertThat(saved())
+        .filteredOn(e -> !"ok".equals(e.getExternalId()))
+        .allMatch(e -> e.getMedia() == null);
     verify(eventImageService, never()).downloadAndStore(null);
+    verify(eventImageService, never()).downloadAndStore(" ");
   }
 
   @Test
-  @DisplayName("An item whose image cannot be copied to GCS is skipped")
-  void imageCopyFailureSkips() {
+  @DisplayName("An item whose image cannot be copied is imported without a picture")
+  void imageCopyFailureImportsWithoutPicture() {
     when(eventImageService.downloadAndStore("https://img/itm_1")).thenReturn(null);
 
     ImportResult result = eventImportService.importItems("karmana-in", List.of(item("itm_1")));
 
-    assertThat(result).isEqualTo(new ImportResult(0, 1));
+    assertThat(result).isEqualTo(new ImportResult(1, 1));
+    assertThat(saved()).singleElement().satisfies(e -> assertThat(e.getMedia()).isNull());
   }
 
   @Test
@@ -245,19 +252,21 @@ class EventImportServiceItemsTest {
         eventImportService.importItems(
             "teameverest-ngo", List.of(item("itm_gone"), item("itm_ok"), item("itm_null")));
 
-    assertThat(result).isEqualTo(new ImportResult(1, 2));
-    assertThat(saved()).extracting(EventEntity::getExternalId).containsExactly("itm_ok");
+    assertThat(result).isEqualTo(new ImportResult(3, 2));
+    assertThat(saved())
+        .extracting(EventEntity::getExternalId)
+        .containsExactly("itm_gone", "itm_ok", "itm_null");
   }
 
   @Test
-  @DisplayName("Items skipped for other reasons are not counted as image failures")
-  void otherSkipsAreNotImageSkips() {
+  @DisplayName("Skipped items are not counted as imported without a picture")
+  void skippedItemsAreNotCountedAsWithoutImage() {
     when(eventRepository.existsByExternalId("itm_old")).thenReturn(true);
 
     ImportResult result =
         eventImportService.importItems(
             "karmana-in",
-            List.of(item("itm_old"), item("no_image", data("A", START, null, "OTHER"))));
+            List.of(item("itm_old"), item("no_name", data(" ", START, null, "OTHER"))));
 
     assertThat(result).isEqualTo(new ImportResult(0, 0));
   }

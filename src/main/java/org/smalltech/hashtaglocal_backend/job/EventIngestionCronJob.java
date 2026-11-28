@@ -87,7 +87,7 @@ public class EventIngestionCronJob {
 
       String status =
           result.complete() ? EventSourceEntity.STATUS_OK : EventSourceEntity.STATUS_PARTIAL;
-      String note = note(result, outcome.imageSkipped());
+      String note = note(result, outcome.withoutImage());
       eventSourceService.recordRun(source.getId(), status, note, itemCount, imported);
       log.info(
           "Event source {}: {} items, {} imported, status {}{}",
@@ -116,13 +116,13 @@ public class EventIngestionCronJob {
   }
 
   /** Warnings worth showing next to an ok/partial run, or null. */
-  private static String note(ReadResult result, int imageSkipped) {
+  private static String note(ReadResult result, int withoutImage) {
     List<String> notes = new ArrayList<>();
-    if (imageSkipped > 0) {
+    if (withoutImage > 0) {
       notes.add(
-          imageSkipped
-              + (imageSkipped == 1 ? " item" : " items")
-              + " skipped: the image could not be copied (expired link or download failure)");
+          withoutImage
+              + (withoutImage == 1 ? " event" : " events")
+              + " imported without a picture (no image, or it could not be copied)");
     }
     if (!result.complete()) {
       notes.add("scraper0 was still refreshing at the timeout");
