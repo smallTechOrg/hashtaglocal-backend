@@ -29,6 +29,33 @@ public class EventGeocodingService {
 
   private static final long DELAY_BETWEEN_REQUESTS_MS = 100;
 
+  /**
+   * Pins an event at coordinates its site published: one reverse lookup for the place name and
+   * locality, no address geocoding. Never throws; false leaves the event for {@link #run()}.
+   */
+  public boolean locateAt(EventEntity event, double lat, double lng) {
+    try {
+      var metadata = geocodingService.reverseGeocode(lat, lng);
+      Location location =
+          locationService.createAndSaveLocation(
+              lat,
+              lng,
+              metadata != null ? geocodingService.metadataToMap(metadata) : null,
+              metadata != null ? metadata.getName() : null);
+      if (location == null) {
+        return false;
+      }
+      event.setLocation(location);
+      eventRepository.save(event);
+      log.info(
+          "Located event id={} at the site's coordinates: lat={}, lng={}", event.getId(), lat, lng);
+      return true;
+    } catch (Exception e) {
+      log.warn("Could not pin event id={} at {},{}: {}", event.getId(), lat, lng, e.getMessage());
+      return false;
+    }
+  }
+
   public boolean geocodeSingle(EventEntity event) {
     try {
       GoogleMapsGeocodingService.ForwardGeocodeResult result =
@@ -60,7 +87,11 @@ public class EventGeocodingService {
   }
 
   public GeocodingResult run() {
-    List<EventEntity> events = eventRepository.findByLocationIsNullAndAddressIsNotNull();
+    // Online events and placeholders ("To be conveyed") name no place: never sent to the geocoder.
+    List<EventEntity> events =
+        eventRepository.findByLocationIsNullAndAddressIsNotNull().stream()
+            .filter(e -> !EventAddresses.isMissing(e.getAddress()))
+            .toList();
     log.info("Found {} events without a geocoded location", events.size());
 
     int success = 0;
