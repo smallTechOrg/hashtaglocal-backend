@@ -7,11 +7,12 @@ import jakarta.validation.constraints.Size;
 
 /**
  * Body of {@code POST /admin/event-sources} and {@code PUT /admin/event-sources/{id}} (snake_case
- * on the wire). {@code action} defaults to {@code fetch_events}, {@code include_online} to false,
+ * on the wire). The site identifies the source: {@code name} is optional and defaults to the {@code
+ * site_id}. {@code action} defaults to {@code fetch_events}, {@code include_online} to false,
  * {@code freshness_hours} to {@code scraper0.freshness-hours} and {@code enabled} to true.
  */
 public record EventSourceInput(
-    @NotBlank(message = "name is required") @Size(max = 200) String name,
+    @Size(max = 200) String name,
     @NotBlank(message = "site_id is required") @Size(max = 255) String siteId,
     @Size(max = 100) String action,
     String eventFilter,

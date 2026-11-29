@@ -181,8 +181,9 @@ public class EventSourceService {
   }
 
   private void apply(EventSourceEntity source, EventSourceInput input, boolean creating) {
-    source.setName(input.name().trim());
     source.setSiteId(input.siteId().trim());
+    // The site is the source's identity; a name is only kept when one is given.
+    source.setName(notBlank(input.name()) ? input.name().trim() : source.getSiteId());
     source.setAction(
         notBlank(input.action()) ? input.action().trim() : EventSourceEntity.DEFAULT_ACTION);
     source.setEventFilter(blankToNull(input.eventFilter()));

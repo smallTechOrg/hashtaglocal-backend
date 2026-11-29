@@ -68,6 +68,18 @@ class EventSourceServiceTest {
   }
 
   @Test
+  void nameIsOptionalAndDefaultsToTheSite() {
+    EventSourceData created =
+        service.create(
+            new EventSourceInput(null, " allevents-in ", null, null, null, null, null, null));
+    assertThat(created.name()).isEqualTo("allevents-in");
+
+    EventSourceData blank =
+        service.create(new EventSourceInput("  ", "luma-com", null, null, null, null, null, null));
+    assertThat(blank.name()).isEqualTo("luma-com");
+  }
+
+  @Test
   void createRefusesADuplicateSiteAndAction() {
     when(repository.existsBySiteIdAndAction("karmana-in", "fetch_events")).thenReturn(true);
 
