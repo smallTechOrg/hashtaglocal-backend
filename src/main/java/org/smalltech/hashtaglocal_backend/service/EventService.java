@@ -14,6 +14,7 @@ import org.smalltech.hashtaglocal_backend.entity.Locality;
 import org.smalltech.hashtaglocal_backend.entity.Location;
 import org.smalltech.hashtaglocal_backend.entity.MediaEntity;
 import org.smalltech.hashtaglocal_backend.model.EventApprovalStatus;
+import org.smalltech.hashtaglocal_backend.model.EventPortalModel;
 import org.smalltech.hashtaglocal_backend.model.response.EventData;
 import org.smalltech.hashtaglocal_backend.repository.EventApprovalRepository;
 import org.smalltech.hashtaglocal_backend.repository.EventRepository;
@@ -107,6 +108,20 @@ public class EventService {
   }
 
   /**
+   * The portal to show: the named portals as before, and for {@link EventPortalModel#WEB} (any
+   * scraper0 site added in Ops) the site itself, e.g. "karmana-in", not the generic "WEB".
+   */
+  static String portalName(EventEntity entity) {
+    EventPortalModel portal = entity.getPortal();
+    if (portal == EventPortalModel.WEB
+        && entity.getSourceSiteId() != null
+        && !entity.getSourceSiteId().isBlank()) {
+      return entity.getSourceSiteId();
+    }
+    return portal != null ? portal.name() : null;
+  }
+
+  /**
    * Converts a database {@link EventEntity} into the API response model {@link EventData}.
    *
    * <p>Extracts lat/lng from the PostGIS Point stored in the linked {@link Location}. If no
@@ -140,7 +155,7 @@ public class EventService {
         .name(entity.getName())
         .organisation(entity.getOrganisation())
         .imageUrl(imageUrl)
-        .portal(entity.getPortal() != null ? entity.getPortal().name() : null)
+        .portal(portalName(entity))
         .type(entity.getType() != null ? entity.getType().name() : null)
         .startTime(entity.getStartTime())
         .endTime(entity.getEndTime())
