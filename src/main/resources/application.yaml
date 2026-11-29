@@ -194,10 +194,6 @@ bulletin:
     provider: ${BULLETIN_WEATHER_PROVIDER:open-meteo}
     open-meteo:
       url: ${BULLETIN_OPEN_METEO_URL:https://api.open-meteo.com/v1/forecast}
-  ai:
-    # Spaces the weather summary / quiz explanation calls to the AI provider, so the daily run
-    # over every locality stays under the provider's per-minute limit.
-    requests-per-minute: ${BULLETIN_AI_REQUESTS_PER_MINUTE:12}
 
 # All AI (quizzes, bulletin texts, feed moderation) uses the provider an admin saves in the Ops
 # Dashboard (AI Provider page; ai.config below).
@@ -209,6 +205,10 @@ bulletin:
 # Each key must come from a separate account/org (Gemini: separate Google Cloud project),
 # otherwise the keys share one quota.
 ai:
+  # Spaces every AI call (bulletin texts, feed moderation, quizzes) to the AI provider together,
+  # so the daily bulletin run plus incoming posts stay under the provider's per-minute limit.
+  # 0 turns spacing off. BULLETIN_AI_REQUESTS_PER_MINUTE is the old name, still read.
+  requests-per-minute: ${AI_REQUESTS_PER_MINUTE:${BULLETIN_AI_REQUESTS_PER_MINUTE:12}}
   quiz:
     chain:
       - provider: anthropic

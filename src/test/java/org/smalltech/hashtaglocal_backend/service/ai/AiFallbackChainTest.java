@@ -2,20 +2,27 @@ package org.smalltech.hashtaglocal_backend.service.ai;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.smalltech.hashtaglocal_backend.service.ai.AiFallbackChain.AiCompletion;
+import org.springframework.web.client.RestClient;
 
 class AiFallbackChainTest {
 
@@ -24,6 +31,13 @@ class AiFallbackChainTest {
   private final FakeProvider claude = new FakeProvider("anthropic");
   private final FakeProvider groq = new FakeProvider("groq");
   private final FakeProvider gemini = new FakeProvider("gemini");
+  private final List<Duration> slept = new ArrayList<>();
+  // "Sleeping" just moves the clock on, so cooldowns end without the test really waiting.
+  private final AiFallbackChain.Sleeper sleeper =
+      duration -> {
+        slept.add(duration);
+        clock.advance(duration);
+      };
 
   @Test
   void triesBestModelOnEveryKeyThenNextModelThenNextProvider() {
@@ -158,6 +172,108 @@ class AiFallbackChainTest {
   }
 
   @Test
+  void envChainWaitsOutAShortRateLimitAndRetries() {
+    AiFallbackChain chain = chain(level("groq", "llama", "g1"));
+    groq.failOnce(
+        "g1", "llama", AiResult.failure(AiFailure.RATE_LIMITED, Duration.ofSeconds(3), ""));
+    groq.answer("g1", "llama", "ok");
+
+    assertEquals("ok", chain.complete("p", 100).orElseThrow().text());
+    assertEquals(List.of("groq:g1:llama", "groq:g1:llama"), calls);
+    assertEquals(List.of(Duration.ofSeconds(3)), slept);
+  }
+
+  @Test
+  void envChainDoesNotWaitForALongCooldown() {
+    AiFallbackChain chain = chain(level("groq", "llama", "g1"));
+    groq.failOnce(
+        "g1", "llama", AiResult.failure(AiFailure.RATE_LIMITED, Duration.ofSeconds(60), ""));
+    groq.answer("g1", "llama", "ok");
+
+    assertFalse(chain.complete("p", 100).isPresent());
+    assertEquals(List.of("groq:g1:llama"), calls);
+    assertTrue(slept.isEmpty());
+  }
+
+  @Test
+  void envChainDoesNotWaitWhenASlotFailedWithoutCooldown() {
+    AiFallbackChain chain = chain(level("groq", "llama", "g1"), level("gemini", "flash", "m1"));
+    groq.failOnce(
+        "g1", "llama", AiResult.failure(AiFailure.RATE_LIMITED, Duration.ofSeconds(3), ""));
+    gemini.fail("m1", "flash", AiResult.failure(AiFailure.INVALID_RESPONSE, "empty"));
+
+    assertFalse(chain.complete("p", 100).isPresent());
+    assertTrue(slept.isEmpty(), "gemini can be tried now, so waiting for groq would not help");
+  }
+
+  @Test
+  void dashboardProviderRetriesARateLimitAfterItsRetryAfter() {
+    FakeDashboard dashboard = new FakeDashboard();
+    dashboard.replies.add(AiResult.failure(AiFailure.RATE_LIMITED, Duration.ofSeconds(7), "429"));
+    dashboard.replies.add(AiResult.success("ok"));
+
+    assertEquals("ok", dashboardChain(dashboard, 0).complete("p", 100).orElseThrow().text());
+    assertEquals(2, dashboard.calls);
+    assertEquals(List.of(Duration.ofSeconds(7)), slept);
+  }
+
+  @Test
+  void dashboardProviderUsesTheDefaultWaitWithoutARetryAfter() {
+    FakeDashboard dashboard = new FakeDashboard();
+    dashboard.replies.add(AiResult.failure(AiFailure.RATE_LIMITED, "429"));
+    dashboard.replies.add(AiResult.success("ok"));
+
+    dashboardChain(dashboard, 0).complete("p", 100);
+    assertEquals(List.of(AiFallbackChain.DEFAULT_RETRY_WAIT), slept);
+  }
+
+  @Test
+  void dashboardProviderGivesUpWhenAskedToWaitTooLong() {
+    FakeDashboard dashboard = new FakeDashboard();
+    dashboard.replies.add(AiResult.failure(AiFailure.RATE_LIMITED, Duration.ofSeconds(60), "429"));
+
+    AiProviderException e =
+        assertThrows(
+            AiProviderException.class, () -> dashboardChain(dashboard, 0).complete("p", 100));
+    assertEquals(AiFailure.RATE_LIMITED, e.getFailure());
+    assertEquals(1, dashboard.calls);
+    assertTrue(slept.isEmpty());
+  }
+
+  @Test
+  void dashboardProviderStopsAfterMaxAttempts() {
+    FakeDashboard dashboard = new FakeDashboard();
+    dashboard.otherwise = AiResult.failure(AiFailure.RATE_LIMITED, Duration.ofSeconds(2), "429");
+
+    assertThrows(AiProviderException.class, () -> dashboardChain(dashboard, 0).complete("p", 100));
+    assertEquals(AiFallbackChain.MAX_ATTEMPTS, dashboard.calls);
+  }
+
+  @Test
+  void dashboardProviderDoesNotRetryOtherFailures() {
+    FakeDashboard dashboard = new FakeDashboard();
+    dashboard.otherwise = AiResult.keyFailure(AiFailure.AUTH_FAILED, "401");
+
+    assertThrows(AiProviderException.class, () -> dashboardChain(dashboard, 0).complete("p", 100));
+    assertEquals(1, dashboard.calls);
+    assertTrue(slept.isEmpty());
+  }
+
+  @Test
+  void spacesEveryCallToTheConfiguredRate() {
+    FakeDashboard dashboard = new FakeDashboard();
+    dashboard.otherwise = AiResult.success("ok");
+    AiFallbackChain chain = dashboardChain(dashboard, 60); // one call a second
+
+    chain.complete("p", 100);
+    chain.complete(new AiRequest("rules", "post", 100, 0.0));
+    chain.complete("p", 100);
+
+    assertEquals(3, dashboard.calls);
+    assertEquals(List.of(Duration.ofSeconds(1), Duration.ofSeconds(1)), slept);
+  }
+
+  @Test
   void levelsWithoutKeysOrModelsOrUnknownProvidersAreSkipped() {
     AiFallbackChain chain =
         chain(
@@ -174,7 +290,45 @@ class AiFallbackChainTest {
   private AiFallbackChain chain(QuizAiProperties.Level... levels) {
     QuizAiProperties properties = new QuizAiProperties();
     properties.setChain(List.of(levels));
-    return new AiFallbackChain(properties, List.of(claude, groq, gemini), clock);
+    return new AiFallbackChain(properties, List.of(claude, groq, gemini), clock, sleeper);
+  }
+
+  /** A chain whose Ops Dashboard connection is {@code dashboard}. */
+  private AiFallbackChain dashboardChain(FakeDashboard dashboard, int requestsPerMinute) {
+    AiConfigResolver resolver = mock(AiConfigResolver.class);
+    when(resolver.active())
+        .thenReturn(
+            Optional.of(
+                new AiConfigResolver.ActiveAiConfig(
+                    "claude", "https://api.example.com/v1", "m", "key-12345678")));
+    return new AiFallbackChain(
+        new QuizAiProperties(),
+        List.of(),
+        resolver,
+        null,
+        dashboard,
+        clock,
+        requestsPerMinute,
+        sleeper);
+  }
+
+  /**
+   * The Ops Dashboard connection: answers with {@link #replies} in order, then {@link #otherwise}.
+   */
+  private static class FakeDashboard extends OpenAiCompatibleClient {
+    final Deque<AiResult> replies = new ArrayDeque<>();
+    AiResult otherwise = AiResult.failure(AiFailure.TRANSIENT, "not scripted");
+    int calls;
+
+    FakeDashboard() {
+      super(RestClient.builder(), new ObjectMapper());
+    }
+
+    @Override
+    public AiResult call(String endpoint, String model, String apiKey, AiRequest request) {
+      calls++;
+      return replies.isEmpty() ? otherwise : replies.poll();
+    }
   }
 
   private static QuizAiProperties.Level level(String provider, String models, String keys) {
@@ -189,6 +343,7 @@ class AiFallbackChainTest {
   private class FakeProvider implements AiProvider {
     private final String name;
     private final Map<String, AiResult> scripted = new HashMap<>();
+    private final Map<String, Deque<AiResult>> once = new HashMap<>();
     private AiResult otherwise = AiResult.failure(AiFailure.TRANSIENT, "not scripted");
 
     FakeProvider(String name) {
@@ -203,6 +358,11 @@ class AiFallbackChainTest {
       scripted.put(key + ":" + model, result);
     }
 
+    /** {@code result} for the next call to this key+model only. */
+    void failOnce(String key, String model, AiResult result) {
+      once.computeIfAbsent(key + ":" + model, k -> new ArrayDeque<>()).add(result);
+    }
+
     void failAlways(AiResult result) {
       otherwise = result;
     }
@@ -215,6 +375,10 @@ class AiFallbackChainTest {
     @Override
     public AiResult call(String model, String apiKey, String prompt, int maxTokens) {
       calls.add(name + ":" + apiKey + ":" + model);
+      Deque<AiResult> next = once.get(apiKey + ":" + model);
+      if (next != null && !next.isEmpty()) {
+        return next.poll();
+      }
       return scripted.getOrDefault(apiKey + ":" + model, otherwise);
     }
   }

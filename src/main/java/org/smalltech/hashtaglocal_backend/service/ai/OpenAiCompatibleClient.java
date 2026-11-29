@@ -2,6 +2,7 @@ package org.smalltech.hashtaglocal_backend.service.ai;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -23,7 +24,8 @@ import org.springframework.web.client.RestClientResponseException;
  *   <li>A base URL ({@code https://host/v1}) gets {@code /chat/completions} appended; a full URL is
  *       used as is.
  *   <li>Sends {@code max_tokens}. If the server asks for {@code max_completion_tokens} instead (as
- *       OpenAI's reasoning models do), retries once with that.
+ *       OpenAI's reasoning models do), retries once with that. Likewise, a {@code temperature} the
+ *       model does not accept is dropped and the call retried once.
  *   <li>Strips {@code <think>...</think>} blocks that reasoning models put before the answer, so
  *       the quiz parser sees only the answer.
  * </ul>
@@ -52,32 +54,44 @@ public class OpenAiCompatibleClient {
 
   /** Sends one user prompt to {@code model} at {@code endpoint} using {@code apiKey}. */
   public AiResult call(String endpoint, String model, String apiKey, String prompt, int maxTokens) {
+    return call(endpoint, model, apiKey, AiRequest.of(prompt, maxTokens));
+  }
+
+  /**
+   * Sends {@code request} to {@code model} at {@code endpoint}. The system prompt goes as a {@code
+   * system} message. If the server rejects {@code max_tokens} or a non-default {@code temperature}
+   * (as OpenAI's reasoning models do), the call is retried without it.
+   */
+  public AiResult call(String endpoint, String model, String apiKey, AiRequest request) {
     if (endpoint == null || endpoint.isBlank()) {
       return AiResult.failure(AiFailure.BAD_REQUEST, "no endpoint configured");
     }
     String url = chatUrl(endpoint);
+    String tokenField = "max_tokens";
+    Double temperature = request.temperature();
     String raw;
-    try {
-      raw = send(url, apiKey, body(model, prompt, maxTokens, "max_tokens"));
-    } catch (RestClientResponseException e) {
-      String errorBody = e.getResponseBodyAsString();
-      if (e.getStatusCode().value() == 400
-          && RestAiProvider.containsIgnoreCase(errorBody, "max_completion_tokens")) {
-        try {
-          raw = send(url, apiKey, body(model, prompt, maxTokens, "max_completion_tokens"));
-        } catch (RestClientResponseException retry) {
-          return classify(
-              retry.getStatusCode().value(),
-              retry.getResponseHeaders(),
-              retry.getResponseBodyAsString());
-        } catch (RestClientException retry) {
-          return transientFailure(retry);
+    // At most one retry for each parameter the server may reject.
+    for (int attempt = 0; ; attempt++) {
+      try {
+        raw = send(url, apiKey, body(model, request, tokenField, temperature));
+        break;
+      } catch (RestClientResponseException e) {
+        String errorBody = e.getResponseBodyAsString();
+        boolean badRequest = e.getStatusCode().value() == 400 && attempt < 2;
+        if (badRequest
+            && "max_tokens".equals(tokenField)
+            && RestAiProvider.containsIgnoreCase(errorBody, "max_completion_tokens")) {
+          tokenField = "max_completion_tokens";
+        } else if (badRequest
+            && temperature != null
+            && RestAiProvider.containsIgnoreCase(errorBody, "temperature")) {
+          temperature = null;
+        } else {
+          return classify(e.getStatusCode().value(), e.getResponseHeaders(), errorBody);
         }
-      } else {
-        return classify(e.getStatusCode().value(), e.getResponseHeaders(), errorBody);
+      } catch (RestClientException e) {
+        return transientFailure(e);
       }
-    } catch (RestClientException e) {
-      return transientFailure(e);
     }
     try {
       String text = extractText(raw);
@@ -103,15 +117,28 @@ public class OpenAiCompatibleClient {
         .body(String.class);
   }
 
-  /** The request body, with the token limit under {@code tokenField}. */
-  static Map<String, Object> body(String model, String prompt, int maxTokens, String tokenField) {
-    return Map.of(
-        "model",
-        model,
-        "messages",
-        List.of(Map.of("role", "user", "content", prompt)),
-        tokenField,
-        maxTokens);
+  /**
+   * The request body, with the token limit under {@code tokenField} and {@code temperature} only
+   * when not null.
+   */
+  static Map<String, Object> body(
+      String model, AiRequest request, String tokenField, Double temperature) {
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("model", model);
+    body.put("messages", messages(request));
+    body.put(tokenField, request.maxTokens());
+    if (temperature != null) {
+      body.put("temperature", temperature);
+    }
+    return body;
+  }
+
+  /** Chat messages: the system prompt (if any) as a {@code system} message, then the prompt. */
+  static List<Map<String, String>> messages(AiRequest request) {
+    Map<String, String> user = Map.of("role", "user", "content", request.prompt());
+    return request.hasSystem()
+        ? List.of(Map.of("role", "system", "content", request.system()), user)
+        : List.of(user);
   }
 
   /** {@code https://host/v1} → {@code https://host/v1/chat/completions}; a full URL is kept. */

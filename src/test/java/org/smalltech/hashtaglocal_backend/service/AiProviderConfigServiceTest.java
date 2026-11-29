@@ -40,6 +40,7 @@ import org.smalltech.hashtaglocal_backend.service.ai.AiFailure;
 import org.smalltech.hashtaglocal_backend.service.ai.AiFallbackChain;
 import org.smalltech.hashtaglocal_backend.service.ai.AiProvider;
 import org.smalltech.hashtaglocal_backend.service.ai.AiProviderException;
+import org.smalltech.hashtaglocal_backend.service.ai.AiRequest;
 import org.smalltech.hashtaglocal_backend.service.ai.AiResult;
 import org.smalltech.hashtaglocal_backend.service.ai.EndpointValidator;
 import org.smalltech.hashtaglocal_backend.service.ai.OpenAiCompatibleClient;
@@ -528,9 +529,9 @@ class AiProviderConfigServiceTest {
     }
 
     @Override
-    public AiResult call(String endpoint, String model, String apiKey, String prompt, int max) {
+    public AiResult call(String endpoint, String model, String apiKey, AiRequest request) {
       calls.add(endpoint + ":" + model + ":" + apiKey);
-      return next != null ? next : answer(prompt);
+      return next != null ? next : answer(request.prompt());
     }
   }
 

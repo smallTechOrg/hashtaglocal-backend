@@ -38,9 +38,14 @@ abstract class RestAiProvider implements AiProvider {
 
   @Override
   public final AiResult call(String model, String apiKey, String prompt, int maxTokens) {
+    return call(model, apiKey, AiRequest.of(prompt, maxTokens));
+  }
+
+  @Override
+  public final AiResult call(String model, String apiKey, AiRequest request) {
     String raw;
     try {
-      raw = send(model, apiKey, prompt, maxTokens);
+      raw = send(model, apiKey, request);
     } catch (RestClientResponseException e) {
       return classify(
           e.getStatusCode().value(), e.getResponseHeaders(), e.getResponseBodyAsString());
@@ -59,7 +64,7 @@ abstract class RestAiProvider implements AiProvider {
   }
 
   /** Sends the request and returns the raw response body. HTTP errors are thrown by RestClient. */
-  protected abstract String send(String model, String apiKey, String prompt, int maxTokens);
+  protected abstract String send(String model, String apiKey, AiRequest request);
 
   /** The reply text from a successful response body. */
   protected abstract String extractText(String raw) throws Exception;

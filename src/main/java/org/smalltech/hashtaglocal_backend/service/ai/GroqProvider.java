@@ -2,7 +2,6 @@ package org.smalltech.hashtaglocal_backend.service.ai;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
-import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpHeaders;
@@ -23,6 +22,7 @@ import org.springframework.web.client.RestClient;
 public class GroqProvider extends RestAiProvider {
 
   private static final String URL = "https://api.groq.com/openai/v1/chat/completions";
+  private static final double DEFAULT_TEMPERATURE = 0.7;
 
   // A wait longer than this means a daily limit was hit, not a per-minute one.
   private static final Duration DAILY_LIMIT_THRESHOLD = Duration.ofSeconds(60);
@@ -43,17 +43,17 @@ public class GroqProvider extends RestAiProvider {
   }
 
   @Override
-  protected String send(String model, String apiKey, String prompt, int maxTokens) {
+  protected String send(String model, String apiKey, AiRequest request) {
     Map<String, Object> body =
         Map.of(
             "model",
             model,
             "messages",
-            List.of(Map.of("role", "user", "content", prompt)),
+            OpenAiCompatibleClient.messages(request),
             "temperature",
-            0.7,
+            request.temperature() == null ? DEFAULT_TEMPERATURE : request.temperature(),
             "max_tokens",
-            maxTokens);
+            request.maxTokens());
     return restClient
         .post()
         .uri(URL)

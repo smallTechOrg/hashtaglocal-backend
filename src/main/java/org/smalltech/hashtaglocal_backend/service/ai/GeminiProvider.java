@@ -3,6 +3,7 @@ package org.smalltech.hashtaglocal_backend.service.ai;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpHeaders;
@@ -24,6 +25,7 @@ import org.springframework.web.client.RestClient;
 public class GeminiProvider extends RestAiProvider {
 
   private static final String ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models";
+  private static final double DEFAULT_TEMPERATURE = 0.7;
 
   public GeminiProvider(RestClient.Builder restClientBuilder, ObjectMapper objectMapper) {
     super(restClientBuilder, objectMapper);
@@ -35,13 +37,21 @@ public class GeminiProvider extends RestAiProvider {
   }
 
   @Override
-  protected String send(String model, String apiKey, String prompt, int maxTokens) {
-    Map<String, Object> body =
+  protected String send(String model, String apiKey, AiRequest request) {
+    Map<String, Object> body = new LinkedHashMap<>();
+    if (request.hasSystem()) {
+      body.put("systemInstruction", Map.of("parts", List.of(Map.of("text", request.system()))));
+    }
+    body.put(
+        "contents",
+        List.of(Map.of("role", "user", "parts", List.of(Map.of("text", request.prompt())))));
+    body.put(
+        "generationConfig",
         Map.of(
-            "contents",
-            List.of(Map.of("role", "user", "parts", List.of(Map.of("text", prompt)))),
-            "generationConfig",
-            Map.of("maxOutputTokens", maxTokens, "temperature", 0.7));
+            "maxOutputTokens",
+            request.maxTokens(),
+            "temperature",
+            request.temperature() == null ? DEFAULT_TEMPERATURE : request.temperature()));
     // Key in a header, not the URL, so it can never end up in a logged URL.
     return restClient
         .post()
