@@ -120,7 +120,8 @@ class EventIngestionCronJobTest {
 
     verify(eventSourceService).recordRun(1L, "ok", null, 2, 1);
     verify(eventSourceService).recordRun(2L, "ok", null, 1, 1);
-    verify(eventGeocodingService, times(1)).run();
+    // once after each source that imported something
+    verify(eventGeocodingService, times(2)).run();
   }
 
   @Test

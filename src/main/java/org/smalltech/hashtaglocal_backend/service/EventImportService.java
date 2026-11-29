@@ -65,6 +65,7 @@ public class EventImportService {
   private final EventRepository eventRepository;
   private final EventImageService eventImageService;
   private final EventApprovalRepository eventApprovalRepository;
+  private final EventGeocodingService eventGeocodingService;
 
   /**
    * Outcome of one import: events saved, and how many of them were saved without a picture (no
@@ -87,7 +88,13 @@ public class EventImportService {
       String link,
       String image,
       String externalId,
-      String sourceSiteId) {}
+      String sourceSiteId,
+      Double latitude,
+      Double longitude) {
+    boolean hasCoordinates() {
+      return validCoordinates(latitude, longitude);
+    }
+  }
 
   /**
    * Imports the items a scraper0 read returned for one event source. Insert only: an item whose
@@ -126,13 +133,19 @@ public class EventImportService {
         log.debug("Skipping event '{}' — no link", d.name());
         continue;
       }
-      String address = d.address();
-      if (address == null || address.isBlank()) {
-        if (!Boolean.TRUE.equals(d.isOnline())) {
-          log.debug("Skipping event '{}' — no address", d.name());
+      // An event needs a place: an address, the coordinates the site published, or "online".
+      // Placeholders ("To be conveyed", "TBA", "address") count as no address.
+      String address = d.address() == null ? null : d.address().strip();
+      boolean coordinates = validCoordinates(d.latitude(), d.longitude());
+      if (EventAddresses.isMissing(address)) {
+        if (Boolean.TRUE.equals(d.isOnline()) || EventAddresses.saysOnline(address)) {
+          address = EventAddresses.ONLINE;
+        } else if (coordinates) {
+          address = EventAddresses.NOT_GIVEN;
+        } else {
+          log.debug("Skipping event '{}' — no address ('{}')", d.name(), address);
           continue;
         }
-        address = "Online";
       }
       if (eventRepository.existsByExternalId(item.id())) {
         log.debug("Skipping already imported item {} ('{}')", item.id(), d.name());
@@ -150,9 +163,20 @@ public class EventImportService {
               link,
               d.image(),
               item.id(),
-              siteId));
+              siteId,
+              d.latitude(),
+              d.longitude()));
     }
     return saveNew(candidates, items.size());
+  }
+
+  /** A real point: both present, in range, and not the 0,0 a missing value often becomes. */
+  static boolean validCoordinates(Double lat, Double lng) {
+    return lat != null
+        && lng != null
+        && Math.abs(lat) <= 90
+        && Math.abs(lng) <= 180
+        && !(lat == 0 && lng == 0);
   }
 
   private boolean hasRequiredFields(String name, LocalDateTime startTime) {
@@ -173,6 +197,7 @@ public class EventImportService {
    */
   private ImportResult saveNew(List<Candidate> candidates, int received) {
     List<EventEntity> toSave = new ArrayList<>();
+    List<Candidate> saving = new ArrayList<>();
     int withoutImage = 0;
 
     for (Candidate c : candidates) {
@@ -190,12 +215,22 @@ public class EventImportService {
         }
 
         toSave.add(toEntity(c, media));
+        saving.add(c);
       } catch (Exception e) {
         log.warn("Skipping event '{}' due to error: {}", c.name(), e.getMessage());
       }
     }
 
     List<EventEntity> saved = eventService.saveAll(toSave);
+
+    // Where the site published coordinates, pin the event there: exact, and no address lookup.
+    // Anything that fails here is left for the address geocoding pass.
+    for (int i = 0; i < saved.size() && i < saving.size(); i++) {
+      Candidate c = saving.get(i);
+      if (c.hasCoordinates()) {
+        eventGeocodingService.locateAt(saved.get(i), c.latitude(), c.longitude());
+      }
+    }
 
     // Create a PENDING approval row for every newly imported event so it lands in the
     // admin review queue before appearing on the public site.

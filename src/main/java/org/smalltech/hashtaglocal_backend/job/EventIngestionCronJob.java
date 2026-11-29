@@ -17,7 +17,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Event ingestion: reads every enabled event source ({@code event_sources}) from scraper0, imports
- * the new events, then geocodes any events whose address has not yet been resolved to a lat/lng.
+ * the new events, and after each source that imported something geocodes the events whose address
+ * has not yet been resolved to a lat/lng.
  *
  * <p>Each source is read and imported on its own: a source that fails is recorded as {@code error}
  * on its row and the run goes on with the next one. {@code complete: false} (scraper0 was still
@@ -65,13 +66,19 @@ public class EventIngestionCronJob {
     int items = runs.stream().mapToInt(SourceRun::itemCount).sum();
     int imported = runs.stream().mapToInt(SourceRun::importedCount).sum();
     log.info("Event ingestion read {} items and imported {} new events", items, imported);
+  }
 
-    if (items == 0) {
-      log.info("No events returned by any source — skipping geocoding");
-      return;
+  /**
+   * Geocodes right after a source imported something, so its events get a location without waiting
+   * for the slower sources after it. Never throws.
+   */
+  private void geocodeNewEvents(String label) {
+    try {
+      EventGeocodingService.GeocodingResult geocodeResult = eventGeocodingService.run();
+      log.info("Geocoding after {}: {}", label, geocodeResult);
+    } catch (Exception e) {
+      log.error("Geocoding after {} failed: {}", label, e.getMessage());
     }
-    EventGeocodingService.GeocodingResult geocodeResult = eventGeocodingService.run();
-    log.info("Geocoding complete: {}", geocodeResult);
   }
 
   /** Reads and imports one source and records the outcome on it; never throws. */
@@ -96,6 +103,9 @@ public class EventIngestionCronJob {
           imported,
           status,
           note == null ? "" : " (" + note + ")");
+      if (imported > 0) {
+        geocodeNewEvents(label);
+      }
       return new SourceRun(source.getId(), source.getSiteId(), status, itemCount, imported);
     } catch (Exception e) {
       String error =

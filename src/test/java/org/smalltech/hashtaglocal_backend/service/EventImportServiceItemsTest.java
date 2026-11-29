@@ -2,9 +2,11 @@ package org.smalltech.hashtaglocal_backend.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -42,6 +44,7 @@ class EventImportServiceItemsTest {
   @Mock private EventRepository eventRepository;
   @Mock private EventImageService eventImageService;
   @Mock private EventApprovalRepository eventApprovalRepository;
+  @Mock private EventGeocodingService eventGeocodingService;
 
   @InjectMocks private EventImportService eventImportService;
 
@@ -315,6 +318,49 @@ class EventImportServiceItemsTest {
     List<EventEntity> saved = saved();
     assertThat(saved).hasSize(1);
     assertThat(saved.get(0).getAddress()).isEqualTo("Online");
+  }
+
+  private static EventData at(String name, String address, Double lat, Double lng, Boolean online) {
+    return new EventData(
+        name,
+        START,
+        null,
+        address,
+        "https://l/" + name,
+        null,
+        "https://img",
+        null,
+        null,
+        null,
+        lat,
+        lng,
+        online,
+        null,
+        null);
+  }
+
+  @Test
+  @DisplayName("Placeholders are no address; the site's coordinates pin the event")
+  void placeholdersAndCoordinates() {
+    eventImportService.importItems(
+        "karmana-in",
+        List.of(
+            item(
+                "a",
+                at("Walk", "Koramangala 5th Block Park, Bengaluru South", 12.93, 77.61, false)),
+            item("b", at("Tbc", "To be conveyed", null, null, false)),
+            item("c", at("Label", "address", 28.5, 77.1, false)),
+            item("d", at("Zoom", "Online", null, null, null)),
+            item("e", at("Zero", " TBA ", 0.0, 0.0, false))));
+
+    List<EventEntity> saved = saved();
+    assertThat(saved)
+        .extracting(EventEntity::getAddress)
+        .containsExactly(
+            "Koramangala 5th Block Park, Bengaluru South", "Address not given", "Online");
+    verify(eventGeocodingService).locateAt(saved.get(0), 12.93, 77.61);
+    verify(eventGeocodingService).locateAt(saved.get(1), 28.5, 77.1);
+    verify(eventGeocodingService, times(2)).locateAt(any(), anyDouble(), anyDouble());
   }
 
   @Test
