@@ -79,7 +79,9 @@ public class EventService {
         approvals.stream().collect(Collectors.toMap(EventApprovalEntity::getEventId, a -> a));
 
     return eventRepository.findAllById(approvalMap.keySet()).stream()
-        .filter(e -> e.isActive() && e.getLocation() != null)
+        // Shown publicly only when active, geocoded and with a picture. Events imported without an
+        // image wait in the Ops review with a "No image" flag and are never listed here.
+        .filter(e -> e.isActive() && e.getLocation() != null && e.getMedia() != null)
         .map(
             e -> {
               EventApprovalEntity approval = approvalMap.get(e.getId());

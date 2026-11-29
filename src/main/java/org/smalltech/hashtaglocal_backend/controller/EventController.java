@@ -21,7 +21,9 @@ public class EventController {
   @GetMapping("/api/v1/events")
   @Operation(
       summary = "List all events",
-      description = "Returns events that have a resolved location.")
+      description =
+          "Returns approved, active events that have a resolved location and an image; events"
+              + " without an image are never listed.")
   public NewAPIResponse<EventListResponseData> getEvents() {
     List<EventData> events = eventService.getAllAsEventData();
     return NewAPIResponse.<EventListResponseData>builder()
