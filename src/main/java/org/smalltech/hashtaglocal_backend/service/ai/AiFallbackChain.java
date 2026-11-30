@@ -42,10 +42,12 @@ import org.springframework.stereotype.Component;
  * for this call (without a cooldown) and the next provider is tried.
  *
  * <p><b>Rate limits.</b> Calls from every AI feature are spaced to {@code ai.requests-per-minute}
- * together, since they share the provider's per-minute limit. A rate limit that still gets through
- * is retried (up to {@link #MAX_ATTEMPTS} calls) after the wait the provider asked for, for both
- * the Ops Dashboard connection and the .env chain (when every slot is briefly cooling down). A wait
- * over {@link #MAX_RETRY_WAIT} means a daily or token limit, so it is not retried.
+ * together, since they share the provider's per-minute limit. A call waits at most {@link
+ * #MAX_QUEUE_WAIT} for its turn, else it is refused with {@link AiDeferredException} (try again
+ * later); nothing waits when there is no provider call to make. A rate limit that still gets
+ * through is retried (up to {@link #MAX_ATTEMPTS} calls) after the wait the provider asked for, for
+ * both the Ops Dashboard connection and the .env chain (when every slot is briefly cooling down). A
+ * wait over {@link #MAX_RETRY_WAIT} means a daily or token limit, so it is not retried.
  */
 @Component
 @Slf4j
@@ -63,6 +65,20 @@ public class AiFallbackChain {
 
   /** A longer wait than this means a daily or token limit, so retrying now will not help. */
   static final Duration MAX_RETRY_WAIT = Duration.ofSeconds(15);
+
+  /**
+   * The longest a call waits for its turn under {@code ai.requests-per-minute}. When the queue is
+   * longer (e.g. a burst of feed posts), the call is refused with {@link AiDeferredException}
+   * instead of holding its thread (and any DB connection) for minutes.
+   */
+  static final Duration MAX_QUEUE_WAIT = Duration.ofSeconds(30);
+
+  /**
+   * The longest a {@link AiRequest.Priority#LOW} call (feed moderation) waits for its turn. Kept
+   * well under {@link #MAX_QUEUE_WAIT}, so moderation alone can never fill the queue far enough to
+   * turn a quiz or bulletin call away.
+   */
+  static final Duration MAX_LOW_PRIORITY_QUEUE_WAIT = Duration.ofSeconds(10);
 
   /** Logged when there is no AI at all, so this is not mistaken for a provider outage. */
   public static final String NOT_CONFIGURED =
@@ -180,14 +196,17 @@ public class AiFallbackChain {
   /**
    * Like {@link #complete(String, int)}, with a system prompt and temperature.
    *
+   * @throws AiDeferredException when the AI was not called because the shared request queue is too
+   *     long (or the wait was interrupted); try again later
    * @throws AiProviderException when the Ops Dashboard connection fails
    */
   public Optional<AiCompletion> complete(AiRequest request) {
     for (int attempt = 1; ; attempt++) {
       Optional<AiConfigResolver.ActiveAiConfig> configured =
           configResolver == null ? Optional.empty() : configResolver.active();
-      awaitRequestSlot();
       if (configured.isPresent()) {
+        // Outside the try: a deferral is not a provider rate limit, so it is not retried here.
+        awaitRequestSlot(request);
         try {
           return completeWithConfig(configured.get(), request);
         } catch (AiProviderException e) {
@@ -301,23 +320,50 @@ public class AiFallbackChain {
   /**
    * Waits for this request's turn under {@code ai.requests-per-minute}, shared by every AI caller
    * (bulletin, moderation, quizzes) since they all use the same provider and its per-minute limit.
-   * The slot is reserved under the lock; the sleep is outside it.
+   * Called right before each provider call, so nothing waits when no call will be made. The slot is
+   * reserved under the lock; the sleep is outside it.
+   *
+   * <p>A {@link AiRequest.Priority#LOW} request (feed moderation) only takes a turn at most {@link
+   * #MAX_LOW_PRIORITY_QUEUE_WAIT} away, so it can never push the queue further out than that: a
+   * quiz or bulletin call arriving during a burst of posts still gets a turn within about that
+   * long.
+   *
+   * @throws AiDeferredException when the turn is further away than the request's priority allows
+   *     (nothing is reserved), or the wait is interrupted
    */
-  private void awaitRequestSlot() {
-    long delayMillis = reserveRequestSlot();
-    if (delayMillis > 0) {
-      pause(Duration.ofMillis(delayMillis));
+  private void awaitRequestSlot(AiRequest request) {
+    Duration maxWait =
+        request.priority() == AiRequest.Priority.LOW ? MAX_LOW_PRIORITY_QUEUE_WAIT : MAX_QUEUE_WAIT;
+    long delayMillis = reserveRequestSlot(maxWait);
+    if (delayMillis < 0) {
+      log.warn(
+          "AI request queue is over {}s long for a {} priority call; call deferred",
+          maxWait.toSeconds(),
+          request.priority());
+      throw new AiDeferredException(
+          "AI is busy: the request queue is over "
+              + maxWait.toSeconds()
+              + "s long. Try again"
+              + " shortly.");
+    }
+    if (delayMillis > 0 && !pause(Duration.ofMillis(delayMillis))) {
+      throw new AiDeferredException("AI call interrupted while waiting for its turn");
     }
   }
 
-  private synchronized long reserveRequestSlot() {
+  /** Milliseconds until this request's turn, or -1 (nothing reserved) when over {@code maxWait}. */
+  private synchronized long reserveRequestSlot(Duration maxWait) {
     if (requestIntervalMillis <= 0) {
       return 0;
     }
     long now = clock.millis();
     long slot = Math.max(now, nextRequestAtMillis);
+    long delay = slot - now;
+    if (delay > maxWait.toMillis()) {
+      return -1;
+    }
     nextRequestAtMillis = slot + requestIntervalMillis;
-    return slot - now;
+    return delay;
   }
 
   /** The .env chain's provider/model pairs in order, for display. Never includes keys. */
@@ -399,6 +445,7 @@ public class AiFallbackChain {
       if (skippedProviders.contains(slot.provider().name()) || isCoolingDown(slot)) {
         continue;
       }
+      awaitRequestSlot(request); // per provider call, so trying several slots is spaced too
       AiResult result = slot.provider().call(slot.model(), slot.apiKey(), request);
       if (result.isSuccess()) {
         log.info("AI reply from {}", slot.label());

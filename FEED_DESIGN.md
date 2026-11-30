@@ -358,6 +358,17 @@ This is the read model for the admin moderation page and the audit trail.
 - Async, mirroring the link-scrape pipeline: post is created `PENDING_AI`, a job
   picks it up (`@Async` + `@Scheduled` retry sweeper for stuck rows), calls the
   classifier, writes `FeedModerationEntity`, transitions status.
+- The AI call runs outside any DB transaction: the post is read in one short
+  transaction and the verdict written in another, under a row lock, and only if
+  the post is still `PENDING_AI`. A post is moderated by one worker at a time.
+- The sweeper only retries posts pending for over 5 minutes, and hands them to
+  the background executor (never moderating on the scheduler thread). If the
+  shared AI request queue is too long, the call is deferred and the post stays
+  `PENDING_AI` for the sweeper instead of being flagged.
+- Quizzes matter more than moderation, so moderation is the low-priority AI
+  user: it may only queue 10s ahead (quizzes and the bulletin up to 30s), and
+  `FEED_MODERATION_MAX_AI_CALLS_PER_DAY` (0 = no cap) caps its daily AI
+  verdicts. Over the cap, posts are FLAGGED for human review.
 - **Classifier is behind a `FeedModerationClient` interface** so the AI provider
   is swappable. The impl (`AiFeedModerationClient`) uses the **AI provider saved
   in the Ops Dashboard** (through `AiFallbackChain`, the same connection quizzes

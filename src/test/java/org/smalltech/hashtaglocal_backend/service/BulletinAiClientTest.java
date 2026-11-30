@@ -3,9 +3,8 @@ package org.smalltech.hashtaglocal_backend.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -18,6 +17,7 @@ import org.smalltech.hashtaglocal_backend.service.ai.AiFailure;
 import org.smalltech.hashtaglocal_backend.service.ai.AiFallbackChain;
 import org.smalltech.hashtaglocal_backend.service.ai.AiFallbackChain.AiCompletion;
 import org.smalltech.hashtaglocal_backend.service.ai.AiProviderException;
+import org.smalltech.hashtaglocal_backend.service.ai.AiRequest;
 import org.smalltech.hashtaglocal_backend.service.weather.WeatherSnapshot;
 
 class BulletinAiClientTest {
@@ -43,7 +43,9 @@ class BulletinAiClientTest {
 
   @Test
   void returnsTheAiSummaryFromTheAiProvider() {
-    when(ai.complete(contains("Satara"), anyInt())).thenReturn(REPLY);
+    when(ai.complete(
+            argThat((AiRequest r) -> r.prompt().contains("Satara") && r.temperature() == 0.7)))
+        .thenReturn(REPLY);
 
     BulletinAiClient.WeatherSummary summary = summarize(client());
 
@@ -53,26 +55,26 @@ class BulletinAiClientTest {
 
   @Test
   void fallsBackWhenTheAiFails() {
-    when(ai.complete(anyString(), anyInt())).thenThrow(failure(AiFailure.RATE_LIMITED));
+    when(ai.complete(any(AiRequest.class))).thenThrow(failure(AiFailure.RATE_LIMITED));
 
     BulletinAiClient.WeatherSummary summary = summarize(client());
 
     assertTrue(summary.fallback());
     assertEquals("Today: 21°C to 29°C, 47% chance of rain.", summary.text());
     // Retrying is AiFallbackChain's job, so the client calls it once.
-    verify(ai, times(1)).complete(anyString(), anyInt());
+    verify(ai, times(1)).complete(any(AiRequest.class));
   }
 
   @Test
   void fallsBackWhenTheAiHasNoReply() {
-    when(ai.complete(anyString(), anyInt())).thenReturn(Optional.empty());
+    when(ai.complete(any(AiRequest.class))).thenReturn(Optional.empty());
 
     assertTrue(summarize(client()).fallback());
   }
 
   @Test
   void quizExplanationIsEmptyWhenTheAiFails() {
-    when(ai.complete(anyString(), anyInt())).thenThrow(failure(AiFailure.TRANSIENT));
+    when(ai.complete(any(AiRequest.class))).thenThrow(failure(AiFailure.TRANSIENT));
 
     assertEquals("", client().generateQuizExplanation("Q?", "A"));
   }

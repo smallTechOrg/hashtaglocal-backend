@@ -8,6 +8,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -18,10 +22,13 @@ import org.smalltech.hashtaglocal_backend.entity.FeedPostEntity;
 import org.smalltech.hashtaglocal_backend.model.AiCategory;
 import org.smalltech.hashtaglocal_backend.model.AiVerdict;
 import org.smalltech.hashtaglocal_backend.model.FeedPostStatus;
+import org.smalltech.hashtaglocal_backend.repository.FeedModerationRepository;
 import org.smalltech.hashtaglocal_backend.repository.FeedPostRepository;
 import org.smalltech.hashtaglocal_backend.service.FeedModerationClient;
 import org.smalltech.hashtaglocal_backend.service.FeedModerationClient.ModerationResult;
 import org.smalltech.hashtaglocal_backend.service.FeedService;
+import org.smalltech.hashtaglocal_backend.service.ai.AiDeferredException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -59,25 +66,37 @@ class FeedModerationServiceImplTest {
   }
 
   private final FeedPostRepository repository = mock(FeedPostRepository.class);
+  private final FeedModerationRepository moderations = mock(FeedModerationRepository.class);
   private final FeedService feedService = mock(FeedService.class);
   private final FakeTransactions transactions = new FakeTransactions();
   private final List<Integer> openDuringAiCall = new ArrayList<>();
   private FeedPostEntity post;
   private ModerationResult nextResult = ALLOW;
+  private RuntimeException nextFailure;
   private Runnable duringAiCall = () -> {};
+  private final List<Runnable> queued = new ArrayList<>();
+  private static final Instant NOW = Instant.parse("2026-11-30T10:00:00Z");
 
   private final FeedModerationClient client =
       (text, url, title) -> {
         openDuringAiCall.add(transactions.open);
         duringAiCall.run();
-        if (nextResult == null) {
-          throw new IllegalStateException("AI down");
+        if (nextFailure != null) {
+          throw nextFailure;
         }
         return nextResult;
       };
 
+  // The executor only queues, so a test can check what ran on the scheduler thread itself.
   private final FeedModerationServiceImpl service =
-      new FeedModerationServiceImpl(repository, client, feedService, transactions);
+      new FeedModerationServiceImpl(
+          repository,
+          moderations,
+          client,
+          feedService,
+          transactions,
+          queued::add,
+          Clock.fixed(NOW, ZoneOffset.UTC));
 
   @BeforeEach
   void setUp() {
@@ -89,6 +108,7 @@ class FeedModerationServiceImplTest {
             .content(FeedPostContentEntity.builder().text("Road blocked near the market").build())
             .build();
     when(repository.findById(POST_ID)).thenAnswer(inv -> Optional.of(post));
+    when(repository.findByIdForUpdate(POST_ID)).thenAnswer(inv -> Optional.of(post));
   }
 
   @Test
@@ -103,7 +123,7 @@ class FeedModerationServiceImplTest {
 
   @Test
   void flagsThePostWhenTheAiFails() {
-    nextResult = null;
+    nextFailure = new IllegalStateException("AI down");
 
     service.moderate(POST_ID);
 
@@ -123,6 +143,68 @@ class FeedModerationServiceImplTest {
     assertNull(post.getModeration());
     verify(feedService, never()).markPublished(any());
     verify(repository, never()).save(any());
+  }
+
+  @Test
+  void writesTheVerdictThroughTheRowLock() {
+    service.moderate(POST_ID);
+
+    verify(repository).findByIdForUpdate(POST_ID);
+  }
+
+  @Test
+  void leavesThePostPendingWhenTheAiCallIsDeferred() {
+    nextFailure = new AiDeferredException("queue full");
+
+    service.moderate(POST_ID);
+
+    assertEquals(FeedPostStatus.PENDING_AI, post.getStatus(), "the sweeper retries it later");
+    assertNull(post.getModeration());
+    assertEquals(1, transactions.begun, "no verdict transaction");
+  }
+
+  @Test
+  void aSecondWorkerSkipsAPostAlreadyBeingModerated() {
+    // e.g. the sweeper picks the post up while the create listener is still waiting on the AI
+    duringAiCall = () -> service.moderate(POST_ID);
+
+    service.moderate(POST_ID);
+
+    assertEquals(1, openDuringAiCall.size(), "only one AI call for the post");
+    verify(feedService).markPublished(post);
+  }
+
+  @Test
+  void flagsWithoutCallingTheAiOnceTheDailyCapIsReached() {
+    ReflectionTestUtils.setField(service, "maxAiCallsPerDay", 3);
+    when(moderations.countByEvaluatedAtGreaterThanEqualAndAiModelIsNotNull(
+            LocalDateTime.ofInstant(NOW, ZoneOffset.UTC).toLocalDate().atStartOfDay()))
+        .thenReturn(3L);
+
+    service.moderate(POST_ID);
+
+    assertEquals(List.of(), openDuringAiCall, "the AI quota is kept for quizzes");
+    assertEquals(FeedPostStatus.FLAGGED, post.getStatus());
+    assertEquals(FeedModerationServiceImpl.DAILY_CAP_REASON, post.getModeration().getAiReason());
+  }
+
+  @Test
+  void callsTheAiWhileUnderTheDailyCap() {
+    ReflectionTestUtils.setField(service, "maxAiCallsPerDay", 3);
+    when(moderations.countByEvaluatedAtGreaterThanEqualAndAiModelIsNotNull(any())).thenReturn(2L);
+
+    service.moderate(POST_ID);
+
+    assertEquals(List.of(0), openDuringAiCall);
+    verify(feedService).markPublished(post);
+  }
+
+  @Test
+  void noCapByDefault() {
+    service.moderate(POST_ID);
+
+    verify(moderations, never()).countByEvaluatedAtGreaterThanEqualAndAiModelIsNotNull(any());
+    assertEquals(List.of(0), openDuringAiCall);
   }
 
   @Test
@@ -157,13 +239,30 @@ class FeedModerationServiceImplTest {
   }
 
   @Test
-  void sweeperModeratesEachStuckPostWithNoTransactionAroundTheAiCalls() {
-    when(repository.findByStatus(any(FeedPostStatus.class), any(Pageable.class)))
+  void sweeperHandsStuckPostsToTheExecutorInsteadOfModeratingOnItsThread() {
+    when(repository.findByStatusAndCreatedAtBeforeOrderByCreatedAtAsc(
+            any(FeedPostStatus.class), any(LocalDateTime.class), any(Pageable.class)))
         .thenReturn(List.of(post));
 
     service.sweepStuck();
 
+    assertEquals(List.of(), openDuringAiCall, "nothing waits for the AI on the scheduler thread");
+    assertEquals(1, queued.size());
+
+    queued.get(0).run();
     assertEquals(List.of(0), openDuringAiCall);
     verify(feedService).markPublished(post);
+  }
+
+  @Test
+  void sweeperOnlyRetriesPostsOlderThanTheStuckAge() {
+    service.sweepStuck();
+
+    verify(repository)
+        .findByStatusAndCreatedAtBeforeOrderByCreatedAtAsc(
+            FeedPostStatus.PENDING_AI,
+            LocalDateTime.ofInstant(NOW, ZoneOffset.UTC)
+                .minus(FeedModerationServiceImpl.STUCK_AFTER),
+            PageRequest.of(0, FeedModerationServiceImpl.SWEEP_BATCH));
   }
 }

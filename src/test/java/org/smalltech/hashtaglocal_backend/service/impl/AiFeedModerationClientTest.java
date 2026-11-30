@@ -47,6 +47,7 @@ class AiFeedModerationClientTest {
             .prompt()
             .contains("<post_text>\nRoad blocked near the market\n</post_text>"));
     assertEquals(0.0, sent.getValue().temperature());
+    assertEquals(AiRequest.Priority.LOW, sent.getValue().priority(), "quizzes go first");
     assertEquals(AiVerdict.ALLOW, r.verdict());
     assertEquals(AiCategory.NONE, r.category());
     assertEquals(0.93, r.confidence());

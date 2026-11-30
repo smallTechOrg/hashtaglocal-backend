@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.service.ai.AiFallbackChain;
+import org.smalltech.hashtaglocal_backend.service.ai.AiRequest;
 import org.smalltech.hashtaglocal_backend.service.weather.WeatherSnapshot;
 import org.springframework.stereotype.Component;
 
@@ -61,6 +62,9 @@ public class BulletinAiClient {
   // ─────────────────────────────────────────────────────────────────────────
 
   private static final int MAX_TOKENS = 200;
+  // Some variety day to day, without drifting from the weather data (what the old Groq client
+  // used).
+  private static final double TEMPERATURE = 0.7;
 
   private final AiFallbackChain ai;
 
@@ -118,7 +122,8 @@ public class BulletinAiClient {
   /** The AI's reply, or null when it failed or had no text. Never throws. */
   private String complete(String prompt) {
     try {
-      Optional<AiFallbackChain.AiCompletion> reply = ai.complete(prompt, MAX_TOKENS);
+      Optional<AiFallbackChain.AiCompletion> reply =
+          ai.complete(new AiRequest(null, prompt, MAX_TOKENS, TEMPERATURE));
       String text = reply.map(AiFallbackChain.AiCompletion::text).orElse("").trim();
       return text.isBlank() ? null : text;
     } catch (Exception e) {

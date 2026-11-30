@@ -75,6 +75,14 @@ public class GeminiProvider extends RestAiProvider {
     return text.toString();
   }
 
+  /** Thinking models count their thoughts against maxOutputTokens. */
+  @Override
+  protected boolean hitTokenLimit(String raw) throws Exception {
+    return "MAX_TOKENS"
+        .equals(
+            objectMapper.readTree(raw).path("candidates").path(0).path("finishReason").asText());
+  }
+
   @Override
   AiResult classify(int status, HttpHeaders headers, String body) {
     String detail = detail(status, body);

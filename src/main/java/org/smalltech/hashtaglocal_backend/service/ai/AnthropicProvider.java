@@ -61,6 +61,11 @@ public class AnthropicProvider extends RestAiProvider {
   }
 
   @Override
+  protected boolean hitTokenLimit(String raw) throws Exception {
+    return "max_tokens".equals(objectMapper.readTree(raw).path("stop_reason").asText());
+  }
+
+  @Override
   AiResult classify(int status, HttpHeaders headers, String body) {
     String detail = detail(status, body);
     // No credit left is about the whole organization, so every model on this key is out.

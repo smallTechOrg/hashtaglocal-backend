@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -26,6 +28,8 @@ class OpenAiCompatibleClientTest {
     final List<Map<String, Object>> bodies = new ArrayList<>();
     boolean rejectMaxTokens;
     boolean rejectTemperature;
+    // Replies to send in order; then REPLY.
+    final Deque<String> replies = new ArrayDeque<>();
 
     FakeServer() {
       super(RestClient.builder(), new ObjectMapper());
@@ -55,9 +59,12 @@ class OpenAiCompatibleClientTest {
                 .getBytes(StandardCharsets.UTF_8),
             StandardCharsets.UTF_8);
       }
-      return REPLY;
+      return replies.isEmpty() ? REPLY : replies.poll();
     }
   }
+
+  private static final String EMPTY_AT_LIMIT =
+      "{\"choices\":[{\"message\":{\"content\":\"\"},\"finish_reason\":\"length\"}]}";
 
   private final OpenAiCompatibleClient client =
       new OpenAiCompatibleClient(RestClient.builder(), new ObjectMapper());
@@ -136,6 +143,55 @@ class OpenAiCompatibleClientTest {
     assertTrue(result.isSuccess());
     assertEquals(2, server.bodies.size());
     assertFalse(server.bodies.get(1).containsKey("temperature"));
+  }
+
+  @Test
+  void retriesAnEmptyReplyAtTheTokenLimitWithRoomToThink() {
+    FakeServer server = new FakeServer();
+    server.replies.add(EMPTY_AT_LIMIT); // a reasoning model used all 300 tokens thinking
+
+    AiResult result =
+        server.call(
+            "https://api.example.com/v1",
+            "m",
+            "key-12345678",
+            new AiRequest("rules", "post", 300, 0.0));
+
+    assertTrue(result.isSuccess());
+    assertEquals(2, server.bodies.size());
+    assertEquals(300, server.bodies.get(0).get("max_tokens"));
+    assertEquals(RestAiProvider.REASONING_RETRY_MAX_TOKENS, server.bodies.get(1).get("max_tokens"));
+  }
+
+  @Test
+  void doesNotRetryAnEmptyReplyThatDidNotHitTheLimit() {
+    FakeServer server = new FakeServer();
+    server.replies.add(
+        "{\"choices\":[{\"message\":{\"content\":\"\"},\"finish_reason\":\"stop\"}]}");
+
+    AiResult result = server.call("https://api.example.com/v1", "m", "key-12345678", "hi", 300);
+
+    assertEquals(AiFailure.INVALID_RESPONSE, result.failure());
+    assertEquals(1, server.bodies.size());
+  }
+
+  @Test
+  void retriesAtMostOnceForTheTokenLimit() {
+    FakeServer server = new FakeServer();
+    server.replies.add(EMPTY_AT_LIMIT);
+    server.replies.add(EMPTY_AT_LIMIT);
+
+    AiResult result = server.call("https://api.example.com/v1", "m", "key-12345678", "hi", 300);
+
+    assertEquals(AiFailure.INVALID_RESPONSE, result.failure());
+    assertEquals(2, server.bodies.size());
+  }
+
+  @Test
+  void dropsThinkingCutOffByTheTokenLimit() throws Exception {
+    String raw = "{\"choices\":[{\"message\":{\"content\":\"<think>maybe it is spam, but\"}}]}";
+
+    assertEquals("", client.extractText(raw), "an unclosed thought is not the answer");
   }
 
   @Test

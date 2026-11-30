@@ -5,7 +5,6 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -28,6 +27,10 @@ import org.springframework.web.client.RestClientResponseException;
  *       model does not accept is dropped and the call retried once.
  *   <li>Strips {@code <think>...</think>} blocks that reasoning models put before the answer, so
  *       the quiz parser sees only the answer.
+ *   <li>A reasoning model counts its hidden reasoning against the token limit, so a small limit can
+ *       be used up before any answer. A reply that comes back empty at the limit ({@code
+ *       finish_reason: "length"}) is retried once with {@link
+ *       RestAiProvider#REASONING_RETRY_MAX_TOKENS}.
  * </ul>
  *
  * <p>Never throws: every failure comes back as an {@link AiResult}.
@@ -39,7 +42,6 @@ public class OpenAiCompatibleClient {
 
   private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
   private static final Duration READ_TIMEOUT = Duration.ofSeconds(60);
-  private static final Pattern THINK_BLOCK = Pattern.compile("(?s)<think>.*?</think>");
 
   private final RestClient restClient;
   private final ObjectMapper objectMapper;
@@ -67,6 +69,21 @@ public class OpenAiCompatibleClient {
       return AiResult.failure(AiFailure.BAD_REQUEST, "no endpoint configured");
     }
     String url = chatUrl(endpoint);
+    Attempt first = callOnce(url, model, apiKey, request);
+    if (first.emptyAtTokenLimit()
+        && request.maxTokens() < RestAiProvider.REASONING_RETRY_MAX_TOKENS) {
+      // Most likely a reasoning model that spent the whole budget thinking: give it room once.
+      return callOnce(
+              url, model, apiKey, request.withMaxTokens(RestAiProvider.REASONING_RETRY_MAX_TOKENS))
+          .result();
+    }
+    return first.result();
+  }
+
+  /** One call's result, and whether it was empty because the token limit was reached. */
+  private record Attempt(AiResult result, boolean emptyAtTokenLimit) {}
+
+  private Attempt callOnce(String url, String model, String apiKey, AiRequest request) {
     String tokenField = "max_tokens";
     Double temperature = request.temperature();
     String raw;
@@ -87,22 +104,37 @@ public class OpenAiCompatibleClient {
             && RestAiProvider.containsIgnoreCase(errorBody, "temperature")) {
           temperature = null;
         } else {
-          return classify(e.getStatusCode().value(), e.getResponseHeaders(), errorBody);
+          return new Attempt(
+              classify(e.getStatusCode().value(), e.getResponseHeaders(), errorBody), false);
         }
       } catch (RestClientException e) {
-        return transientFailure(e);
+        return new Attempt(transientFailure(e), false);
       }
     }
     try {
       String text = extractText(raw);
-      return text == null || text.isBlank()
-          ? AiResult.failure(AiFailure.INVALID_RESPONSE, "reply had no text")
-          : AiResult.success(text.trim());
+      if (text == null || text.isBlank()) {
+        boolean atLimit = hitTokenLimit(raw);
+        return new Attempt(
+            AiResult.failure(
+                AiFailure.INVALID_RESPONSE,
+                atLimit ? "reply had no text (token limit reached)" : "reply had no text"),
+            atLimit);
+      }
+      return new Attempt(AiResult.success(text.trim()), false);
     } catch (Exception e) {
-      return AiResult.failure(
-          AiFailure.INVALID_RESPONSE,
-          "unreadable reply: " + RestAiProvider.shorten(SecretRedactor.redact(e.getMessage())));
+      return new Attempt(
+          AiResult.failure(
+              AiFailure.INVALID_RESPONSE,
+              "unreadable reply: " + RestAiProvider.shorten(SecretRedactor.redact(e.getMessage()))),
+          false);
     }
+  }
+
+  /** Whether the reply stopped at the token limit ({@code finish_reason: "length"}). */
+  boolean hitTokenLimit(String raw) throws Exception {
+    return "length"
+        .equals(objectMapper.readTree(raw).path("choices").path(0).path("finish_reason").asText());
   }
 
   /** Sends the request; the key goes in a header, never in the URL. */
@@ -159,7 +191,7 @@ public class OpenAiCompatibleClient {
             .path("message")
             .path("content")
             .asText("");
-    return THINK_BLOCK.matcher(content).replaceAll("");
+    return RestAiProvider.stripThinking(content);
   }
 
   AiResult classify(int status, HttpHeaders headers, String body) {

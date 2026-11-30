@@ -274,6 +274,112 @@ class AiFallbackChainTest {
   }
 
   @Test
+  void doesNotWaitWhenThereIsNoAiToCall() {
+    AiFallbackChain chain = spacedEnvChain(60);
+
+    chain.complete("p", 100);
+    chain.complete("p", 100);
+    chain.complete("p", 100);
+
+    assertTrue(slept.isEmpty(), "no provider is configured, so nothing should wait for a turn");
+  }
+
+  @Test
+  void refusesACallWhoseTurnIsTooFarAwayWithoutCallingTheAi() {
+    FakeDashboard dashboard = new FakeDashboard();
+    dashboard.otherwise = AiResult.success("ok");
+    AiFallbackChain chain = dashboardChain(dashboard, 1); // one call a minute
+
+    chain.complete("p", 100);
+    AiDeferredException e = assertThrows(AiDeferredException.class, () -> chain.complete("p", 100));
+
+    assertTrue(e.isTemporary());
+    assertEquals(1, dashboard.calls, "the deferred call never reached the provider");
+    assertTrue(slept.isEmpty(), "and was not retried after a wait");
+  }
+
+  @Test
+  void moderationCannotQueueFarEnoughAheadToTurnAQuizAway() {
+    FakeDashboard dashboard = new FakeDashboard();
+    dashboard.otherwise = AiResult.success("ok");
+    // One call every 5s, and nothing really sleeps, so the queue only grows.
+    AiRequest moderation = new AiRequest("rules", "post", 100, 0.0, AiRequest.Priority.LOW);
+    AiFallbackChain.Sleeper noTime = duration -> {};
+
+    // A burst of posts: low-priority calls take turns at most 10s ahead, then are deferred.
+    int accepted = 0;
+    int deferred = 0;
+    AiFallbackChain burst =
+        new AiFallbackChain(
+            new QuizAiProperties(),
+            List.of(),
+            dashboardResolver(),
+            null,
+            dashboard,
+            clock,
+            12,
+            noTime);
+    for (int i = 0; i < 10; i++) {
+      try {
+        burst.complete(moderation);
+        accepted++;
+      } catch (AiDeferredException e) {
+        deferred++;
+      }
+    }
+    assertEquals(3, accepted, "turns now, +5s and +10s");
+    assertEquals(7, deferred);
+
+    // A quiz call still gets a turn (15s away, within the 30s a normal call may wait).
+    assertEquals("ok", burst.complete("quiz prompt", 100).orElseThrow().text());
+  }
+
+  @Test
+  void spacesEachProviderCallOfTheEnvChain() {
+    AiFallbackChain chain =
+        spacedEnvChain(60, level("anthropic", "sonnet", "c1"), level("groq", "llama", "g1"));
+    claude.failAlways(AiResult.failure(AiFailure.TRANSIENT, "down"));
+    groq.answer("g1", "llama", "ok");
+
+    assertEquals("ok", chain.complete("p", 100).orElseThrow().text());
+    assertEquals(List.of(Duration.ofSeconds(1)), slept, "the second provider waited its turn");
+  }
+
+  @Test
+  void anInterruptedWaitDefersTheCall() {
+    FakeDashboard dashboard = new FakeDashboard();
+    dashboard.otherwise = AiResult.success("ok");
+    QuizAiProperties none = new QuizAiProperties();
+    AiConfigResolver resolver = mock(AiConfigResolver.class);
+    when(resolver.active())
+        .thenReturn(
+            Optional.of(
+                new AiConfigResolver.ActiveAiConfig(
+                    "claude", "https://api.example.com/v1", "m", "key-12345678")));
+    AiFallbackChain chain =
+        new AiFallbackChain(
+            none,
+            List.of(),
+            resolver,
+            null,
+            dashboard,
+            clock,
+            60,
+            duration -> {
+              throw new InterruptedException();
+            });
+
+    chain.complete("p", 100); // first turn needs no wait
+    try {
+      assertThrows(AiDeferredException.class, () -> chain.complete("p", 100));
+      assertEquals(1, dashboard.calls);
+      assertTrue(Thread.currentThread().isInterrupted(), "the interrupt is kept for the caller");
+    } finally {
+      Thread.interrupted(); // clear it for the next test
+    }
+  }
+
+  @Test
   void levelsWithoutKeysOrModelsOrUnknownProvidersAreSkipped() {
     AiFallbackChain chain =
         chain(
@@ -293,14 +399,34 @@ class AiFallbackChainTest {
     return new AiFallbackChain(properties, List.of(claude, groq, gemini), clock, sleeper);
   }
 
-  /** A chain whose Ops Dashboard connection is {@code dashboard}. */
-  private AiFallbackChain dashboardChain(FakeDashboard dashboard, int requestsPerMinute) {
+  /** An .env chain with request spacing at {@code requestsPerMinute}. */
+  private AiFallbackChain spacedEnvChain(int requestsPerMinute, QuizAiProperties.Level... levels) {
+    QuizAiProperties properties = new QuizAiProperties();
+    properties.setChain(List.of(levels));
+    return new AiFallbackChain(
+        properties,
+        List.of(claude, groq, gemini),
+        null,
+        null,
+        null,
+        clock,
+        requestsPerMinute,
+        sleeper);
+  }
+
+  private static AiConfigResolver dashboardResolver() {
     AiConfigResolver resolver = mock(AiConfigResolver.class);
     when(resolver.active())
         .thenReturn(
             Optional.of(
                 new AiConfigResolver.ActiveAiConfig(
                     "claude", "https://api.example.com/v1", "m", "key-12345678")));
+    return resolver;
+  }
+
+  /** A chain whose Ops Dashboard connection is {@code dashboard}. */
+  private AiFallbackChain dashboardChain(FakeDashboard dashboard, int requestsPerMinute) {
+    AiConfigResolver resolver = dashboardResolver();
     return new AiFallbackChain(
         new QuizAiProperties(),
         List.of(),

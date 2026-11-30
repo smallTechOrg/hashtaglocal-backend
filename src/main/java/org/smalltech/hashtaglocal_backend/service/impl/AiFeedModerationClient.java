@@ -56,8 +56,16 @@ public class AiFeedModerationClient implements FeedModerationClient {
 
   @Override
   public ModerationResult classify(String text, String linkUrl, String linkTitle) {
+    // LOW priority: quizzes and the bulletin go first in the shared AI request queue.
+    AiRequest request =
+        new AiRequest(
+            RUBRIC,
+            post(text, linkUrl, linkTitle),
+            MAX_TOKENS,
+            TEMPERATURE,
+            AiRequest.Priority.LOW);
     AiFallbackChain.AiCompletion reply =
-        ai.complete(new AiRequest(RUBRIC, post(text, linkUrl, linkTitle), MAX_TOKENS, TEMPERATURE))
+        ai.complete(request)
             .orElseThrow(() -> new IllegalStateException("AI moderation returned no reply"));
     return parse(reply.text(), reply.generatedBy());
   }

@@ -24,6 +24,9 @@ abstract class RestAiProvider implements AiProvider {
   // All three providers put a readable "message" inside their JSON error body.
   private static final Pattern ERROR_MESSAGE =
       Pattern.compile("\"message\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+  // Reasoning models may put their thinking before the answer; callers want only the answer.
+  private static final Pattern THINK_BLOCK = Pattern.compile("(?s)<think>.*?</think>");
+  private static final Pattern UNCLOSED_THINK = Pattern.compile("(?s)<think>.*$");
 
   protected final RestClient restClient;
   protected final ObjectMapper objectMapper;
@@ -41,25 +44,55 @@ abstract class RestAiProvider implements AiProvider {
     return call(model, apiKey, AiRequest.of(prompt, maxTokens));
   }
 
+  /**
+   * The token limit for the one retry when a reply came back empty because it hit the limit. A
+   * reasoning (thinking) model counts its hidden reasoning against the limit, so a limit sized for
+   * the answer alone (e.g. moderation's 300) can be used up before any answer is written.
+   */
+  static final int REASONING_RETRY_MAX_TOKENS = 4000;
+
   @Override
   public final AiResult call(String model, String apiKey, AiRequest request) {
+    Attempt first = callOnce(model, apiKey, request);
+    if (first.emptyAtTokenLimit() && request.maxTokens() < REASONING_RETRY_MAX_TOKENS) {
+      // Most likely a reasoning model that spent the whole budget thinking: give it room once.
+      return callOnce(model, apiKey, request.withMaxTokens(REASONING_RETRY_MAX_TOKENS)).result();
+    }
+    return first.result();
+  }
+
+  /** One call's result, and whether it was empty because the token limit was reached. */
+  private record Attempt(AiResult result, boolean emptyAtTokenLimit) {}
+
+  private Attempt callOnce(String model, String apiKey, AiRequest request) {
     String raw;
     try {
       raw = send(model, apiKey, request);
     } catch (RestClientResponseException e) {
-      return classify(
-          e.getStatusCode().value(), e.getResponseHeaders(), e.getResponseBodyAsString());
+      return new Attempt(
+          classify(e.getStatusCode().value(), e.getResponseHeaders(), e.getResponseBodyAsString()),
+          false);
     } catch (RestClientException e) {
       // Timeouts and connection errors.
-      return AiResult.failure(AiFailure.TRANSIENT, shorten(SecretRedactor.redact(e.getMessage())));
+      return new Attempt(
+          AiResult.failure(AiFailure.TRANSIENT, shorten(SecretRedactor.redact(e.getMessage()))),
+          false);
     }
     try {
       String text = extractText(raw);
-      return text == null || text.isBlank()
-          ? AiResult.failure(AiFailure.INVALID_RESPONSE, "reply had no text")
-          : AiResult.success(text.trim());
+      if (text == null || text.isBlank()) {
+        boolean atLimit = hitTokenLimit(raw);
+        return new Attempt(
+            AiResult.failure(
+                AiFailure.INVALID_RESPONSE,
+                atLimit ? "reply had no text (token limit reached)" : "reply had no text"),
+            atLimit);
+      }
+      return new Attempt(AiResult.success(text.trim()), false);
     } catch (Exception e) {
-      return AiResult.failure(AiFailure.INVALID_RESPONSE, "unreadable reply: " + e.getMessage());
+      return new Attempt(
+          AiResult.failure(AiFailure.INVALID_RESPONSE, "unreadable reply: " + e.getMessage()),
+          false);
     }
   }
 
@@ -68,6 +101,18 @@ abstract class RestAiProvider implements AiProvider {
 
   /** The reply text from a successful response body. */
   protected abstract String extractText(String raw) throws Exception;
+
+  /** Whether a successful response body says the reply stopped at the token limit. */
+  protected abstract boolean hitTokenLimit(String raw) throws Exception;
+
+  /**
+   * {@code text} without reasoning blocks: complete {@code <think>...</think>} blocks, and an
+   * unclosed one cut off by the token limit (which would otherwise be mistaken for the answer).
+   */
+  static String stripThinking(String text) {
+    String withoutBlocks = THINK_BLOCK.matcher(text).replaceAll("");
+    return UNCLOSED_THINK.matcher(withoutBlocks).replaceAll("");
+  }
 
   /** Maps an HTTP error to a failure type. */
   abstract AiResult classify(int status, HttpHeaders headers, String body);

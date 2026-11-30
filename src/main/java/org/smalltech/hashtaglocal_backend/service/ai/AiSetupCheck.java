@@ -24,8 +24,7 @@ public class AiSetupCheck {
           "FEED_MODERATION_ENDPOINT",
           "GROQ_API_KEY",
           "GROQ_API_URL",
-          "GROQ_MODEL",
-          "GROQ_REQUESTS_PER_MINUTE");
+          "GROQ_MODEL");
 
   private final AiFallbackChain chain;
   private final AiConfigResolver configResolver;
