@@ -255,7 +255,7 @@ jobs:
             --min-instances "$MIN_INSTANCES"
             --max-instances "$MAX_INSTANCES"
             --env-vars-file "$RUNNER_TEMP/env.yaml"
-            --labels "app=hashtaglocal-backend,env=${APP_ENV},commit=${GITHUB_SHA::12}"
+            --update-labels "product=hashtaglocal,app=hashtaglocal-backend,env=${APP_ENV},commit=${GITHUB_SHA::12}"
             --quiet
           )
           # Reach the database's private IP through Direct VPC egress. Only
