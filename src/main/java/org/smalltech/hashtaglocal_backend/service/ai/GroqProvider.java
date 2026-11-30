@@ -2,7 +2,6 @@ package org.smalltech.hashtaglocal_backend.service.ai;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
-import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpHeaders;
@@ -12,13 +11,18 @@ import org.springframework.web.client.RestClient;
 
 /**
  * Groq chat completions (OpenAI-compatible). Limits are per organization <em>and per model</em>, so
- * switching model gives fresh quota. Separate from the bulletin's {@code GroqClient} so the two
- * never share a key's quota.
+ * switching model gives fresh quota.
+ *
+ * @deprecated All AI goes through the provider saved in the Ops Dashboard. This is only the old
+ *     {@code .env} fallback ({@code QUIZ_GROQ_KEYS}), kept until that config is removed. To use
+ *     Groq, save it in the Ops Dashboard ({@code https://api.groq.com/openai/v1}).
  */
+@Deprecated(since = "2026-11", forRemoval = true)
 @Component
 public class GroqProvider extends RestAiProvider {
 
   private static final String URL = "https://api.groq.com/openai/v1/chat/completions";
+  private static final double DEFAULT_TEMPERATURE = 0.7;
 
   // A wait longer than this means a daily limit was hit, not a per-minute one.
   private static final Duration DAILY_LIMIT_THRESHOLD = Duration.ofSeconds(60);
@@ -39,17 +43,17 @@ public class GroqProvider extends RestAiProvider {
   }
 
   @Override
-  protected String send(String model, String apiKey, String prompt, int maxTokens) {
+  protected String send(String model, String apiKey, AiRequest request) {
     Map<String, Object> body =
         Map.of(
             "model",
             model,
             "messages",
-            List.of(Map.of("role", "user", "content", prompt)),
+            OpenAiCompatibleClient.messages(request),
             "temperature",
-            0.7,
+            request.temperature() == null ? DEFAULT_TEMPERATURE : request.temperature(),
             "max_tokens",
-            maxTokens);
+            request.maxTokens());
     return restClient
         .post()
         .uri(URL)

@@ -25,6 +25,7 @@ class OpenAiCompatibleClientTest {
     final List<String> urls = new ArrayList<>();
     final List<Map<String, Object>> bodies = new ArrayList<>();
     boolean rejectMaxTokens;
+    boolean rejectTemperature;
 
     FakeServer() {
       super(RestClient.builder(), new ObjectMapper());
@@ -34,6 +35,16 @@ class OpenAiCompatibleClientTest {
     protected String send(String url, String apiKey, Map<String, Object> body) {
       urls.add(url);
       bodies.add(body);
+      if (rejectTemperature && body.containsKey("temperature")) {
+        throw HttpClientErrorException.create(
+            HttpStatus.BAD_REQUEST,
+            "Bad Request",
+            new HttpHeaders(),
+            ("{\"error\":{\"message\":\"Unsupported value: 'temperature' does not support 0 with"
+                    + " this model. Only the default (1) value is supported.\"}}")
+                .getBytes(StandardCharsets.UTF_8),
+            StandardCharsets.UTF_8);
+      }
       if (rejectMaxTokens && body.containsKey("max_tokens")) {
         throw HttpClientErrorException.create(
             HttpStatus.BAD_REQUEST,
@@ -88,6 +99,43 @@ class OpenAiCompatibleClientTest {
     assertEquals(2, server.bodies.size());
     assertEquals(700, server.bodies.get(1).get("max_completion_tokens"));
     assertFalse(server.bodies.get(1).containsKey("max_tokens"));
+  }
+
+  @Test
+  void sendsTheSystemPromptAsASystemMessageAndTheTemperature() {
+    FakeServer server = new FakeServer();
+
+    AiResult result =
+        server.call(
+            "https://api.example.com/v1",
+            "m",
+            "key-12345678",
+            new AiRequest("rules", "post", 300, 0.0));
+
+    assertTrue(result.isSuccess());
+    assertEquals(
+        List.of(
+            Map.of("role", "system", "content", "rules"),
+            Map.of("role", "user", "content", "post")),
+        server.bodies.get(0).get("messages"));
+    assertEquals(0.0, server.bodies.get(0).get("temperature"));
+  }
+
+  @Test
+  void retriesWithoutTemperatureWhenTheModelRejectsIt() {
+    FakeServer server = new FakeServer();
+    server.rejectTemperature = true; // as OpenAI's reasoning models do
+
+    AiResult result =
+        server.call(
+            "https://api.openai.com/v1",
+            "gpt-x",
+            "key-12345678",
+            new AiRequest("rules", "post", 300, 0.0));
+
+    assertTrue(result.isSuccess());
+    assertEquals(2, server.bodies.size());
+    assertFalse(server.bodies.get(1).containsKey("temperature"));
   }
 
   @Test

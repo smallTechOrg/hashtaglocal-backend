@@ -2,6 +2,7 @@ package org.smalltech.hashtaglocal_backend.service.ai;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpHeaders;
@@ -26,15 +27,17 @@ public class AnthropicProvider extends RestAiProvider {
   }
 
   @Override
-  protected String send(String model, String apiKey, String prompt, int maxTokens) {
-    Map<String, Object> body =
-        Map.of(
-            "model",
-            model,
-            "max_tokens",
-            maxTokens,
-            "messages",
-            List.of(Map.of("role", "user", "content", prompt)));
+  protected String send(String model, String apiKey, AiRequest request) {
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("model", model);
+    body.put("max_tokens", request.maxTokens());
+    if (request.hasSystem()) {
+      body.put("system", request.system());
+    }
+    if (request.temperature() != null) {
+      body.put("temperature", request.temperature());
+    }
+    body.put("messages", List.of(Map.of("role", "user", "content", request.prompt())));
     return restClient
         .post()
         .uri(URL)
