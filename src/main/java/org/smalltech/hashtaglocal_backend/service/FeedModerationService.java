@@ -7,11 +7,9 @@ package org.smalltech.hashtaglocal_backend.service;
 public interface FeedModerationService {
 
   /**
-   * Moderate the post with the given id. It reads the post and writes the verdict in two short
-   * transactions of its own, with the AI call between them outside any transaction. The post must
-   * already be persisted (and committed) in {@code PENDING_AI}; if it has left that state by the
-   * time the AI answers, the verdict is dropped. On AI error/timeout the post is moved to {@code
-   * FLAGGED} (fail-safe — never auto-published). Call from an already-async / post-commit context.
+   * Moderate the post with the given id in its own transaction. The post must already be persisted
+   * (and committed) in {@code PENDING_AI}. On AI error/timeout the post is moved to {@code FLAGGED}
+   * (fail-safe — never auto-published). Call from an already-async / post-commit context.
    */
   void moderate(Long feedPostId);
 }

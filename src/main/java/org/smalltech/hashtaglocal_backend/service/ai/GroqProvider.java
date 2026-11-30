@@ -3,6 +3,7 @@ package org.smalltech.hashtaglocal_backend.service.ai;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -27,6 +28,10 @@ public class GroqProvider extends RestAiProvider {
   private static final Duration DAILY_LIMIT_THRESHOLD = Duration.ofSeconds(60);
   // "Request too large" is the per-minute token cap for this model; another model may fit.
   private static final Duration TOO_LARGE_COOLDOWN = Duration.ofMinutes(10);
+
+  // Reasoning models may put their thinking before the answer; the quiz parser wants only the
+  // answer.
+  private static final Pattern THINK_BLOCK = Pattern.compile("(?s)<think>.*?</think>");
 
   public GroqProvider(RestClient.Builder restClientBuilder, ObjectMapper objectMapper) {
     super(restClientBuilder, objectMapper);
@@ -69,13 +74,7 @@ public class GroqProvider extends RestAiProvider {
             .path("message")
             .path("content")
             .asText("");
-    return stripThinking(content);
-  }
-
-  @Override
-  protected boolean hitTokenLimit(String raw) throws Exception {
-    return "length"
-        .equals(objectMapper.readTree(raw).path("choices").path(0).path("finish_reason").asText());
+    return THINK_BLOCK.matcher(content).replaceAll("");
   }
 
   @Override

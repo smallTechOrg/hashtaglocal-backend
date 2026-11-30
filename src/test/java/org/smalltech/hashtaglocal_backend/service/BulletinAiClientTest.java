@@ -3,13 +3,15 @@ package org.smalltech.hashtaglocal_backend.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -17,7 +19,6 @@ import org.smalltech.hashtaglocal_backend.service.ai.AiFailure;
 import org.smalltech.hashtaglocal_backend.service.ai.AiFallbackChain;
 import org.smalltech.hashtaglocal_backend.service.ai.AiFallbackChain.AiCompletion;
 import org.smalltech.hashtaglocal_backend.service.ai.AiProviderException;
-import org.smalltech.hashtaglocal_backend.service.ai.AiRequest;
 import org.smalltech.hashtaglocal_backend.service.weather.WeatherSnapshot;
 
 class BulletinAiClientTest {
@@ -29,8 +30,9 @@ class BulletinAiClientTest {
 
   private final AiFallbackChain ai = mock(AiFallbackChain.class);
 
-  private BulletinAiClient client() {
-    return new BulletinAiClient(ai);
+  // A huge rate and no retry wait keep the timing out of the way in tests that aren't about it.
+  private BulletinAiClient client(int requestsPerMinute) {
+    return new BulletinAiClient(ai, requestsPerMinute, Duration.ZERO);
   }
 
   private BulletinAiClient.WeatherSummary summarize(BulletinAiClient client) {
@@ -43,39 +45,71 @@ class BulletinAiClientTest {
 
   @Test
   void returnsTheAiSummaryFromTheAiProvider() {
-    when(ai.complete(
-            argThat((AiRequest r) -> r.prompt().contains("Satara") && r.temperature() == 0.7)))
-        .thenReturn(REPLY);
+    when(ai.complete(contains("Satara"), anyInt())).thenReturn(REPLY);
 
-    BulletinAiClient.WeatherSummary summary = summarize(client());
+    BulletinAiClient.WeatherSummary summary = summarize(client(600_000));
 
     assertEquals("Skip the two-wheeler today.", summary.text());
     assertFalse(summary.fallback());
   }
 
   @Test
-  void fallsBackWhenTheAiFails() {
-    when(ai.complete(any(AiRequest.class))).thenThrow(failure(AiFailure.RATE_LIMITED));
+  void retriesARateLimitedRequestAndReturnsTheAiSummary() {
+    when(ai.complete(anyString(), anyInt()))
+        .thenThrow(failure(AiFailure.RATE_LIMITED))
+        .thenReturn(REPLY);
 
-    BulletinAiClient.WeatherSummary summary = summarize(client());
+    BulletinAiClient.WeatherSummary summary = summarize(client(600_000));
+
+    assertEquals("Skip the two-wheeler today.", summary.text());
+    assertFalse(summary.fallback());
+    verify(ai, times(2)).complete(anyString(), anyInt());
+  }
+
+  @Test
+  void fallsBackAfterRunningOutOfAttempts() {
+    when(ai.complete(anyString(), anyInt())).thenThrow(failure(AiFailure.RATE_LIMITED));
+
+    BulletinAiClient.WeatherSummary summary = summarize(client(600_000));
 
     assertTrue(summary.fallback());
     assertEquals("Today: 21°C to 29°C, 47% chance of rain.", summary.text());
-    // Retrying is AiFallbackChain's job, so the client calls it once.
-    verify(ai, times(1)).complete(any(AiRequest.class));
+    verify(ai, times(3)).complete(anyString(), anyInt());
+  }
+
+  @Test
+  void doesNotRetryOtherErrors() {
+    when(ai.complete(anyString(), anyInt())).thenThrow(failure(AiFailure.AUTH_FAILED));
+
+    assertTrue(summarize(client(600_000)).fallback());
+    verify(ai, times(1)).complete(anyString(), anyInt());
   }
 
   @Test
   void fallsBackWhenTheAiHasNoReply() {
-    when(ai.complete(any(AiRequest.class))).thenReturn(Optional.empty());
+    when(ai.complete(anyString(), anyInt())).thenReturn(Optional.empty());
 
-    assertTrue(summarize(client()).fallback());
+    assertTrue(summarize(client(600_000)).fallback());
   }
 
   @Test
   void quizExplanationIsEmptyWhenTheAiFails() {
-    when(ai.complete(any(AiRequest.class))).thenThrow(failure(AiFailure.TRANSIENT));
+    when(ai.complete(anyString(), anyInt())).thenThrow(failure(AiFailure.TRANSIENT));
 
-    assertEquals("", client().generateQuizExplanation("Q?", "A"));
+    assertEquals("", client(600_000).generateQuizExplanation("Q?", "A"));
+  }
+
+  @Test
+  void spacesRequestsToTheConfiguredRate() {
+    when(ai.complete(anyString(), anyInt())).thenReturn(REPLY);
+    BulletinAiClient client = client(600); // one request every 100 ms
+
+    long start = System.nanoTime();
+    summarize(client);
+    summarize(client);
+    summarize(client);
+    long elapsedMillis = (System.nanoTime() - start) / 1_000_000;
+
+    assertTrue(elapsedMillis >= 190, "took only " + elapsedMillis + " ms");
   }
 }

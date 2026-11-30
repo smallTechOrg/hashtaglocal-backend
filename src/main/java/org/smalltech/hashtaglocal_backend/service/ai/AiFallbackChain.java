@@ -14,7 +14,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
@@ -40,14 +39,6 @@ import org.springframework.stereotype.Component;
  *
  * <p>A BAD_REQUEST means the request itself was rejected, so the rest of that provider is skipped
  * for this call (without a cooldown) and the next provider is tried.
- *
- * <p><b>Rate limits.</b> Calls from every AI feature are spaced to {@code ai.requests-per-minute}
- * together, since they share the provider's per-minute limit. A call waits at most {@link
- * #MAX_QUEUE_WAIT} for its turn, else it is refused with {@link AiDeferredException} (try again
- * later); nothing waits when there is no provider call to make. A rate limit that still gets
- * through is retried (up to {@link #MAX_ATTEMPTS} calls) after the wait the provider asked for, for
- * both the Ops Dashboard connection and the .env chain (when every slot is briefly cooling down). A
- * wait over {@link #MAX_RETRY_WAIT} means a daily or token limit, so it is not retried.
  */
 @Component
 @Slf4j
@@ -56,36 +47,6 @@ public class AiFallbackChain {
   static final Duration DEFAULT_RATE_LIMIT_COOLDOWN = Duration.ofSeconds(30);
   static final Duration DEFAULT_QUOTA_COOLDOWN = Duration.ofHours(1);
   static final Duration TRANSIENT_COOLDOWN = Duration.ofMinutes(1);
-
-  /** Calls per {@link #complete} when rate limited: the first try plus two retries. */
-  static final int MAX_ATTEMPTS = 3;
-
-  /** Wait before retrying a rate limit that came with no Retry-After. */
-  static final Duration DEFAULT_RETRY_WAIT = Duration.ofSeconds(5);
-
-  /** A longer wait than this means a daily or token limit, so retrying now will not help. */
-  static final Duration MAX_RETRY_WAIT = Duration.ofSeconds(15);
-
-  /**
-   * The longest a call waits for its turn under {@code ai.requests-per-minute}. When the queue is
-   * longer (e.g. a burst of feed posts), the call is refused with {@link AiDeferredException}
-   * instead of holding its thread (and any DB connection) for minutes.
-   */
-  static final Duration MAX_QUEUE_WAIT = Duration.ofSeconds(30);
-
-  /**
-   * The longest a {@link AiRequest.Priority#LOW} call (feed moderation) waits for its turn. Kept
-   * well under {@link #MAX_QUEUE_WAIT}, so moderation alone can never fill the queue far enough to
-   * turn a quiz or bulletin call away.
-   */
-  static final Duration MAX_LOW_PRIORITY_QUEUE_WAIT = Duration.ofSeconds(10);
-
-  /** Logged when there is no AI at all, so this is not mistaken for a provider outage. */
-  public static final String NOT_CONFIGURED =
-      "AI is not configured: no AI provider is saved in the Ops Dashboard (AI Provider page) and"
-          + " no QUIZ_* keys are set. Feed posts will be FLAGGED for review, bulletin texts use"
-          + " the fallback line and no quizzes are generated. Save a provider in the Ops"
-          + " Dashboard. (GEMINI_API_KEY and GROQ_API_KEY are no longer read.)";
 
   /** The reply text and which provider/model wrote it, e.g. "groq/llama-x". */
   public record AiCompletion(String text, String generatedBy) {}
@@ -101,23 +62,12 @@ public class AiFallbackChain {
     }
   }
 
-  /** Waits; a seam so tests do not really sleep. */
-  @FunctionalInterface
-  interface Sleeper {
-    void sleep(Duration duration) throws InterruptedException;
-  }
-
   private final List<Slot> slots;
   private final AiConfigResolver configResolver;
   private final EndpointValidator endpointValidator;
   private final OpenAiCompatibleClient client;
   private final Clock clock;
   private final Map<String, Instant> cooldownUntil = new ConcurrentHashMap<>();
-  // Targets in cooldownUntil whose latest cooldown is for a rate limit (worth a short wait).
-  private final Set<String> rateLimited = ConcurrentHashMap.newKeySet();
-  private final long requestIntervalMillis;
-  private final Sleeper sleeper;
-  private long nextRequestAtMillis;
 
   @Autowired
   public AiFallbackChain(
@@ -125,38 +75,17 @@ public class AiFallbackChain {
       List<AiProvider> providers,
       AiConfigResolver configResolver,
       EndpointValidator endpointValidator,
-      OpenAiCompatibleClient client,
-      @Value("${ai.requests-per-minute:12}") int requestsPerMinute) {
-    this(
-        properties,
-        providers,
-        configResolver,
-        endpointValidator,
-        client,
-        Clock.systemUTC(),
-        requestsPerMinute,
-        duration -> Thread.sleep(duration.toMillis()));
-  }
-
-  /** No request spacing. */
-  public AiFallbackChain(
-      QuizAiProperties properties,
-      List<AiProvider> providers,
-      AiConfigResolver configResolver,
-      EndpointValidator endpointValidator,
       OpenAiCompatibleClient client) {
-    this(properties, providers, configResolver, endpointValidator, client, 0);
+    this(properties, providers, configResolver, endpointValidator, client, Clock.systemUTC());
   }
 
-  /** The .env chain only, with no Ops Dashboard connection and no request spacing. */
+  /** The .env chain only, with no Ops Dashboard connection. */
   public AiFallbackChain(QuizAiProperties properties, List<AiProvider> providers) {
-    this(properties, providers, null, null, null, 0);
+    this(properties, providers, null, null, null, Clock.systemUTC());
   }
 
-  /** The .env chain only, on {@code clock}; waits only advance {@code sleeper}. */
-  AiFallbackChain(
-      QuizAiProperties properties, List<AiProvider> providers, Clock clock, Sleeper sleeper) {
-    this(properties, providers, null, null, null, clock, 0, sleeper);
+  AiFallbackChain(QuizAiProperties properties, List<AiProvider> providers, Clock clock) {
+    this(properties, providers, null, null, null, clock);
   }
 
   AiFallbackChain(
@@ -165,15 +94,11 @@ public class AiFallbackChain {
       AiConfigResolver configResolver,
       EndpointValidator endpointValidator,
       OpenAiCompatibleClient client,
-      Clock clock,
-      int requestsPerMinute,
-      Sleeper sleeper) {
+      Clock clock) {
     this.clock = clock;
     this.configResolver = configResolver;
     this.endpointValidator = endpointValidator;
     this.client = client;
-    this.requestIntervalMillis = requestsPerMinute > 0 ? 60_000L / requestsPerMinute : 0;
-    this.sleeper = sleeper;
     this.slots = buildSlots(properties, providers);
     log.info(
         "AI chain: {}",
@@ -196,184 +121,20 @@ public class AiFallbackChain {
   /**
    * Like {@link #complete(String, int)}, with a system prompt and temperature.
    *
-   * @throws AiDeferredException when the AI was not called because the shared request queue is too
-   *     long (or the wait was interrupted); try again later
    * @throws AiProviderException when the Ops Dashboard connection fails
    */
   public Optional<AiCompletion> complete(AiRequest request) {
-    for (int attempt = 1; ; attempt++) {
-      Optional<AiConfigResolver.ActiveAiConfig> configured =
-          configResolver == null ? Optional.empty() : configResolver.active();
-      if (configured.isPresent()) {
-        // Outside the try: a deferral is not a provider rate limit, so it is not retried here.
-        awaitRequestSlot(request);
-        try {
-          return completeWithConfig(configured.get(), request);
-        } catch (AiProviderException e) {
-          Duration wait = retryWait(e);
-          if (wait == null || attempt >= MAX_ATTEMPTS) {
-            throw e;
-          }
-          logRetry(attempt, wait);
-          if (!pause(wait)) {
-            throw e;
-          }
-        }
-      } else {
-        Optional<AiCompletion> reply = completeWithEnvChain(request);
-        Duration wait = reply.isPresent() ? null : soonestRetry();
-        if (wait == null || attempt >= MAX_ATTEMPTS) {
-          return reply;
-        }
-        logRetry(attempt, wait);
-        if (!pause(wait)) {
-          return reply;
-        }
-      }
+    Optional<AiConfigResolver.ActiveAiConfig> configured =
+        configResolver == null ? Optional.empty() : configResolver.active();
+    if (configured.isPresent()) {
+      return completeWithConfig(configured.get(), request);
     }
-  }
-
-  /**
-   * How long to wait before retrying a failed Ops Dashboard call, or null to give up: only a rate
-   * limit is retried, after the provider's Retry-After (or {@link #DEFAULT_RETRY_WAIT}), and not
-   * when it asks for more than {@link #MAX_RETRY_WAIT} (a daily or token limit).
-   */
-  private static Duration retryWait(AiProviderException e) {
-    if (e.getFailure() != AiFailure.RATE_LIMITED) {
-      return null;
-    }
-    Duration asked = e.getRetryAfter();
-    if (asked == null || asked.isZero() || asked.isNegative()) {
-      return DEFAULT_RETRY_WAIT;
-    }
-    if (asked.compareTo(MAX_RETRY_WAIT) > 0) {
-      log.warn("AI rate limited; provider asks to wait {}s, too long to retry", asked.toSeconds());
-      return null;
-    }
-    return asked;
-  }
-
-  /**
-   * After the .env chain gave nothing: how long until a slot comes off cooldown, when every slot is
-   * cooling down for a rate limit and the first one is back within {@link #MAX_RETRY_WAIT}. Null
-   * otherwise (a slot was tried and failed without cooldown, is out for another reason such as used
-   * up quota, or nothing is back soon), since waiting would not help.
-   */
-  private Duration soonestRetry() {
-    Instant now = clock.instant();
-    Instant soonest = null;
-    for (Slot slot : slots) {
-      Instant slotUntil = activeCooldown(now, slot.label());
-      Instant keyUntil = activeCooldown(now, slot.keyLabel());
-      if (slotUntil == null && keyUntil == null) {
-        return null;
-      }
-      if ((slotUntil != null && !rateLimited.contains(slot.label()))
-          || (keyUntil != null && !rateLimited.contains(slot.keyLabel()))) {
-        return null;
-      }
-      Instant until = later(slotUntil, keyUntil);
-      if (soonest == null || until.isBefore(soonest)) {
-        soonest = until;
-      }
-    }
-    if (soonest == null) {
-      return null;
-    }
-    Duration wait = Duration.between(now, soonest);
-    return wait.compareTo(MAX_RETRY_WAIT) <= 0 ? wait : null;
-  }
-
-  /** When {@code target}'s cooldown ends, or null when it is not cooling down. */
-  private Instant activeCooldown(Instant now, String target) {
-    Instant until = cooldownUntil.get(target);
-    return until != null && now.isBefore(until) ? until : null;
-  }
-
-  private static Instant later(Instant a, Instant b) {
-    if (a == null) {
-      return b;
-    }
-    return b == null || a.isAfter(b) ? a : b;
-  }
-
-  private static void logRetry(int attempt, Duration wait) {
-    log.warn(
-        "AI rate limited (attempt {}/{}); retrying in {} ms",
-        attempt,
-        MAX_ATTEMPTS,
-        wait.toMillis());
-  }
-
-  /** Sleeps; false (with the interrupt flag set again) when interrupted. */
-  private boolean pause(Duration wait) {
-    try {
-      sleeper.sleep(wait);
-      return true;
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      log.warn("AI wait interrupted");
-      return false;
-    }
-  }
-
-  /**
-   * Waits for this request's turn under {@code ai.requests-per-minute}, shared by every AI caller
-   * (bulletin, moderation, quizzes) since they all use the same provider and its per-minute limit.
-   * Called right before each provider call, so nothing waits when no call will be made. The slot is
-   * reserved under the lock; the sleep is outside it.
-   *
-   * <p>A {@link AiRequest.Priority#LOW} request (feed moderation) only takes a turn at most {@link
-   * #MAX_LOW_PRIORITY_QUEUE_WAIT} away, so it can never push the queue further out than that: a
-   * quiz or bulletin call arriving during a burst of posts still gets a turn within about that
-   * long.
-   *
-   * @throws AiDeferredException when the turn is further away than the request's priority allows
-   *     (nothing is reserved), or the wait is interrupted
-   */
-  private void awaitRequestSlot(AiRequest request) {
-    Duration maxWait =
-        request.priority() == AiRequest.Priority.LOW ? MAX_LOW_PRIORITY_QUEUE_WAIT : MAX_QUEUE_WAIT;
-    long delayMillis = reserveRequestSlot(maxWait);
-    if (delayMillis < 0) {
-      log.warn(
-          "AI request queue is over {}s long for a {} priority call; call deferred",
-          maxWait.toSeconds(),
-          request.priority());
-      throw new AiDeferredException(
-          "AI is busy: the request queue is over "
-              + maxWait.toSeconds()
-              + "s long. Try again"
-              + " shortly.");
-    }
-    if (delayMillis > 0 && !pause(Duration.ofMillis(delayMillis))) {
-      throw new AiDeferredException("AI call interrupted while waiting for its turn");
-    }
-  }
-
-  /** Milliseconds until this request's turn, or -1 (nothing reserved) when over {@code maxWait}. */
-  private synchronized long reserveRequestSlot(Duration maxWait) {
-    if (requestIntervalMillis <= 0) {
-      return 0;
-    }
-    long now = clock.millis();
-    long slot = Math.max(now, nextRequestAtMillis);
-    long delay = slot - now;
-    if (delay > maxWait.toMillis()) {
-      return -1;
-    }
-    nextRequestAtMillis = slot + requestIntervalMillis;
-    return delay;
+    return completeWithEnvChain(request);
   }
 
   /** The .env chain's provider/model pairs in order, for display. Never includes keys. */
   public List<String> envChainSummary() {
     return slots.stream().map(s -> s.provider().name() + "/" + s.model()).distinct().toList();
-  }
-
-  /** Whether the deprecated .env chain has at least one usable provider/model/key. */
-  public boolean hasEnvChain() {
-    return !slots.isEmpty();
   }
 
   /**
@@ -394,9 +155,7 @@ public class AiFallbackChain {
       return Optional.empty();
     }
     throw new AiProviderException(
-        describe(result.failure()) + " [" + label + "]: " + detail,
-        result.failure(),
-        result.retryAfter());
+        describe(result.failure()) + " [" + label + "]: " + detail, result.failure());
   }
 
   /**
@@ -436,16 +195,11 @@ public class AiFallbackChain {
   }
 
   private Optional<AiCompletion> completeWithEnvChain(AiRequest request) {
-    if (slots.isEmpty()) {
-      log.error(NOT_CONFIGURED);
-      return Optional.empty();
-    }
     Set<String> skippedProviders = new HashSet<>();
     for (Slot slot : slots) {
       if (skippedProviders.contains(slot.provider().name()) || isCoolingDown(slot)) {
         continue;
       }
-      awaitRequestSlot(request); // per provider call, so trying several slots is spaced too
       AiResult result = slot.provider().call(slot.model(), slot.apiKey(), request);
       if (result.isSuccess()) {
         log.info("AI reply from {}", slot.label());
@@ -480,11 +234,6 @@ public class AiFallbackChain {
     }
     String target = result.wholeKey() ? slot.keyLabel() : slot.label();
     cooldownUntil.put(target, until);
-    if (result.failure() == AiFailure.RATE_LIMITED) {
-      rateLimited.add(target);
-    } else {
-      rateLimited.remove(target);
-    }
     log.warn(
         "AI {} cooling down {}",
         target,

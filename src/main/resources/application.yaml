@@ -162,9 +162,6 @@ feed:
     # instead of being auto-published. Never auto-publishes without AI.
     # The AI is the provider saved in the Ops Dashboard (see ai.config below).
     enabled: ${FEED_MODERATION_ENABLED:true}
-    # Most AI moderation verdicts per day, so posts cannot use up the AI quota that quizzes and
-    # the bulletin need. Over the cap, posts are FLAGGED for human review. 0 = no cap.
-    max-ai-calls-per-day: ${FEED_MODERATION_MAX_AI_CALLS_PER_DAY:0}
     # Retry sweeper interval for posts stuck in PENDING_AI
     sweeper-delay-ms: ${FEED_MODERATION_SWEEPER_DELAY_MS:60000}
   scrape:
@@ -197,6 +194,10 @@ bulletin:
     provider: ${BULLETIN_WEATHER_PROVIDER:open-meteo}
     open-meteo:
       url: ${BULLETIN_OPEN_METEO_URL:https://api.open-meteo.com/v1/forecast}
+  ai:
+    # Spaces the weather summary / quiz explanation calls to the AI provider, so the daily run
+    # over every locality stays under the provider's per-minute limit.
+    requests-per-minute: ${BULLETIN_AI_REQUESTS_PER_MINUTE:12}
 
 # All AI (quizzes, bulletin texts, feed moderation) uses the provider an admin saves in the Ops
 # Dashboard (AI Provider page; ai.config below).
@@ -208,10 +209,6 @@ bulletin:
 # Each key must come from a separate account/org (Gemini: separate Google Cloud project),
 # otherwise the keys share one quota.
 ai:
-  # Spaces every AI call (bulletin texts, feed moderation, quizzes) to the AI provider together,
-  # so the daily bulletin run plus incoming posts stay under the provider's per-minute limit.
-  # 0 turns spacing off. GROQ_REQUESTS_PER_MINUTE (the old bulletin setting) is still read.
-  requests-per-minute: ${AI_REQUESTS_PER_MINUTE:${GROQ_REQUESTS_PER_MINUTE:12}}
   quiz:
     chain:
       - provider: anthropic

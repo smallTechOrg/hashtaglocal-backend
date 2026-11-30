@@ -1,6 +1,5 @@
 package org.smalltech.hashtaglocal_backend.repository;
 
-import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -8,7 +7,6 @@ import org.smalltech.hashtaglocal_backend.entity.FeedPostEntity;
 import org.smalltech.hashtaglocal_backend.model.FeedPostStatus;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -151,20 +149,8 @@ public interface FeedPostRepository extends JpaRepository<FeedPostEntity, Long> 
       @Param("cursorId") Long cursorId,
       Pageable pageable);
 
-  /**
-   * Posts stuck awaiting moderation since before {@code cutoff}, oldest first — picked up by the
-   * retry sweeper.
-   */
-  List<FeedPostEntity> findByStatusAndCreatedAtBeforeOrderByCreatedAtAsc(
-      FeedPostStatus status, LocalDateTime cutoff, Pageable pageable);
-
-  /**
-   * The post, with its row locked for the rest of the transaction ({@code SELECT ... FOR UPDATE}),
-   * so two moderation workers cannot both apply a verdict.
-   */
-  @Lock(LockModeType.PESSIMISTIC_WRITE)
-  @Query("SELECT p FROM FeedPostEntity p WHERE p.id = :id")
-  Optional<FeedPostEntity> findByIdForUpdate(@Param("id") Long id);
+  /** Posts stuck awaiting moderation — picked up by the retry sweeper. */
+  List<FeedPostEntity> findByStatus(FeedPostStatus status, Pageable pageable);
 
   /**
    * How many ISSUE_REF posts already exist for an issue, regardless of status. Used by the issue
