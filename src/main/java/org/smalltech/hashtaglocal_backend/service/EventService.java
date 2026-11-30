@@ -46,18 +46,6 @@ public class EventService {
     return eventRepository.findAll();
   }
 
-  /**
-   * Returns all event links stored for the given portal. Used by the scraper to skip
-   * re-classification.
-   */
-  @Transactional(readOnly = true)
-  public List<String> getLinksByPortal(EventPortalModel portal) {
-    return eventRepository.findByPortal(portal).stream()
-        .map(EventEntity::getLink)
-        .filter(link -> link != null && !link.isBlank())
-        .toList();
-  }
-
   /** Persists a single event and returns the saved entity (with generated id). */
   @Transactional
   public EventEntity save(EventEntity event) {
@@ -92,7 +80,9 @@ public class EventService {
         approvals.stream().collect(Collectors.toMap(EventApprovalEntity::getEventId, a -> a));
 
     return eventRepository.findAllById(approvalMap.keySet()).stream()
-        .filter(e -> e.isActive() && e.getLocation() != null)
+        // Shown publicly only when active, geocoded and with a picture. Events imported without an
+        // image wait in the Ops review with a "No image" flag and are never listed here.
+        .filter(e -> e.isActive() && e.getLocation() != null && e.getMedia() != null)
         .map(
             e -> {
               EventApprovalEntity approval = approvalMap.get(e.getId());
@@ -115,6 +105,20 @@ public class EventService {
   @Transactional(readOnly = true)
   public List<EventEntity> findByIds(Collection<Long> ids) {
     return eventRepository.findAllById(ids);
+  }
+
+  /**
+   * The portal to show: the named portals as before, and for {@link EventPortalModel#WEB} (any
+   * scraper0 site added in Ops) the site itself, e.g. "karmana-in", not the generic "WEB".
+   */
+  static String portalName(EventEntity entity) {
+    EventPortalModel portal = entity.getPortal();
+    if (portal == EventPortalModel.WEB
+        && entity.getSourceSiteId() != null
+        && !entity.getSourceSiteId().isBlank()) {
+      return entity.getSourceSiteId();
+    }
+    return portal != null ? portal.name() : null;
   }
 
   /**
@@ -151,7 +155,7 @@ public class EventService {
         .name(entity.getName())
         .organisation(entity.getOrganisation())
         .imageUrl(imageUrl)
-        .portal(entity.getPortal() != null ? entity.getPortal().name() : null)
+        .portal(portalName(entity))
         .type(entity.getType() != null ? entity.getType().name() : null)
         .startTime(entity.getStartTime())
         .endTime(entity.getEndTime())
