@@ -7,6 +7,7 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.smalltech.hashtaglocal_backend.entity.AiProviderConfigEntity;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -50,6 +51,7 @@ public class SecretReencryptor implements ApplicationRunner {
   private final TransactionTemplate tx;
   private final List<EncryptedColumn> columns;
 
+  @Autowired
   public SecretReencryptor(
       SecretCipher cipher, JdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
     this(cipher, jdbc, transactionManager, COLUMNS);
