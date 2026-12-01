@@ -23,6 +23,13 @@ public class AiConfigProperties {
   @ToString.Exclude private String encryptionKey = "";
 
   /**
+   * The key being retired ({@code AI_CONFIG_ENCRYPTION_KEY_PREVIOUS}), only while rotating: stored
+   * values still under it are decrypted with it and re-encrypted under {@link #encryptionKey} at
+   * startup. Remove it once a startup has logged no values left under it.
+   */
+  @ToString.Exclude private String encryptionKeyPrevious = "";
+
+  /**
    * Allow endpoints on private, loopback or link-local addresses. Off by default (SSRF guard); only
    * for a self-hosted, OpenAI-compatible server on a private network.
    */

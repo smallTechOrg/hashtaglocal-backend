@@ -79,6 +79,53 @@ class SecretCipherTest {
         () -> new SecretCipher(Base64.getEncoder().encodeToString(new byte[16])));
   }
 
+  @Test
+  void decryptsWithThePreviousKeyAndEncryptsWithTheCurrent() {
+    String oldKey = randomKey();
+    String newKey = randomKey();
+    String underOld = new SecretCipher(oldKey).encrypt(SECRET, CONTEXT);
+    SecretCipher rotating = new SecretCipher(newKey, oldKey);
+
+    assertTrue(rotating.hasPreviousKey());
+    assertEquals(SECRET, rotating.decrypt(underOld, CONTEXT));
+    String fresh = rotating.encrypt(SECRET, CONTEXT);
+    assertEquals(SECRET, new SecretCipher(newKey).decrypt(fresh, CONTEXT));
+    assertThrows(
+        SecretCipher.SecretDecryptionException.class,
+        () -> new SecretCipher(oldKey).decrypt(fresh, CONTEXT));
+  }
+
+  @Test
+  void reencryptIfPreviousIsIdempotent() {
+    String oldKey = randomKey();
+    String newKey = randomKey();
+    String underOld = new SecretCipher(oldKey).encrypt(SECRET, CONTEXT);
+    SecretCipher rotating = new SecretCipher(newKey, oldKey);
+
+    String reencrypted = rotating.reencryptIfPrevious(underOld, CONTEXT).orElseThrow();
+    assertEquals(SECRET, new SecretCipher(newKey).decrypt(reencrypted, CONTEXT));
+    assertTrue(rotating.reencryptIfPrevious(reencrypted, CONTEXT).isEmpty());
+  }
+
+  @Test
+  void reencryptIfPreviousRejectsValuesNeitherKeyDecrypts() {
+    String underOther = new SecretCipher(randomKey()).encrypt(SECRET, CONTEXT);
+    SecretCipher rotating = new SecretCipher(randomKey(), randomKey());
+
+    assertThrows(
+        SecretCipher.SecretDecryptionException.class,
+        () -> rotating.reencryptIfPrevious(underOther, CONTEXT));
+    assertThrows(
+        SecretCipher.SecretDecryptionException.class, () -> rotating.decrypt(underOther, CONTEXT));
+  }
+
+  @Test
+  void previousKeyIsValidatedAndNeedsACurrentKey() {
+    assertFalse(new SecretCipher(randomKey(), "").hasPreviousKey());
+    assertThrows(IllegalStateException.class, () -> new SecretCipher(randomKey(), "not base64 !!"));
+    assertThrows(IllegalStateException.class, () -> new SecretCipher("", randomKey()));
+  }
+
   static String randomKey() {
     byte[] key = new byte[32];
     new SecureRandom().nextBytes(key);

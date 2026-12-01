@@ -25,9 +25,10 @@ workflow file from the branch you pick.
 - This workflow only rolls out revisions (image, env, CPU/memory, scaling) and moves traffic to them.
   Terraform never touches those.
 
-## Flow (`.github/workflows/deploy.yml`)
+## Flow (`.github/workflows/_deploy.yml`)
 
-1. **test** - `./gradlew test` against a throwaway PostGIS database. A red test stops the deploy.
+1. **test** - `./gradlew test` against a throwaway PostGIS database (`_test.yml`, which also runs on
+   every pull request via `ci.yml`). A red test stops the deploy.
 2. **build** - `docker build` from the root `Dockerfile`, pushed to Artifact Registry as
    `<region>-docker.pkg.dev/<project>/hashtaglocal-backend/hashtaglocal-backend:<sha>`.
 3. **deploy** - new revision with **no traffic**, tagged `candidate` (the first deploy of a service goes straight to 100%).
@@ -89,6 +90,43 @@ Run one now, without waiting for its cron:
 gcloud scheduler jobs run hashtaglocal-backend-staging-session-cleanup --location us-central1
 ```
 
+## Runtime account and keyless credentials
+
+Both services run as `hashtaglocal-backend-run@ai-agent-boilerplate0.iam.gserviceaccount.com`. Without
+`GCS_KEY_JSON` / `FIREBASE_KEY_JSON` the app uses it through Application Default Credentials (the
+metadata server), so no key exists anywhere. It needs (granted in `smallTechOrg/infra`):
+
+| Role | On | Why |
+|---|---|---|
+| `roles/storage.objectUser` | buckets `hashtaglocalbucket` (production) and `hashtaglocalbucket-staging` (staging) | upload (`storage.create`), delete, and the objects behind signed GET / PUT URLs (a signed URL acts with the signer's permissions) |
+| `roles/iam.serviceAccountTokenCreator` | the service account `hashtaglocal-backend-run@` itself | sign URLs without a key: the client calls IAM `signBlob` as itself (`iam.serviceAccounts.signBlob`) |
+| `roles/firebasecloudmessaging.admin` | project `ai-agent-boilerplate0` (the Firebase project) | send push notifications (`cloudmessaging.messages.create`) |
+
+The IAM Credentials API (`iamcredentials.googleapis.com`) and FCM API (`fcm.googleapis.com`) must be
+enabled (they are). Firebase uses project `FIREBASE_PROJECT_ID`, default `GCS_PROJECT_ID` (set by the
+workflow). The app mints no Firebase custom tokens, so Firebase itself needs no signing permission.
+
+Locally, ADC is usually your user login (`gcloud auth application-default login`), which cannot sign
+URLs: set `GCS_SIGNING_SERVICE_ACCOUNT` to a service account you hold `serviceAccountTokenCreator` on,
+or keep using a key file locally.
+
+## Rotating AI_CONFIG_ENCRYPTION_KEY
+
+`AI_CONFIG_ENCRYPTION_KEY` encrypts the AI provider key saved in the Ops Dashboard
+(`ai_configs.api_key_ciphertext`, the only column written with `SecretCipher`; see
+`SecretReencryptor.COLUMNS`).
+
+1. Set `AI_CONFIG_ENCRYPTION_KEY_PREVIOUS` (or `_STAGING` / `_PRODUCTION`) to the current value and
+   `AI_CONFIG_ENCRYPTION_KEY` to a new one (`openssl rand -base64 32`), then deploy.
+2. The app decrypts with the new key, then the old one, and always encrypts with the new one. At
+   startup it re-encrypts every value still under the old key, one transaction per table, and logs
+   only counts: `Secret re-encryption ai_configs.api_key_ciphertext: re-encrypted=N, already
+   current=M, undecryptable=K`. It is idempotent (each instance and restart may run it). Values
+   neither key decrypts are left as they are and counted.
+3. After a startup in each environment logs `re-encrypted=0` (and `undecryptable=0`), remove
+   `AI_CONFIG_ENCRYPTION_KEY_PREVIOUS` and deploy again. An undecryptable key must be re-entered in
+   the dashboard.
+
 ## Things that differ from the VM
 
 - **Background jobs** run from Cloud Scheduler, not from the app's own timer (see
@@ -102,8 +140,10 @@ gcloud scheduler jobs run hashtaglocal-backend-staging-session-cleanup --locatio
   are never read by the workflow. Anyone who can edit the repository's environments can change them
   without GCP access. Values end up as plain Cloud Run env vars, visible to anyone who can view the
   service in GCP.
-  The two key files are stored as JSON text in `GCS_KEY_JSON` and `FIREBASE_KEY_JSON`; the
-  container's `docker-entrypoint.sh` writes them to `/tmp/keys/` at start. Nothing is baked into the image.
+  **No service-account keys** are needed: GCS and Firebase use the runtime account
+  `hashtaglocal-backend-run@` (see [Runtime account and keyless credentials](#runtime-account-and-keyless-credentials)).
+  The legacy `GCS_KEY_JSON` / `FIREBASE_KEY_JSON` secrets still work while they exist (the container's
+  `docker-entrypoint.sh` writes them to `/tmp/keys/` at start); delete them to switch to keyless.
 - **Logs** go to stdout (Cloud Logging); the log file is turned off.
 - **Database** is reached through Direct VPC egress on the `default` network
   (private ranges only), because Cloud SQL has a private IP.
@@ -128,16 +168,18 @@ gcloud scheduler jobs run hashtaglocal-backend-staging-session-cleanup --locatio
    | `SPRING_DATASOURCE_URL_<ENV>` | full JDBC URL, e.g. `jdbc:postgresql://10.110.112.7:5432/hashtaglocal` |
    | `SPRING_DATASOURCE_USERNAME_<ENV>` | database user |
    | `SPRING_DATASOURCE_PASSWORD_<ENV>` | the raw password, not URL-encoded |
-   | `GCS_KEY_JSON` | the whole contents of `gcs-key.json` |
 
-   Optional credentials (the app default is empty or off): `FIREBASE_KEY_JSON` (the whole `firebase-key.json`;
-   without it push notifications are off), `GOOGLE_MAPS_API_KEY`,
+   Optional credentials (the app default is empty or off): `GOOGLE_MAPS_API_KEY`,
    `SPRING_MAIL_PASSWORD`, `GOOGLE_OAUTH_CLIENT_SECRET`, `PORTALISSUE_AUTH_USERNAME`, `PORTALISSUE_AUTH_PASSWORD`,
    `SCRAPER0_API_KEY` (sent as `X-API-Key` to scraper0; required whenever `SCRAPER0_BASE_URL` is set).
    All AI (quizzes, bulletin texts, feed moderation) uses the provider saved in the Ops Dashboard.
    `AI_CONFIG_ENCRYPTION_KEY` (`openssl rand -base64 32`, a different value per environment) encrypts the
    AI key saved from the Ops Dashboard; without it the dashboard cannot save a key and the AI falls back
-   to the deprecated `QUIZ_*` chain. With neither, feed posts go to human review instead of auto-publishing. Changing it makes a saved key unreadable: re-enter the key in the dashboard.
+   to the deprecated `QUIZ_*` chain. With neither, feed posts go to human review instead of auto-publishing. To change it,
+   follow [Rotating AI_CONFIG_ENCRYPTION_KEY](#rotating-ai_config_encryption_key); changing it without
+   `AI_CONFIG_ENCRYPTION_KEY_PREVIOUS` makes the saved key unreadable.
+   Legacy, being removed: `GCS_KEY_JSON` / `FIREBASE_KEY_JSON` (whole key files). While set they win
+   over the runtime account.
 
    Everything else is listed under *GitHub settings* below.
 
@@ -223,6 +265,6 @@ gcloud run services update-traffic hashtaglocal-backend --region us-central1 \
 **Run the image locally**
 ```bash
 docker build -t hashtaglocal-backend .
-docker run --rm -p 8080:8080   -e SPRING_DATASOURCE_URL=jdbc:postgresql://host.docker.internal:5432/hashtaglocal   -e SPRING_DATASOURCE_USERNAME=postgres -e SPRING_DATASOURCE_PASSWORD=...   -e LOGGING_FILE_NAME=   -e GOOGLE_APPLICATION_CREDENTIALS=/tmp/keys/gcs-key.json   -e GCS_KEY_JSON="$(cat gcs-key.json)"   hashtaglocal-backend
+docker run --rm -p 8080:8080   -e SPRING_DATASOURCE_URL=jdbc:postgresql://host.docker.internal:5432/hashtaglocal   -e SPRING_DATASOURCE_USERNAME=postgres -e SPRING_DATASOURCE_PASSWORD=...   -e LOGGING_FILE_NAME=   -v "$HOME/.config/gcloud:/home/app/.config/gcloud:ro"   -e GCS_SIGNING_SERVICE_ACCOUNT=hashtaglocal-backend-run@ai-agent-boilerplate0.iam.gserviceaccount.com   hashtaglocal-backend
 curl localhost:8080/actuator/health
 ```
