@@ -1,9 +1,9 @@
 #!/bin/sh
-# Writes the service-account key files from the environment, then starts the app.
-# On Cloud Run the keys arrive as GCS_KEY_JSON / FIREBASE_KEY_JSON (GitHub
-# repository variables, set by .github/workflows/deploy.yml); the app reads
-# them from the paths in GOOGLE_APPLICATION_CREDENTIALS / FIREBASE_CREDENTIALS_PATH.
-# Without them (local runs that mount their own files) nothing is written.
+# Writes the legacy service-account key files from the environment, then starts the app.
+# If GCS_KEY_JSON / FIREBASE_KEY_JSON are set (GitHub Environment secrets, passed by
+# .github/workflows/_deploy.yml), they are written to the paths the app reads
+# (GOOGLE_APPLICATION_CREDENTIALS / FIREBASE_CREDENTIALS_PATH). Without them the app
+# uses the Cloud Run runtime account (Application Default Credentials), no key.
 set -eu
 
 KEY_DIR=/tmp/keys
@@ -21,5 +21,12 @@ fi
 
 # The raw key text is no longer needed in the app's environment.
 unset GCS_KEY_JSON FIREBASE_KEY_JSON
+
+# A GOOGLE_APPLICATION_CREDENTIALS pointing at a missing file would make Application
+# Default Credentials fail instead of using the runtime account.
+if [ -n "${GOOGLE_APPLICATION_CREDENTIALS:-}" ] && [ ! -f "$GOOGLE_APPLICATION_CREDENTIALS" ]; then
+  echo "GOOGLE_APPLICATION_CREDENTIALS file not found; using Application Default Credentials" >&2
+  unset GOOGLE_APPLICATION_CREDENTIALS
+fi
 
 exec java -XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError -jar /app/app.jar

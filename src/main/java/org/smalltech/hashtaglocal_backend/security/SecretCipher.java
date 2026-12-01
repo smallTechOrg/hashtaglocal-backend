@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.Optional;
 import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
@@ -18,8 +19,13 @@ import org.springframework.stereotype.Component;
  *
  * <p>The master key comes only from {@code AI_CONFIG_ENCRYPTION_KEY} (base64, 32 bytes), never from
  * the database or source. Output is {@code v1:<base64(nonce || ciphertext+tag)>}; the version
- * prefix leaves room for key rotation. A fresh 12-byte random nonce is used per encryption, and
+ * prefix leaves room for a format change. A fresh 12-byte random nonce is used per encryption, and
  * {@code context} is bound as associated data so a ciphertext cannot be moved to another column.
+ *
+ * <p><b>Key rotation.</b> {@code AI_CONFIG_ENCRYPTION_KEY_PREVIOUS} (optional) holds the key being
+ * retired. Encryption always uses the current key; decryption tries the current key, then the
+ * previous one. While the previous key is set, {@link SecretReencryptor} re-encrypts every stored
+ * value under the current key at startup, after which the previous key can be removed.
  */
 @Component
 public class SecretCipher {
@@ -30,12 +36,16 @@ public class SecretCipher {
   private static final int NONCE_BYTES = 12;
   private static final int TAG_BITS = 128;
 
+  private static final String CURRENT_NAME = "AI_CONFIG_ENCRYPTION_KEY";
+  private static final String PREVIOUS_NAME = "AI_CONFIG_ENCRYPTION_KEY_PREVIOUS";
+
   private final SecretKey key;
+  private final SecretKey previousKey;
   private final SecureRandom random = new SecureRandom();
 
   @Autowired
   public SecretCipher(AiConfigProperties properties) {
-    this(properties.getEncryptionKey());
+    this(properties.getEncryptionKey(), properties.getEncryptionKeyPrevious());
   }
 
   /**
@@ -44,26 +54,48 @@ public class SecretCipher {
    *     instead of failing later
    */
   public SecretCipher(String base64Key) {
+    this(base64Key, null);
+  }
+
+  /**
+   * @param base64Key the current key (encrypts and decrypts)
+   * @param base64PreviousKey the key being retired (decrypts only); null or blank when not rotating
+   * @throws IllegalStateException when a key is malformed, or a previous key is set without a
+   *     current one
+   */
+  public SecretCipher(String base64Key, String base64PreviousKey) {
+    this.key = parseKey(base64Key, CURRENT_NAME);
+    this.previousKey = parseKey(base64PreviousKey, PREVIOUS_NAME);
+    if (previousKey != null && key == null) {
+      throw new IllegalStateException(PREVIOUS_NAME + " is set but " + CURRENT_NAME + " is not");
+    }
+  }
+
+  private static SecretKey parseKey(String base64Key, String name) {
     if (base64Key == null || base64Key.isBlank()) {
-      this.key = null;
-      return;
+      return null;
     }
     byte[] bytes;
     try {
       bytes = Base64.getDecoder().decode(base64Key.trim());
     } catch (IllegalArgumentException e) {
-      throw new IllegalStateException("AI_CONFIG_ENCRYPTION_KEY is not valid base64");
+      throw new IllegalStateException(name + " is not valid base64");
     }
     if (bytes.length != KEY_BYTES) {
       throw new IllegalStateException(
-          "AI_CONFIG_ENCRYPTION_KEY must decode to " + KEY_BYTES + " bytes, got " + bytes.length);
+          name + " must decode to " + KEY_BYTES + " bytes, got " + bytes.length);
     }
-    this.key = new SecretKeySpec(bytes, "AES");
+    return new SecretKeySpec(bytes, "AES");
   }
 
   /** True when a master key is set. */
   public boolean isConfigured() {
     return key != null;
+  }
+
+  /** True when a previous key is set, i.e. a rotation is in progress. */
+  public boolean hasPreviousKey() {
+    return previousKey != null;
   }
 
   public String encrypt(String plaintext, String context) {
@@ -88,6 +120,37 @@ public class SecretCipher {
    */
   public String decrypt(String stored, String context) {
     requireKey();
+    try {
+      return decryptWith(key, stored, context);
+    } catch (SecretDecryptionException e) {
+      if (previousKey == null) {
+        throw e;
+      }
+      return decryptWith(previousKey, stored, context);
+    }
+  }
+
+  /**
+   * Re-encrypts a value that is still under the previous key.
+   *
+   * @return the value encrypted under the current key, or empty when it already is (so running it
+   *     again changes nothing)
+   * @throws SecretDecryptionException when neither key decrypts it
+   */
+  public Optional<String> reencryptIfPrevious(String stored, String context) {
+    requireKey();
+    try {
+      decryptWith(key, stored, context);
+      return Optional.empty();
+    } catch (SecretDecryptionException e) {
+      if (previousKey == null) {
+        throw e;
+      }
+    }
+    return Optional.of(encrypt(decryptWith(previousKey, stored, context), context));
+  }
+
+  private static String decryptWith(SecretKey k, String stored, String context) {
     if (stored == null || !stored.startsWith(VERSION + ":")) {
       throw new SecretDecryptionException("Unknown ciphertext format");
     }
@@ -97,7 +160,7 @@ public class SecretCipher {
         throw new SecretDecryptionException("Ciphertext too short");
       }
       Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-      cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, in, 0, NONCE_BYTES));
+      cipher.init(Cipher.DECRYPT_MODE, k, new GCMParameterSpec(TAG_BITS, in, 0, NONCE_BYTES));
       cipher.updateAAD(context.getBytes(StandardCharsets.UTF_8));
       byte[] plain = cipher.doFinal(in, NONCE_BYTES, in.length - NONCE_BYTES);
       return new String(plain, StandardCharsets.UTF_8);
@@ -109,7 +172,7 @@ public class SecretCipher {
 
   private void requireKey() {
     if (key == null) {
-      throw new IllegalStateException("AI_CONFIG_ENCRYPTION_KEY is not set");
+      throw new IllegalStateException(CURRENT_NAME + " is not set");
     }
   }
 

@@ -19,20 +19,16 @@ You can do this via the GUI or via this command:
 ```
 
 ### Connect with GCS bucket
-Once you have downloaded the SA key in your local, you can set your credential using this command:
-```declarative
-$env:GOOGLE_APPLICATION_CREDENTIALS="C:\GCS-key.json"
-```
-
-Or simply add "gcs-key.json" to the repo.
+No key is needed. Without a key file the app uses Application Default Credentials
+(`gcloud auth application-default login` locally; the runtime account on Cloud Run). A user login
+cannot sign URLs, so also set `GCS_SIGNING_SERVICE_ACCOUNT` to a service account you may impersonate
+(`roles/iam.serviceAccountTokenCreator`). A key file at `GOOGLE_APPLICATION_CREDENTIALS` (or
+`gcs-key.json`) is still used when present. See `infra/cloud-run.md` for the IAM the runtime account needs.
 
 ### Connect with Firebase for notifications
-Once you have downloaded the Firebase private key in your local, you can set your credential using this command:
-```declarative
-$env:GOOGLE_APPLICATION_CREDENTIALS="C:\firebase-key.json"
-```
-
-Or simply add "firebase-key.json" to the repo.
+No key is needed: with no `firebase-key.json` (`FIREBASE_CREDENTIALS_PATH`) the app uses Application
+Default Credentials and the project in `FIREBASE_PROJECT_ID` (default `GCS_PROJECT_ID`). With neither a
+key file nor a project id, push notifications are off.
 
 If Gradle is running, stop it using:
 ```declarative
@@ -86,7 +82,9 @@ will be removed).
   The saved API key is stored only as AES-256-GCM ciphertext under this key; no endpoint ever
   returns the key (only `has_key` and its last 4 characters). Without the env var a key cannot be
   saved. Optional: `AI_CONFIG_ALLOW_PRIVATE_ENDPOINTS` (default `false`), `AI_CONFIG_CACHE_TTL`
-  (default `30s`).
+  (default `30s`). To rotate it, set `AI_CONFIG_ENCRYPTION_KEY_PREVIOUS` to the old value and
+  `AI_CONFIG_ENCRYPTION_KEY` to the new one; startup re-encrypts the stored key (see
+  `infra/cloud-run.md`, *Rotating AI_CONFIG_ENCRYPTION_KEY*).
 - **Migration:** `src/main/resources/db/migration/V2__ai_configs.sql` creates
   `ai_configs`, which is both the current config and its history: every Save adds a new row with
   `is_active = true` and sets the previous row inactive, and **Remove key** sets the active row

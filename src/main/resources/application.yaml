@@ -124,12 +124,22 @@ notifications:
 
 firebase:
   credentials:
+    # Service-account key file (legacy). When it does not exist, Application Default Credentials
+    # (the Cloud Run runtime account) are used with project-id below.
     path: ${FIREBASE_CREDENTIALS_PATH:firebase-key.json}
+  # Firebase project for keyless (ADC) mode; defaults to GCS_PROJECT_ID. Empty: no key file means
+  # push notifications are off.
+  project-id: ${FIREBASE_PROJECT_ID:${GCS_PROJECT_ID:}}
 
 # Google Cloud Storage Configuration
 gcs:
   credentials:
+    # Key file (legacy; GOOGLE_APPLICATION_CREDENTIALS wins). When it does not exist, Application
+    # Default Credentials are used (see GcsConfig).
     path: gcs-key.json
+  signing:
+    # Optional: impersonate this service account when using ADC (e.g. locally, to sign URLs).
+    service-account: ${GCS_SIGNING_SERVICE_ACCOUNT:}
   project:
     id: ${GCS_PROJECT_ID:}
 
@@ -234,6 +244,9 @@ ai:
     # Base64 of 32 random bytes (openssl rand -base64 32). Encrypts the saved API key (AES-GCM).
     # Secret: set it in the environment / secret manager only. Without it, keys cannot be saved.
     encryption-key: ${AI_CONFIG_ENCRYPTION_KEY:}
+    # Rotation only: the key being retired. Decrypts only; at startup every stored value still under
+    # it is re-encrypted under encryption-key. Remove it after a startup that re-encrypted everything.
+    encryption-key-previous: ${AI_CONFIG_ENCRYPTION_KEY_PREVIOUS:}
     # SSRF guard: endpoints on private/loopback/link-local addresses are refused unless true.
     allow-private-endpoints: ${AI_CONFIG_ALLOW_PRIVATE_ENDPOINTS:false}
     # Per-instance cache of the saved config; a save clears it on the instance that handled it.
