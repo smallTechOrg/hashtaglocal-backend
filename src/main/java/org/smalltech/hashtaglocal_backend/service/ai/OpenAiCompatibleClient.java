@@ -4,7 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -15,17 +17,15 @@ import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
 /**
- * Calls the AI connection saved in the Ops Dashboard. Every connection uses the OpenAI Chat
- * Completions format, which Claude, ChatGPT, Gemini, OpenRouter, DeepSeek, Groq and most others
- * also accept, e.g. {@code https://api.anthropic.com/v1}, {@code https://api.openai.com/v1}, {@code
- * https://generativelanguage.googleapis.com/v1beta/openai}.
+ * Calls an OpenAI Chat Completions endpoint. This is how router0 is called ({@link AiClient},
+ * {@link Router0Properties}).
  *
  * <ul>
  *   <li>A base URL ({@code https://host/v1}) gets {@code /chat/completions} appended; a full URL is
  *       used as is.
- *   <li>Sends {@code max_tokens}. If the server asks for {@code max_completion_tokens} instead (as
- *       OpenAI's reasoning models do), retries once with that. Likewise, a {@code temperature} the
- *       model does not accept is dropped and the call retried once.
+ *   <li>Sends {@code max_tokens}. If the server asks for {@code max_completion_tokens} instead,
+ *       retries once with that. Likewise, a {@code temperature} the model does not accept is
+ *       dropped and the call retried once.
  *   <li>Strips {@code <think>...</think>} blocks that reasoning models put before the answer, so
  *       the quiz parser sees only the answer.
  * </ul>
@@ -40,6 +40,10 @@ public class OpenAiCompatibleClient {
   private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
   private static final Duration READ_TIMEOUT = Duration.ofSeconds(60);
   private static final Pattern THINK_BLOCK = Pattern.compile("(?s)<think>.*?</think>");
+  private static final int MAX_DETAIL_CHARS = 200;
+  // Error bodies carry a readable "message" inside their JSON.
+  private static final Pattern ERROR_MESSAGE =
+      Pattern.compile("\"message\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
 
   private final RestClient restClient;
   private final ObjectMapper objectMapper;
@@ -59,8 +63,8 @@ public class OpenAiCompatibleClient {
 
   /**
    * Sends {@code request} to {@code model} at {@code endpoint}. The system prompt goes as a {@code
-   * system} message. If the server rejects {@code max_tokens} or a non-default {@code temperature}
-   * (as OpenAI's reasoning models do), the call is retried without it.
+   * system} message. If the server rejects {@code max_tokens} or a non-default {@code temperature},
+   * the call is retried without it.
    */
   public AiResult call(String endpoint, String model, String apiKey, AiRequest request) {
     if (endpoint == null || endpoint.isBlank()) {
@@ -80,11 +84,11 @@ public class OpenAiCompatibleClient {
         boolean badRequest = e.getStatusCode().value() == 400 && attempt < 2;
         if (badRequest
             && "max_tokens".equals(tokenField)
-            && RestAiProvider.containsIgnoreCase(errorBody, "max_completion_tokens")) {
+            && containsIgnoreCase(errorBody, "max_completion_tokens")) {
           tokenField = "max_completion_tokens";
         } else if (badRequest
             && temperature != null
-            && RestAiProvider.containsIgnoreCase(errorBody, "temperature")) {
+            && containsIgnoreCase(errorBody, "temperature")) {
           temperature = null;
         } else {
           return classify(e.getStatusCode().value(), e.getResponseHeaders(), errorBody);
@@ -101,7 +105,7 @@ public class OpenAiCompatibleClient {
     } catch (Exception e) {
       return AiResult.failure(
           AiFailure.INVALID_RESPONSE,
-          "unreadable reply: " + RestAiProvider.shorten(SecretRedactor.redact(e.getMessage())));
+          "unreadable reply: " + shorten(SecretRedactor.redact(e.getMessage())));
     }
   }
 
@@ -163,23 +167,22 @@ public class OpenAiCompatibleClient {
   }
 
   AiResult classify(int status, HttpHeaders headers, String body) {
-    String detail = RestAiProvider.detail(status, body);
+    String detail = detail(status, body);
     if (status == 402
-        || RestAiProvider.containsIgnoreCase(body, "insufficient_quota")
-        || RestAiProvider.containsIgnoreCase(body, "insufficient credits")
-        || RestAiProvider.containsIgnoreCase(body, "credit balance")) {
+        || containsIgnoreCase(body, "insufficient_quota")
+        || containsIgnoreCase(body, "insufficient credits")
+        || containsIgnoreCase(body, "credit balance")) {
       return AiResult.keyFailure(AiFailure.QUOTA_EXHAUSTED, detail);
     }
     return switch (status) {
-      case 429 ->
-          AiResult.failure(AiFailure.RATE_LIMITED, RestAiProvider.retryAfter(headers), detail);
+      case 429 -> AiResult.failure(AiFailure.RATE_LIMITED, retryAfter(headers), detail);
       case 401, 403 -> AiResult.keyFailure(AiFailure.AUTH_FAILED, detail);
       // Unknown model, or a wrong endpoint path; the detail shows which.
       case 404 -> AiResult.failure(AiFailure.MODEL_UNAVAILABLE, detail);
       case 400, 413, 422 ->
-          RestAiProvider.containsIgnoreCase(body, "model_not_found")
-                  || RestAiProvider.containsIgnoreCase(body, "model not found")
-                  || RestAiProvider.containsIgnoreCase(body, "does not exist")
+          containsIgnoreCase(body, "model_not_found")
+                  || containsIgnoreCase(body, "model not found")
+                  || containsIgnoreCase(body, "does not exist")
               ? AiResult.failure(AiFailure.MODEL_UNAVAILABLE, detail)
               : AiResult.failure(AiFailure.BAD_REQUEST, detail);
       default -> AiResult.failure(AiFailure.TRANSIENT, detail);
@@ -188,7 +191,43 @@ public class OpenAiCompatibleClient {
 
   private static AiResult transientFailure(RestClientException e) {
     // Timeouts and connection errors.
-    return AiResult.failure(
-        AiFailure.TRANSIENT, RestAiProvider.shorten(SecretRedactor.redact(e.getMessage())));
+    return AiResult.failure(AiFailure.TRANSIENT, shorten(SecretRedactor.redact(e.getMessage())));
+  }
+
+  /** The Retry-After header in seconds (rounded up), or null when absent or unreadable. */
+  static Duration retryAfter(HttpHeaders headers) {
+    String value = headers == null ? null : headers.getFirst(HttpHeaders.RETRY_AFTER);
+    if (value == null) {
+      return null;
+    }
+    try {
+      return Duration.ofSeconds((long) Math.ceil(Double.parseDouble(value.trim())));
+    } catch (NumberFormatException e) {
+      return null;
+    }
+  }
+
+  /**
+   * HTTP status plus the server's error message (or the start of the body), for logs and for the
+   * Ops Dashboard. Anything key-shaped is masked, in case the server echoes part of the key back.
+   */
+  static String detail(int status, String body) {
+    Matcher message = ERROR_MESSAGE.matcher(body == null ? "" : body);
+    return status + " " + shorten(SecretRedactor.redact(message.find() ? message.group(1) : body));
+  }
+
+  static String shorten(String text) {
+    if (text == null) {
+      return "";
+    }
+    String oneLine = text.replaceAll("\\s+", " ").trim();
+    return oneLine.length() <= MAX_DETAIL_CHARS
+        ? oneLine
+        : oneLine.substring(0, MAX_DETAIL_CHARS) + "...";
+  }
+
+  static boolean containsIgnoreCase(String body, String fragment) {
+    return body != null
+        && body.toLowerCase(Locale.ROOT).contains(fragment.toLowerCase(Locale.ROOT));
   }
 }

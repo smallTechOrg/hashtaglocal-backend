@@ -358,13 +358,12 @@ This is the read model for the admin moderation page and the audit trail.
 - Async, mirroring the link-scrape pipeline: post is created `PENDING_AI`, a job
   picks it up (`@Async` + `@Scheduled` retry sweeper for stuck rows), calls the
   classifier, writes `FeedModerationEntity`, transitions status.
-- **Classifier is behind a `FeedModerationClient` interface** so the AI provider
-  is swappable. The impl (`AiFeedModerationClient`) uses the **AI provider saved
-  in the Ops Dashboard** (through `AiFallbackChain`, the same connection quizzes
-  and bulletins use — **no vendor SDK dependency**). It sends post text + link
-  metadata + a category rubric and asks for a **JSON-only reply**; a reply that
-  does not parse fails safe to human review. (v1 called Gemini directly; that
-  client was removed when all AI moved to the Ops Dashboard provider.) A
+- **Classifier is behind a `FeedModerationClient` interface** so it is
+  swappable. The impl (`AiFeedModerationClient`) uses **router0** (through
+  `AiClient`, the same connection quizzes and bulletins use — **no vendor SDK
+  dependency**). It sends post text + link metadata + a category rubric and asks
+  for a **JSON-only reply**; a reply that does not parse, a router0 failure, or
+  no router0 key at all fails safe to human review. A
   keyword/rule pre-filter can short-circuit obvious cases before spending an API
   call.
 - Media moderation in v1 is text/link only; image moderation is a later add
@@ -409,7 +408,7 @@ repository/    FeedPostRepository (keyset + moderation-queue queries),
 service/       FeedService (create; role-based locality resolution),
                FeedQueryService, LinkScrapeService (+Async),
                FeedModerationService (+Async), FeedModerationClient (interface)
-               + AiFeedModerationClient (Ops Dashboard AI provider, no SDK),
+               + AiFeedModerationClient (router0, no SDK),
                IssueCreatedEvent listener → emits auto ISSUE_REF post
 controller/    FeedController, FeedAdminController
 model/request/ CreateFeedPostRequest (lat,lng?,hashtag?,kind,...), FeedQueryRequest (hashtag,cursor,limit)
@@ -441,9 +440,8 @@ application.yaml: feed.moderation.{enabled,sweeper-delay-ms},
    new `kind` + `data` shape, no migration.
 
 **Still to confirm (don't block Phase 1 start):**
-- AI moderation provider/model — the **AI provider saved in the Ops Dashboard**
-  (JSON-only reply, no SDK) behind a swappable `FeedModerationClient`.
-  `GEMINI_API_KEY` is no longer used.
+- AI moderation model — **router0** (`ROUTER0_MODEL`, JSON-only reply, no SDK)
+  behind a swappable `FeedModerationClient`.
 - The category taxonomy (`SPAM / HATE / NSFW / HARASSMENT / OFF_TOPIC / …`) — final
   list and which categories hard-block vs. flag-for-review.
 - Should an author be able to **edit & resubmit** an AI-blocked post, or is a block

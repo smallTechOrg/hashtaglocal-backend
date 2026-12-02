@@ -85,6 +85,8 @@ jobs:
           # Settings that differ between the two environments carry the
           # environment as a suffix, e.g. SPRING_DATASOURCE_PASSWORD_STAGING.
           echo "SECRET_SUFFIX=$([ "$IS_PROD" = "true" ] && echo PRODUCTION || echo STAGING)" >> "$GITHUB_ENV"
+          # The router0 (LLM gateway) key lives in Secret Manager, not in GitHub.
+          echo "ROUTER0_SECRET=$([ "$IS_PROD" = "true" ] && echo hashtaglocal-router0-api-key || echo hashtaglocal-staging-router0-api-key)" >> "$GITHUB_ENV"
 
       # Docker layers are cached in GitHub Actions, so the dependency-download layer is reused until
       # build.gradle.kts / settings / the wrapper change. Without it every build re-downloads all
@@ -125,7 +127,7 @@ jobs:
             echo "::error::Missing required secrets in the GitHub Environment (or the _${SECRET_SUFFIX} form): ${missing[*]}"
             exit 1
           fi
-          for name in SPRING_DATASOURCE_URL SPRING_DATASOURCE_USERNAME SPRING_DATASOURCE_PASSWORD GOOGLE_MAPS_API_KEY SPRING_MAIL_PASSWORD GOOGLE_OAUTH_CLIENT_SECRET PORTALISSUE_AUTH_USERNAME PORTALISSUE_AUTH_PASSWORD AI_CONFIG_ENCRYPTION_KEY AI_CONFIG_ENCRYPTION_KEY_PREVIOUS SCRAPER0_API_KEY; do
+          for name in SPRING_DATASOURCE_URL SPRING_DATASOURCE_USERNAME SPRING_DATASOURCE_PASSWORD GOOGLE_MAPS_API_KEY SPRING_MAIL_PASSWORD GOOGLE_OAUTH_CLIENT_SECRET PORTALISSUE_AUTH_USERNAME PORTALISSUE_AUTH_PASSWORD SCRAPER0_API_KEY; do
             value="$(var "$name")"
             [ -z "$value" ] || { echo "::add-mask::$value"; add "$name" "$value"; }
           done
@@ -179,7 +181,7 @@ jobs:
             FEED_AUTO_ISSUE_REF_ENABLED FEED_NOTIFICATION_ENABLED \
             BULLETIN_ENABLED BULLETIN_NOTIFICATION_ENABLED BULLETIN_WEATHER_CRON \
             BULLETIN_WEATHER_PROVIDER BULLETIN_OPEN_METEO_URL \
-            BULLETIN_AI_REQUESTS_PER_MINUTE \
+            BULLETIN_AI_REQUESTS_PER_MINUTE ROUTER0_BASE_URL ROUTER0_MODEL \
             FLYWAY_BASELINE_VERSION; do
             value="$(var "$name")"
             [ -z "$value" ] || add "$name" "$value"
@@ -190,8 +192,11 @@ jobs:
 
           # Every other secret of the GitHub Environment becomes an env var of the same name, so a new
           # setting only needs adding in GitHub (Settings -> Environments -> production).
+          # Never passed on: the retired LLM providers (all AI goes through router0), the retired
+          # Ops Dashboard key encryption, and ROUTER0_API_KEY, which only comes from Secret Manager.
           for name in $(echo "$VARS_JSON" | jq -r 'keys[]'); do
             case "$name" in github_token|GITHUB_TOKEN|GCS_KEY_JSON|FIREBASE_KEY_JSON|*_STAGING|*_PRODUCTION) continue ;; esac
+            case "$name" in GROQ_*|GEMINI_*|QUIZ_*|OPENAI_*|OPENROUTER_*|ANTHROPIC_*|AI_CONFIG_*|ROUTER0_API_KEY) continue ;; esac
             grep -q "^${name}:" "$env_file" && continue
             add "$name" "$(var "$name")"
           done
@@ -200,12 +205,26 @@ jobs:
           # (or EXTRA_ENV_STAGING / EXTRA_ENV_PRODUCTION).
           extra="$(var EXTRA_ENV)"
           while IFS= read -r line; do
-            case "$line" in ''|'#'*) continue ;; esac
+            case "$line" in ''|'#'*|ROUTER0_API_KEY=*) continue ;; esac
             add "${line%%=*}" "${line#*=}"
           done <<< "$extra"
           # Names only: the values include passwords.
           echo "Service environment variables set:"
           cut -d: -f1 "$env_file" | sort
+
+      # The router0 key is mounted from Secret Manager as ROUTER0_API_KEY (the runtime account has
+      # secretAccessor on it). Cloud Run refuses a revision whose secret has no version, so it is
+      # mounted only once a key has been added; until then AI is off and says so.
+      - name: router0 key
+        run: |
+          state="$(gcloud secrets versions describe latest --secret "$ROUTER0_SECRET" --project "$PROJECT_ID" --format='value(state)' 2>/dev/null || true)"
+          if [ "$state" = "ENABLED" ]; then
+            echo "Mounting ${ROUTER0_SECRET}:latest as ROUTER0_API_KEY"
+            echo "ROUTER0_SECRET_ARG=--set-secrets=ROUTER0_API_KEY=${ROUTER0_SECRET}:latest" >> "$GITHUB_ENV"
+          else
+            echo "::warning::${ROUTER0_SECRET} has no enabled version (or this deploy account cannot see it). AI features will be off. See infra/cloud-run.md, router0 key."
+            echo "ROUTER0_SECRET_ARG=--clear-secrets" >> "$GITHUB_ENV"
+          fi
 
       - name: Deploy to Cloud Run (no traffic yet)
         run: |
@@ -222,11 +241,12 @@ jobs:
             --min-instances "$MIN_INSTANCES"
             --max-instances "$MAX_INSTANCES"
             --env-vars-file "$RUNNER_TEMP/env.yaml"
+            "$ROUTER0_SECRET_ARG"
             --update-labels "product=hashtaglocal,app=hashtaglocal-backend,env=${APP_ENV},commit=${GITHUB_SHA::12}"
             --quiet
           )
           # Reach the database's private IP through Direct VPC egress. Only
-          # private ranges go through the VPC; the AI provider and GCS go out directly.
+          # private ranges go through the VPC; router0 and GCS go out directly.
           if [ "$VPC_NETWORK" != "none" ]; then
             args+=(--network "$VPC_NETWORK" --subnet "$VPC_SUBNET" --vpc-egress private-ranges-only)
           fi

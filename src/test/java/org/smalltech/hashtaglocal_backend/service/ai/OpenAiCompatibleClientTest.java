@@ -65,14 +65,14 @@ class OpenAiCompatibleClientTest {
   @Test
   void baseUrlGetsTheChatPathAndFullUrlIsKept() {
     assertEquals(
-        "https://api.anthropic.com/v1/chat/completions",
-        OpenAiCompatibleClient.chatUrl("https://api.anthropic.com/v1"));
+        "https://api.router0.smalltech.in/v1/chat/completions",
+        OpenAiCompatibleClient.chatUrl("https://api.router0.smalltech.in/v1"));
     assertEquals(
-        "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-        OpenAiCompatibleClient.chatUrl("https://generativelanguage.googleapis.com/v1beta/openai/"));
+        "https://api.router0.smalltech.in/v1/chat/completions",
+        OpenAiCompatibleClient.chatUrl("https://api.router0.smalltech.in/v1/"));
     assertEquals(
-        "https://api.together.xyz/v1/chat/completions",
-        OpenAiCompatibleClient.chatUrl(" https://api.together.xyz/v1/chat/completions "));
+        "https://api.router0.smalltech.in/v1/chat/completions",
+        OpenAiCompatibleClient.chatUrl(" https://api.router0.smalltech.in/v1/chat/completions "));
   }
 
   @Test
@@ -91,9 +91,10 @@ class OpenAiCompatibleClientTest {
   @Test
   void retriesWithMaxCompletionTokensWhenTheServerAsksForIt() {
     FakeServer server = new FakeServer();
-    server.rejectMaxTokens = true; // as OpenAI's reasoning models do
+    server.rejectMaxTokens = true; // some models reject it
 
-    AiResult result = server.call("https://api.openai.com/v1", "gpt-x", "key-12345678", "hi", 700);
+    AiResult result =
+        server.call("https://api.router0.smalltech.in/v1", "claude-x", "key-12345678", "hi", 700);
 
     assertTrue(result.isSuccess());
     assertEquals(2, server.bodies.size());
@@ -124,12 +125,12 @@ class OpenAiCompatibleClientTest {
   @Test
   void retriesWithoutTemperatureWhenTheModelRejectsIt() {
     FakeServer server = new FakeServer();
-    server.rejectTemperature = true; // as OpenAI's reasoning models do
+    server.rejectTemperature = true; // some models reject it
 
     AiResult result =
         server.call(
-            "https://api.openai.com/v1",
-            "gpt-x",
+            "https://api.router0.smalltech.in/v1",
+            "claude-x",
             "key-12345678",
             new AiRequest("rules", "post", 300, 0.0));
 

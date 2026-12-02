@@ -178,7 +178,7 @@ feed:
   moderation:
     # When false (e.g. local dev without a key), user posts are FLAGGED for human review
     # instead of being auto-published. Never auto-publishes without AI.
-    # The AI is the provider saved in the Ops Dashboard (see ai.config below).
+    # The AI is router0 (see ai.router0 below).
     enabled: ${FEED_MODERATION_ENABLED:true}
     # Retry sweeper interval for posts stuck in PENDING_AI
     sweeper-delay-ms: ${FEED_MODERATION_SWEEPER_DELAY_MS:60000}
@@ -213,44 +213,20 @@ bulletin:
     open-meteo:
       url: ${BULLETIN_OPEN_METEO_URL:https://api.open-meteo.com/v1/forecast}
   ai:
-    # Spaces the weather summary / quiz explanation calls to the AI provider, so the daily run
-    # over every locality stays under the provider's per-minute limit.
+    # Spaces the weather summary / quiz explanation calls to router0, so the daily run over every
+    # locality stays under its per-minute limit.
     requests-per-minute: ${BULLETIN_AI_REQUESTS_PER_MINUTE:12}
 
-# All AI (quizzes, bulletin texts, feed moderation) uses the provider an admin saves in the Ops
-# Dashboard (AI Provider page; ai.config below).
-#
-# DEPRECATED .env fallback, used only while nothing is saved in the Ops Dashboard. The groq and
-# gemini levels will be removed; set the provider in the Ops Dashboard instead.
-# Tried top to bottom: each model on every key, then the next model, then the next provider.
-# Models (best first) and keys are comma-separated. A level with no models or no keys is skipped.
-# Each key must come from a separate account/org (Gemini: separate Google Cloud project),
-# otherwise the keys share one quota.
+# All AI (quizzes, bulletin texts, feed moderation) goes through router0, smallTech's
+# OpenAI-compatible LLM gateway. There is no other provider. With no ROUTER0_API_KEY, AI is off and
+# AI features report themselves unavailable (quiz generation: 503 AI_UNAVAILABLE).
 ai:
-  quiz:
-    chain:
-      - provider: anthropic
-        models: ${QUIZ_ANTHROPIC_MODELS:${ANTHROPIC_MODEL:claude-sonnet-5-5},claude-haiku-5-5}
-        keys: ${QUIZ_ANTHROPIC_KEYS:${ANTHROPIC_API_KEY:}}
-      - provider: groq
-        models: ${QUIZ_GROQ_MODELS:}
-        keys: ${QUIZ_GROQ_KEYS:}
-      - provider: gemini
-        models: ${QUIZ_GEMINI_MODELS:gemini-4-neon,gemini-3.1-flash-lite}
-        keys: ${QUIZ_GEMINI_KEYS:}
-  # The provider an admin saves in the Ops Dashboard (AI Provider page) replaces the chain above
-  # for every AI feature, with no restart. With nothing saved, the chain above is used.
-  config:
-    # Base64 of 32 random bytes (openssl rand -base64 32). Encrypts the saved API key (AES-GCM).
-    # Secret: set it in the environment / secret manager only. Without it, keys cannot be saved.
-    encryption-key: ${AI_CONFIG_ENCRYPTION_KEY:}
-    # Rotation only: the key being retired. Decrypts only; at startup every stored value still under
-    # it is re-encrypted under encryption-key. Remove it after a startup that re-encrypted everything.
-    encryption-key-previous: ${AI_CONFIG_ENCRYPTION_KEY_PREVIOUS:}
-    # SSRF guard: endpoints on private/loopback/link-local addresses are refused unless true.
-    allow-private-endpoints: ${AI_CONFIG_ALLOW_PRIVATE_ENDPOINTS:false}
-    # Per-instance cache of the saved config; a save clears it on the instance that handled it.
-    cache-ttl: ${AI_CONFIG_CACHE_TTL:30s}
+  router0:
+    base-url: ${ROUTER0_BASE_URL:https://api.router0.smalltech.in/v1}
+    # Secret: on Cloud Run it is mounted from Secret Manager (hashtaglocal-router0-api-key,
+    # staging hashtaglocal-staging-router0-api-key), never set as a plain env var.
+    api-key: ${ROUTER0_API_KEY:}
+    model: ${ROUTER0_MODEL:claude-sonnet-5-5}
 
 # BBMP complaints (report and track): still the old web-scraper for now (scrape-url below).
 portalissue:

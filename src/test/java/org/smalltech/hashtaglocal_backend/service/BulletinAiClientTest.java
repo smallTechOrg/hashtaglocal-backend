@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -14,10 +15,11 @@ import static org.mockito.Mockito.when;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.smalltech.hashtaglocal_backend.service.ai.AiClient;
+import org.smalltech.hashtaglocal_backend.service.ai.AiClient.AiCompletion;
 import org.smalltech.hashtaglocal_backend.service.ai.AiFailure;
-import org.smalltech.hashtaglocal_backend.service.ai.AiFallbackChain;
-import org.smalltech.hashtaglocal_backend.service.ai.AiFallbackChain.AiCompletion;
 import org.smalltech.hashtaglocal_backend.service.ai.AiProviderException;
 import org.smalltech.hashtaglocal_backend.service.weather.WeatherSnapshot;
 
@@ -28,7 +30,23 @@ class BulletinAiClientTest {
   private static final Optional<AiCompletion> REPLY =
       Optional.of(new AiCompletion("Skip the two-wheeler today.", "claude/model"));
 
-  private final AiFallbackChain ai = mock(AiFallbackChain.class);
+  private final AiClient ai = mock(AiClient.class);
+
+  @BeforeEach
+  void aiIsConfigured() {
+    when(ai.isConfigured()).thenReturn(true);
+  }
+
+  @Test
+  void usesTheFallbacksWithoutCallingWhenAiIsOff() {
+    when(ai.isConfigured()).thenReturn(false);
+
+    BulletinAiClient.WeatherSummary summary = summarize(client(1));
+
+    assertTrue(summary.fallback());
+    assertEquals("", client(1).generateQuizExplanation("Q?", "A"));
+    verify(ai, never()).complete(anyString(), anyInt());
+  }
 
   // A huge rate and no retry wait keep the timing out of the way in tests that aren't about it.
   private BulletinAiClient client(int requestsPerMinute) {

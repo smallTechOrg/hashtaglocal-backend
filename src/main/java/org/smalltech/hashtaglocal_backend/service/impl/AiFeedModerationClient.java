@@ -6,14 +6,14 @@ import java.util.Locale;
 import org.smalltech.hashtaglocal_backend.model.AiCategory;
 import org.smalltech.hashtaglocal_backend.model.AiVerdict;
 import org.smalltech.hashtaglocal_backend.service.FeedModerationClient;
-import org.smalltech.hashtaglocal_backend.service.ai.AiFallbackChain;
+import org.smalltech.hashtaglocal_backend.service.ai.AiClient;
 import org.smalltech.hashtaglocal_backend.service.ai.AiRequest;
 import org.springframework.stereotype.Component;
 
 /**
- * AI moderation with the AI provider saved in the Ops Dashboard (through {@link AiFallbackChain}).
- * The model is asked for a JSON verdict; anything it cannot parse throws, so the caller flags the
- * post for human review. See FEED_DESIGN.md §8.
+ * AI moderation with router0 (through {@link AiClient}). The model is asked for a JSON verdict;
+ * anything it cannot parse throws, so the caller flags the post for human review. See
+ * FEED_DESIGN.md §8.
  */
 @Component
 public class AiFeedModerationClient implements FeedModerationClient {
@@ -37,23 +37,23 @@ public class AiFeedModerationClient implements FeedModerationClient {
           + " \"reason\": \"<one short sentence>\"}";
 
   private static final int MAX_TOKENS = 300;
-  // The same post must get the same verdict (the old Gemini client also used 0).
+  // The same post must get the same verdict.
   private static final double TEMPERATURE = 0.0;
 
-  private final AiFallbackChain ai;
+  private final AiClient ai;
   private final ObjectMapper objectMapper;
 
-  public AiFeedModerationClient(AiFallbackChain ai, ObjectMapper objectMapper) {
+  public AiFeedModerationClient(AiClient ai, ObjectMapper objectMapper) {
     this.ai = ai;
     this.objectMapper = objectMapper;
   }
 
   @Override
   public ModerationResult classify(String text, String linkUrl, String linkTitle) {
-    // The rules go as the system prompt (as the old Gemini client did), the post as data.
+    // The rules go as the system prompt, the post as data.
     AiRequest request =
         new AiRequest(RUBRIC, post(text, linkUrl, linkTitle), MAX_TOKENS, TEMPERATURE);
-    AiFallbackChain.AiCompletion reply =
+    AiClient.AiCompletion reply =
         ai.complete(request)
             .orElseThrow(() -> new IllegalStateException("AI moderation returned no reply"));
     return parse(reply.text(), reply.generatedBy());

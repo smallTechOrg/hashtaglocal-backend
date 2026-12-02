@@ -6,7 +6,7 @@ import org.smalltech.hashtaglocal_backend.model.AiVerdict;
 /**
  * Pluggable AI moderation classifier. {@link
  * org.smalltech.hashtaglocal_backend.service.impl.AiFeedModerationClient} uses the AI provider
- * saved in the Ops Dashboard; the interface keeps the provider swappable. See FEED_DESIGN.md §8.
+ * (router0); the interface keeps the classifier swappable. See FEED_DESIGN.md §8.
  */
 public interface FeedModerationClient {
 

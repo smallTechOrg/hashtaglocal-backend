@@ -110,22 +110,34 @@ Locally, ADC is usually your user login (`gcloud auth application-default login`
 URLs: set `GCS_SIGNING_SERVICE_ACCOUNT` to a service account you hold `serviceAccountTokenCreator` on,
 or keep using a key file locally.
 
-## Rotating AI_CONFIG_ENCRYPTION_KEY
+## router0 key
 
-`AI_CONFIG_ENCRYPTION_KEY` encrypts the AI provider key saved in the Ops Dashboard
-(`ai_configs.api_key_ciphertext`, the only column written with `SecretCipher`; see
-`SecretReencryptor.COLUMNS`).
+All AI goes through router0 (see the README, *AI (router0)*). Its API key is the one credential kept
+in Secret Manager instead of GitHub, mounted into the service as `ROUTER0_API_KEY`:
 
-1. Set `AI_CONFIG_ENCRYPTION_KEY_PREVIOUS` (or `_STAGING` / `_PRODUCTION`) to the current value and
-   `AI_CONFIG_ENCRYPTION_KEY` to a new one (`openssl rand -base64 32`), then deploy.
-2. The app decrypts with the new key, then the old one, and always encrypts with the new one. At
-   startup it re-encrypts every value still under the old key, one transaction per table, and logs
-   only counts: `Secret re-encryption ai_configs.api_key_ciphertext: re-encrypted=N, already
-   current=M, undecryptable=K`. It is idempotent (each instance and restart may run it). Values
-   neither key decrypts are left as they are and counted.
-3. After a startup in each environment logs `re-encrypted=0` (and `undecryptable=0`), remove
-   `AI_CONFIG_ENCRYPTION_KEY_PREVIOUS` and deploy again. An undecryptable key must be re-entered in
-   the dashboard.
+| Environment | Secret | Readable by (`roles/secretmanager.secretAccessor`) |
+|---|---|---|
+| production | `hashtaglocal-router0-api-key` | `hashtaglocal-backend-run@` |
+| staging | `hashtaglocal-staging-router0-api-key` | `hashtaglocal-backend-run@` (staging and production share this runtime account) |
+
+The deploy (`_deploy.yml`, step *router0 key*) mounts `<secret>:latest` only when the secret has an
+enabled version, because Cloud Run refuses a revision whose secret has none. Until then the
+service runs with AI off (startup log `AI: off, ROUTER0_API_KEY is not set`) and the deploy shows a
+warning. To check for a version, the deploy account needs `roles/secretmanager.viewer` (metadata
+only, not the value) on its environment's secret.
+
+To turn AI on: create a router0 API key for hashtaglocal (one per environment), then
+
+```sh
+printf '%s' "$KEY" | gcloud secrets versions add hashtaglocal-router0-api-key --data-file=- --project ai-agent-boilerplate0
+# and the deploy account must be able to see it (one time):
+gcloud secrets add-iam-policy-binding hashtaglocal-router0-api-key --project ai-agent-boilerplate0 \
+  --member serviceAccount:hashtaglocal-deploy-prod@ai-agent-boilerplate0.iam.gserviceaccount.com \
+  --role roles/secretmanager.viewer
+```
+
+(staging: `hashtaglocal-staging-router0-api-key` and `hashtaglocal-deploy-staging@`), then deploy.
+The Ops Dashboard's **AI Provider** page shows *configured* and has a **Test** button.
 
 ## Things that differ from the VM
 
@@ -156,7 +168,8 @@ or keep using a key file locally.
 ## One-time setup
 
 1. **GitHub repository variables** (Settings → Secrets and variables → Actions → *Variables*).
-   This is a deliberate choice: every app setting and credential is a variable, none is in Secret Manager.
+   This is a deliberate choice: every app setting and credential is a variable; the only one in Secret
+   Manager is the router0 key.
    Variables are plaintext to anyone with access to the repository and to the Cloud Run service, so keep
    both restricted. The workflow masks the sensitive ones in its logs and never prints values.
 
@@ -172,12 +185,11 @@ or keep using a key file locally.
    Optional credentials (the app default is empty or off): `GOOGLE_MAPS_API_KEY`,
    `SPRING_MAIL_PASSWORD`, `GOOGLE_OAUTH_CLIENT_SECRET`, `PORTALISSUE_AUTH_USERNAME`, `PORTALISSUE_AUTH_PASSWORD`,
    `SCRAPER0_API_KEY` (sent as `X-API-Key` to scraper0; required whenever `SCRAPER0_BASE_URL` is set).
-   All AI (quizzes, bulletin texts, feed moderation) uses the provider saved in the Ops Dashboard.
-   `AI_CONFIG_ENCRYPTION_KEY` (`openssl rand -base64 32`, a different value per environment) encrypts the
-   AI key saved from the Ops Dashboard; without it the dashboard cannot save a key and the AI falls back
-   to the deprecated `QUIZ_*` chain. With neither, feed posts go to human review instead of auto-publishing. To change it,
-   follow [Rotating AI_CONFIG_ENCRYPTION_KEY](#rotating-ai_config_encryption_key); changing it without
-   `AI_CONFIG_ENCRYPTION_KEY_PREVIOUS` makes the saved key unreadable.
+   All AI (quizzes, bulletin texts, feed moderation) goes through router0. Its key is **not** a GitHub
+   setting: it is in Secret Manager (see [router0 key](#router0-key)); a `ROUTER0_API_KEY` set in GitHub
+   is ignored, as are the retired `GROQ_*`, `GEMINI_*`, `QUIZ_*`, `OPENAI_*`, `OPENROUTER_*`,
+   `ANTHROPIC_*` and `AI_CONFIG_*` settings. Optional: `ROUTER0_MODEL`, `ROUTER0_BASE_URL`. Without a
+   key, feed posts go to human review instead of auto-publishing.
    Legacy, being removed: `GCS_KEY_JSON` / `FIREBASE_KEY_JSON` (whole key files). While set they win
    over the runtime account.
 
