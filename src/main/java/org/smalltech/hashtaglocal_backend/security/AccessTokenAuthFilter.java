@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
+import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.entity.UserAuthSessionEntity;
 import org.smalltech.hashtaglocal_backend.model.UserRole;
 import org.smalltech.hashtaglocal_backend.repository.UserAuthSessionRepository;
@@ -17,6 +18,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+@Slf4j
 @Component
 public class AccessTokenAuthFilter extends OncePerRequestFilter {
 
@@ -48,8 +50,6 @@ public class AccessTokenAuthFilter extends OncePerRequestFilter {
     }
 
     String accessToken = authHeader.substring(7);
-    System.out.println("🔐 Authorization header = " + authHeader);
-    System.out.println("🔐 Extracted accessToken = " + accessToken);
     UserAuthSessionEntity session =
         userAuthSessionRepository
             .findByAccessToken(accessToken)
@@ -61,15 +61,11 @@ public class AccessTokenAuthFilter extends OncePerRequestFilter {
             .orElse(null);
 
     if (session == null) {
-      System.out.println("SESSION NOT FOUND");
+      // Never log the token itself.
+      log.debug("Bearer token does not match an active, unexpired session");
       response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
       return;
     }
-
-    System.out.println("✅ Session found");
-    System.out.println("   isActive = " + session.getIsActive());
-    System.out.println("   expiry  = " + session.getAccessTokenExpiryTs());
-    System.out.println("   now     = " + Instant.now().getEpochSecond());
 
     // Build role-based authorities so Spring Security can enforce hasRole("ADMIN") etc.
     UserRole role =

@@ -1,6 +1,7 @@
 package org.smalltech.hashtaglocal_backend.config;
 
 import java.util.Properties;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -13,6 +14,7 @@ import org.springframework.util.StringUtils;
  * autoconfiguration. Autoconfiguration fails when SMTP credentials are blank, which is the case for
  * Google Workspace IP-authenticated SMTP relay that does not require a username or password.
  */
+@Slf4j
 @Configuration
 public class MailSenderConfig {
 
@@ -71,7 +73,7 @@ public class MailSenderConfig {
     }
     mailSender.setJavaMailProperties(javaMailProperties);
 
-    System.out.println(
+    log.info(
         "Mail sender configured | host="
             + mailSender.getHost()
             + " | port="

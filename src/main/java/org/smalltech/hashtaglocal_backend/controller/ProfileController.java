@@ -1,6 +1,7 @@
 package org.smalltech.hashtaglocal_backend.controller;
 
 import java.util.Optional;
+import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.model.NewAPIResponse;
 import org.smalltech.hashtaglocal_backend.model.UserProfileModel;
 import org.smalltech.hashtaglocal_backend.model.response.UserProfileResponseData;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+@Slf4j
 @RestController
 @RequestMapping("/account/profile")
 public class ProfileController {
@@ -37,9 +39,8 @@ public class ProfileController {
       @RequestParam(value = "lat", required = false) Double latitude,
       @RequestParam(value = "lng", required = false) Double longitude) {
 
-    System.out.println("➡️ /account/profile called");
-    System.out.println("Authorization header: " + authorization);
-    System.out.println("Latitude: " + latitude + ", Longitude: " + longitude);
+    log.debug(
+        "/account/profile called (location given: {})", latitude != null && longitude != null);
 
     String accessToken = extractBearerToken(authorization);
 

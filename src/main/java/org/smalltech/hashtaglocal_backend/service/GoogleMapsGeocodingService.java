@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.dto.GoogleMapsLocationDTO;
 import org.smalltech.hashtaglocal_backend.dto.LocationMetadataDTO;
+import org.smalltech.hashtaglocal_backend.util.LogRedaction;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
@@ -77,7 +78,9 @@ public class GoogleMapsGeocodingService {
       return new ForwardGeocodeResult(lat, lng, metadata);
 
     } catch (Exception e) {
-      log.error("Error during forward geocoding for address '{}': {}", address, e.getMessage(), e);
+      // The exception message can contain the request URL, which carries the API key.
+      log.error(
+          "Error during forward geocoding for address '{}': {}", address, LogRedaction.describe(e));
       return null;
     }
   }
@@ -129,12 +132,12 @@ public class GoogleMapsGeocodingService {
       return extractMetadata(result);
 
     } catch (Exception e) {
+      // The exception message can contain the request URL, which carries the API key.
       log.error(
           "Error during reverse geocoding for ({}, {}): {}",
           latitude,
           longitude,
-          e.getMessage(),
-          e);
+          LogRedaction.describe(e));
       return null;
     }
   }
