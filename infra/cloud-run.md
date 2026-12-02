@@ -112,15 +112,15 @@ or keep using a key file locally.
 
 ## router0 key
 
-All AI goes through router0 (see the README, *AI (router0)*). Its API key is the one credential kept
-in Secret Manager instead of GitHub, mounted into the service as `ROUTER0_API_KEY`:
+All AI goes through router0 (see the README, *AI (router0)*). Its API key is in Secret Manager, like the
+other credentials (see *One-time setup*, step 1), mounted into the service as `ROUTER0_API_KEY`:
 
 | Environment | Secret | Readable by (`roles/secretmanager.secretAccessor`) |
 |---|---|---|
 | production | `hashtaglocal-router0-api-key` | `hashtaglocal-backend-run@` |
 | staging | `hashtaglocal-staging-router0-api-key` | `hashtaglocal-backend-run@` (staging and production share this runtime account) |
 
-The deploy (`_deploy.yml`, step *router0 key*) mounts `<secret>:latest` only when the secret has an
+The deploy (`_deploy.yml`, step *Secret Manager secrets*) mounts `<secret>:latest` only when the secret has an
 enabled version, because Cloud Run refuses a revision whose secret has none. Until then the
 service runs with AI off (startup log `AI: off, ROUTER0_API_KEY is not set`) and the deploy shows a
 warning. To check for a version, the deploy account needs `roles/secretmanager.viewer` (metadata
@@ -168,10 +168,14 @@ The Ops Dashboard's **AI Provider** page shows *configured* and has a **Test** b
 ## One-time setup
 
 1. **GitHub repository variables** (Settings → Secrets and variables → Actions → *Variables*).
-   This is a deliberate choice: every app setting and credential is a variable; the only one in Secret
-   Manager is the router0 key.
-   Variables are plaintext to anyone with access to the repository and to the Cloud Run service, so keep
-   both restricted. The workflow masks the sensitive ones in its logs and never prints values.
+   App settings are GitHub Environment secrets. Credentials are **not**: the database password, the Google
+   Maps key, the Google OAuth client secret, the scraper0 key and the router0 key are Secret Manager secrets
+   (`hashtaglocal-<name>` for production, `hashtaglocal-staging-<name>` for staging: `db-password`,
+   `google-maps-api-key`, `google-oauth-client-secret`, `scraper0-api-key`, `router0-api-key`; Terraform in
+   smallTechOrg/infra), mounted by the deploy as `SPRING_DATASOURCE_PASSWORD`, `GOOGLE_MAPS_API_KEY`,
+   `GOOGLE_OAUTH_CLIENT_SECRET`, `SCRAPER0_API_KEY` and `ROUTER0_API_KEY`. A GitHub setting of one of those
+   names is ignored. To change one, add a version to the secret and deploy again. The workflow masks the
+   sensitive settings in its logs and never prints values.
 
    Required, per environment (`NAME_STAGING` for `staging`, `NAME_PRODUCTION` for `main`; a plain `NAME`
    is used by both). The deploy fails and names the missing ones:
@@ -180,11 +184,11 @@ The Ops Dashboard's **AI Provider** page shows *configured* and has a **Test** b
    |---|---|
    | `SPRING_DATASOURCE_URL_<ENV>` | full JDBC URL, e.g. `jdbc:postgresql://10.110.112.7:5432/hashtaglocal` |
    | `SPRING_DATASOURCE_USERNAME_<ENV>` | database user |
-   | `SPRING_DATASOURCE_PASSWORD_<ENV>` | the raw password, not URL-encoded |
 
-   Optional credentials (the app default is empty or off): `GOOGLE_MAPS_API_KEY`,
-   `SPRING_MAIL_PASSWORD`, `GOOGLE_OAUTH_CLIENT_SECRET`, `PORTALISSUE_AUTH_USERNAME`, `PORTALISSUE_AUTH_PASSWORD`,
-   `SCRAPER0_API_KEY` (sent as `X-API-Key` to scraper0; required whenever `SCRAPER0_BASE_URL` is set).
+   The password (raw, not URL-encoded) is the Secret Manager secret `<prefix>-db-password`, and the scraper0
+   key (sent as `X-API-Key`; required whenever `SCRAPER0_BASE_URL` is set) is `<prefix>-scraper0-api-key`.
+   Optional GitHub credentials (the app default is empty or off): `SPRING_MAIL_PASSWORD`,
+   `PORTALISSUE_AUTH_USERNAME`, `PORTALISSUE_AUTH_PASSWORD`.
    All AI (quizzes, bulletin texts, feed moderation) goes through router0. Its key is **not** a GitHub
    setting: it is in Secret Manager (see [router0 key](#router0-key)); a `ROUTER0_API_KEY` set in GitHub
    is ignored, as are the retired `GROQ_*`, `GEMINI_*`, `QUIZ_*`, `OPENAI_*`, `OPENROUTER_*`,
