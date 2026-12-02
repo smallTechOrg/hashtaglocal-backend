@@ -3,7 +3,7 @@
 Every push the backend sends carries a small `data` map that the app reads when the push is tapped, to decide which screen to open. This doc is the contract for that map. It is defined in code on both sides:
 
 - **Backend:** [`NotificationData.java`](src/main/java/org/smalltech/hashtaglocal_backend/model/NotificationData.java). Every sender builds its data through it.
-- **App:** [`models/NotificationData.ts`](https://github.com/smallTechOrg/hashtaglocal-frontend-mobile/blob/staging/models/NotificationData.ts) in hashtaglocal-frontend-mobile. `parseNotificationData` checks every incoming push against it.
+- **App:** [`models/NotificationData.ts`](https://github.com/smallTechOrg/hashtaglocal-frontend-mobile/blob/main/models/NotificationData.ts) in hashtaglocal-frontend-mobile. `parseNotificationData` checks every incoming push against it.
 
 **Changing the contract:** update this doc, `NotificationData.java` and `NotificationData.ts` together, and ship the app before the backend starts sending anything new.
 

@@ -64,8 +64,8 @@ jobs:
 
       # Keyless login (Workload Identity Federation): GitHub's OIDC token is
       # exchanged for short-lived Google credentials, so no deploy key is stored
-      # anywhere. The provider only accepts this repository on main, staging and
-      # the temporary test branch.
+      # anywhere. The provider only accepts this repository; production's deploy
+      # account can additionally only be used by runs on main.
       - uses: google-github-actions/auth@v2
         with:
           project_id: ${{ vars.GCP_PROJECT }}

@@ -94,8 +94,9 @@ Ops Dashboard's editable connection are gone.
 
 ## Deployment
 
-The app runs on Google Cloud Run. Pushing to `main` deploys production and pushing to `staging` deploys
-staging, through `.github/workflows/deploy.yml`: test, build the image, deploy a no-traffic revision,
+The app runs on Google Cloud Run. Pushing to `main` deploys production (`.github/workflows/deploy-prod.yml`).
+Staging is deployed by hand from any branch (`main` by default) with `.github/workflows/deploy-staging.yml`;
+there is no `staging` branch. Both run `_deploy.yml`: test, build the image, deploy a no-traffic revision,
 smoke-test `/actuator/health`, then move traffic. All settings and credentials are GitHub repository
 variables (`NAME`, with `NAME_STAGING` / `NAME_PRODUCTION` overrides); see [infra/cloud-run.md](infra/cloud-run.md).
 
