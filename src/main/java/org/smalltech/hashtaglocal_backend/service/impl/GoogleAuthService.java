@@ -26,6 +26,9 @@ import org.smalltech.hashtaglocal_backend.service.TokenService;
 import org.smalltech.hashtaglocal_backend.util.AppVersionUtil;
 import org.smalltech.hashtaglocal_backend.util.UsernameUtil;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -165,9 +168,24 @@ public class GoogleAuthService implements OAuthService {
 
     RestTemplate restTemplate = new RestTemplate();
 
-    GoogleUserResponse googleUser =
-        restTemplate.getForObject(
-            USERINFO_URL + "?access_token=" + accessToken, GoogleUserResponse.class);
+    // The token goes in a header, not the URL, so it can never appear in an error message or log.
+    HttpHeaders headers = new HttpHeaders();
+    headers.setBearerAuth(accessToken);
+    GoogleUserResponse googleUser;
+    try {
+      googleUser =
+          restTemplate
+              .exchange(
+                  USERINFO_URL, HttpMethod.GET, new HttpEntity<>(headers), GoogleUserResponse.class)
+              .getBody();
+    } catch (HttpClientErrorException e) {
+      log.info("Google rejected the access token (HTTP {})", e.getStatusCode().value());
+      throw new IllegalArgumentException(
+          "Google access token is invalid or expired. Please sign in again.");
+    }
+    if (googleUser == null || googleUser.getId() == null) {
+      throw new IllegalArgumentException("Google did not return the user. Please sign in again.");
+    }
 
     return loginOrSignup(
         googleUser.getId(),
