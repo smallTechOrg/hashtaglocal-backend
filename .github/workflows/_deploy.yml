@@ -198,11 +198,12 @@ jobs:
           # Every other secret of the GitHub Environment becomes an env var of the same name, so a new
           # setting only needs adding in GitHub (Settings -> Environments -> production).
           # Never passed on: the retired LLM providers (all AI goes through router0), the retired
-          # Ops Dashboard key encryption, and the names mounted from Secret Manager.
+          # Ops Dashboard key encryption, the names mounted from Secret Manager, and DATABASE_URL (the app
+          # never reads it: the database is SPRING_DATASOURCE_*; a stale one carried a superuser password).
           for name in $(echo "$VARS_JSON" | jq -r 'keys[]'); do
             case "$name" in github_token|GITHUB_TOKEN|GCS_KEY_JSON|FIREBASE_KEY_JSON|*_STAGING|*_PRODUCTION) continue ;; esac
             case "$name" in GROQ_*|GEMINI_*|QUIZ_*|OPENAI_*|OPENROUTER_*|ANTHROPIC_*|AI_CONFIG_*) continue ;; esac
-            case "$name" in ROUTER0_API_KEY|SPRING_DATASOURCE_PASSWORD|GOOGLE_MAPS_API_KEY|GOOGLE_OAUTH_CLIENT_SECRET|SCRAPER0_API_KEY) continue ;; esac
+            case "$name" in ROUTER0_API_KEY|SPRING_DATASOURCE_PASSWORD|GOOGLE_MAPS_API_KEY|GOOGLE_OAUTH_CLIENT_SECRET|SCRAPER0_API_KEY|DATABASE_URL) continue ;; esac
             grep -q "^${name}:" "$env_file" && continue
             add "$name" "$(var "$name")"
           done
@@ -211,7 +212,7 @@ jobs:
           # (or EXTRA_ENV_STAGING / EXTRA_ENV_PRODUCTION).
           extra="$(var EXTRA_ENV)"
           while IFS= read -r line; do
-            case "$line" in ''|'#'*|ROUTER0_API_KEY=*|SPRING_DATASOURCE_PASSWORD=*|GOOGLE_MAPS_API_KEY=*|GOOGLE_OAUTH_CLIENT_SECRET=*|SCRAPER0_API_KEY=*) continue ;; esac
+            case "$line" in ''|'#'*|ROUTER0_API_KEY=*|SPRING_DATASOURCE_PASSWORD=*|GOOGLE_MAPS_API_KEY=*|GOOGLE_OAUTH_CLIENT_SECRET=*|SCRAPER0_API_KEY=*|DATABASE_URL=*) continue ;; esac
             add "${line%%=*}" "${line#*=}"
           done <<< "$extra"
           # Names only: the values include passwords.
