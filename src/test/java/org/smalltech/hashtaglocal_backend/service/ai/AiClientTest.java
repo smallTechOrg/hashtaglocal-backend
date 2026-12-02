@@ -74,4 +74,28 @@ class AiClientTest {
     assertFalse(e.getMessage().contains(KEY));
     assertFalse(client(KEY).test("hi", 10).detail().contains(KEY));
   }
+
+  @Test
+  void usesTheModelSetInTheOpsDashboardAtCallTime() {
+    AiModelSettings settings = org.mockito.Mockito.mock(AiModelSettings.class);
+    when(settings.model()).thenReturn("first-model", "second-model");
+    Router0Properties properties = new Router0Properties();
+    properties.setApiKey(KEY);
+    AiClient ai = new AiClient(properties, http, settings);
+    when(http.call(eq(URL), any(), eq(KEY), any(AiRequest.class)))
+        .thenReturn(AiResult.success("OK"));
+
+    assertEquals("router0/first-model", ai.complete("hi", 10).get().generatedBy());
+    assertEquals("router0/second-model", ai.complete("hi", 10).get().generatedBy());
+  }
+
+  @Test
+  void testCanTryAnotherModelWithoutChangingTheCurrentOne() {
+    when(http.call(eq(URL), eq("other-model"), eq(KEY), any(AiRequest.class)))
+        .thenReturn(AiResult.success("OK"));
+    AiClient ai = client(KEY);
+
+    assertTrue(ai.test("other-model", "hi", 10).isSuccess());
+    assertEquals("claude-sonnet-5-5", ai.model());
+  }
 }

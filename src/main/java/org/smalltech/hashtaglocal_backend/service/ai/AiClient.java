@@ -1,8 +1,11 @@
 package org.smalltech.hashtaglocal_backend.service.ai;
 
-import jakarta.annotation.PostConstruct;
+import java.util.List;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 /**
@@ -14,6 +17,9 @@ import org.springframework.stereotype.Component;
  * OpenAiCompatibleClient}. There is no other provider and no fallback. With no {@code
  * ROUTER0_API_KEY}, AI is off: {@link #complete} throws an {@link AiProviderException} with {@link
  * AiFailure#NOT_CONFIGURED} (HTTP 503 AI_UNAVAILABLE) without calling anything.
+ *
+ * <p>The model is read on every call from {@link AiModelSettings}: the one an admin set in the Ops
+ * Dashboard, else the {@code ROUTER0_MODEL} env var.
  */
 @Component
 @Slf4j
@@ -29,16 +35,31 @@ public class AiClient {
 
   private final Router0Properties properties;
   private final OpenAiCompatibleClient client;
+  private final AiModelSettings settings;
 
-  public AiClient(Router0Properties properties, OpenAiCompatibleClient client) {
+  @Autowired
+  public AiClient(
+      Router0Properties properties, OpenAiCompatibleClient client, AiModelSettings settings) {
     this.properties = properties;
     this.client = client;
+    this.settings = settings;
   }
 
-  @PostConstruct
+  /** Always uses the {@code ROUTER0_MODEL} env var. For tests. */
+  public AiClient(Router0Properties properties, OpenAiCompatibleClient client) {
+    this(properties, client, AiModelSettings.envOnly(properties));
+  }
+
+  // After startup (not @PostConstruct) so the stored model can be read from the database.
+  @EventListener(ApplicationReadyEvent.class)
   void logStatus() {
     if (isConfigured()) {
-      log.info("AI: router0 at {}, model {}", properties.getBaseUrl(), properties.getModel());
+      AiModelSettings.Current current = settings.current();
+      log.info(
+          "AI: router0 at {}, model {} (from {})",
+          properties.getBaseUrl(),
+          current.model(),
+          current.source().name().toLowerCase());
     } else {
       log.warn("AI: off, ROUTER0_API_KEY is not set. AI features report themselves unavailable.");
     }
@@ -53,13 +74,18 @@ public class AiClient {
     return properties.getBaseUrl();
   }
 
+  /** The model used now: set in the Ops Dashboard, else {@code ROUTER0_MODEL}. */
   public String model() {
-    return properties.getModel();
+    return settings.model();
   }
 
   /** "router0/model", recorded on each quiz as who wrote it. */
   public String label() {
-    String label = PROVIDER + "/" + properties.getModel();
+    return label(model());
+  }
+
+  private static String label(String model) {
+    String label = PROVIDER + "/" + model;
     return label.length() <= MAX_LABEL ? label : label.substring(0, MAX_LABEL);
   }
 
@@ -81,18 +107,20 @@ public class AiClient {
     if (!isConfigured()) {
       throw AiProviderException.notConfigured();
     }
-    AiResult result = call(request);
+    String model = model();
+    String label = label(model);
+    AiResult result = call(model, request);
     if (result.isSuccess()) {
-      log.info("AI reply from {}", label());
-      return Optional.of(new AiCompletion(result.text(), label()));
+      log.info("AI reply from {}", label);
+      return Optional.of(new AiCompletion(result.text(), label));
     }
     String detail = SecretRedactor.redact(result.detail(), properties.getApiKey());
-    log.warn("AI {} failed: {} ({})", label(), result.failure(), detail);
+    log.warn("AI {} failed: {} ({})", label, result.failure(), detail);
     if (result.failure() == AiFailure.INVALID_RESPONSE) {
       return Optional.empty();
     }
     throw new AiProviderException(
-        describe(result.failure()) + " [" + label() + "]: " + detail, result.failure());
+        describe(result.failure()) + " [" + label + "]: " + detail, result.failure());
   }
 
   /**
@@ -100,19 +128,34 @@ public class AiClient {
    * NOT_CONFIGURED failure without calling anything. The detail is already redacted.
    */
   public AiResult test(String prompt, int maxTokens) {
+    return test(model(), prompt, maxTokens);
+  }
+
+  /** As {@link #test(String, int)}, with {@code model} instead of the current one. */
+  public AiResult test(String model, String prompt, int maxTokens) {
     if (!isConfigured()) {
       return AiResult.failure(AiFailure.NOT_CONFIGURED, "ROUTER0_API_KEY is not set");
     }
-    AiResult result = call(AiRequest.of(prompt, maxTokens));
+    AiResult result = call(model, AiRequest.of(prompt, maxTokens));
     return result.isSuccess()
         ? result
         : AiResult.failure(
             result.failure(), SecretRedactor.redact(result.detail(), properties.getApiKey()));
   }
 
-  private AiResult call(AiRequest request) {
-    return client.call(
-        properties.getBaseUrl(), properties.getModel(), properties.getApiKey(), request);
+  /**
+   * The model ids router0 lists for our key ({@code GET /v1/models}), or empty when AI is off or
+   * the list cannot be read. Only suggestions: any id can still be tested.
+   */
+  public List<String> availableModels() {
+    if (!isConfigured()) {
+      return List.of();
+    }
+    return client.listModels(properties.getBaseUrl(), properties.getApiKey());
+  }
+
+  private AiResult call(String model, AiRequest request) {
+    return client.call(properties.getBaseUrl(), model, properties.getApiKey(), request);
   }
 
   /** A short, admin-facing description of a failure type. */

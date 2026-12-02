@@ -187,4 +187,63 @@ class OpenAiCompatibleClientTest {
 
     assertFalse(result.detail().contains("sk-proj"), result.detail());
   }
+
+  @Test
+  void router0ModelErrorsAreModelFailuresWithTheirCodeShown() {
+    HttpHeaders none = new HttpHeaders();
+    AiResult notAllowed =
+        client.classify(
+            403,
+            none,
+            "{\"error\":{\"message\":\"model x is not allowed for this token\","
+                + "\"type\":\"invalid_request_error\",\"code\":\"model_not_allowed\"}}");
+    assertEquals(AiFailure.MODEL_UNAVAILABLE, notAllowed.failure());
+    assertFalse(notAllowed.wholeKey());
+    assertEquals(
+        "403 model_not_allowed: model x is not allowed for this token", notAllowed.detail());
+
+    AiResult notFound =
+        client.classify(
+            404,
+            none,
+            "{\"error\":{\"message\":\"unknown model bogus\",\"code\":\"model_not_found\"}}");
+    assertEquals(AiFailure.MODEL_UNAVAILABLE, notFound.failure());
+    assertEquals("404 model_not_found: unknown model bogus", notFound.detail());
+
+    // A plain 403 is still the key's fault.
+    assertEquals(AiFailure.AUTH_FAILED, client.classify(403, none, "{}").failure());
+  }
+
+  @Test
+  void listsModelIdsFromTheModelsEndpoint() {
+    List<String> urls = new ArrayList<>();
+    OpenAiCompatibleClient models =
+        new OpenAiCompatibleClient(RestClient.builder(), new ObjectMapper()) {
+          @Override
+          protected String get(String url, String apiKey) {
+            urls.add(url);
+            return "{\"object\":\"list\",\"data\":[{\"id\":\"b-model\"},{\"id\":\"a-model\"},"
+                + "{\"id\":\"a-model\"},{\"id\":\"\"}]}";
+          }
+        };
+
+    assertEquals(
+        List.of("a-model", "b-model"),
+        models.listModels("https://api.router0.smalltech.in/v1/", "key-12345678"));
+    assertEquals(List.of("https://api.router0.smalltech.in/v1/models"), urls);
+  }
+
+  @Test
+  void anUnreadableModelListIsEmpty() {
+    OpenAiCompatibleClient broken =
+        new OpenAiCompatibleClient(RestClient.builder(), new ObjectMapper()) {
+          @Override
+          protected String get(String url, String apiKey) {
+            throw new org.springframework.web.client.ResourceAccessException("timeout");
+          }
+        };
+
+    assertTrue(broken.listModels("https://h/v1", "k").isEmpty());
+    assertTrue(broken.listModels("", "k").isEmpty());
+  }
 }
