@@ -4,8 +4,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
+import org.smalltech.hashtaglocal_backend.service.ai.AiClient;
 import org.smalltech.hashtaglocal_backend.service.ai.AiFailure;
-import org.smalltech.hashtaglocal_backend.service.ai.AiFallbackChain;
 import org.smalltech.hashtaglocal_backend.service.ai.AiProviderException;
 import org.smalltech.hashtaglocal_backend.service.weather.WeatherSnapshot;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,10 +13,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * Writes the two bulletin texts, the engaging weather summary and the quiz explanation, with the AI
- * provider saved in the Ops Dashboard (through {@link AiFallbackChain}). Both callers treat a
- * failure as non-fatal: methods return a fallback/empty string rather than throwing, so the daily
- * job and admin quiz save never block on the AI.
+ * Writes the two bulletin texts, the engaging weather summary and the quiz explanation, with
+ * router0 (through {@link AiClient}). With AI off, the fallbacks are used straight away. Both
+ * callers treat a failure as non-fatal: methods return a fallback/empty string rather than
+ * throwing, so the daily job and admin quiz save never block on the AI.
  *
  * <p>Requests are spaced to {@code bulletin.ai.requests-per-minute} across all callers, and a rate
  * limit that still gets through is retried a few times after a short wait.
@@ -69,7 +69,7 @@ public class BulletinAiClient {
   private static final int MAX_ATTEMPTS = 3;
   private static final Duration DEFAULT_RETRY_WAIT = Duration.ofSeconds(5);
 
-  private final AiFallbackChain ai;
+  private final AiClient ai;
   private final long requestIntervalMillis;
   private final Duration retryWait;
   private long nextRequestAtMillis;
@@ -79,11 +79,11 @@ public class BulletinAiClient {
 
   @Autowired
   public BulletinAiClient(
-      AiFallbackChain ai, @Value("${bulletin.ai.requests-per-minute:12}") int requestsPerMinute) {
+      AiClient ai, @Value("${bulletin.ai.requests-per-minute:12}") int requestsPerMinute) {
     this(ai, requestsPerMinute, DEFAULT_RETRY_WAIT);
   }
 
-  BulletinAiClient(AiFallbackChain ai, int requestsPerMinute, Duration retryWait) {
+  BulletinAiClient(AiClient ai, int requestsPerMinute, Duration retryWait) {
     this.ai = ai;
     this.requestIntervalMillis = requestsPerMinute > 0 ? 60_000L / requestsPerMinute : 0;
     this.retryWait = retryWait;
@@ -135,12 +135,15 @@ public class BulletinAiClient {
 
   /** The AI's reply, or null when it failed or had no text. Never throws. */
   private String complete(String prompt) {
+    if (!ai.isConfigured()) {
+      return null;
+    }
     try {
       for (int attempt = 1; ; attempt++) {
         awaitRequestSlot();
         try {
-          Optional<AiFallbackChain.AiCompletion> reply = ai.complete(prompt, MAX_TOKENS);
-          String text = reply.map(AiFallbackChain.AiCompletion::text).orElse("").trim();
+          Optional<AiClient.AiCompletion> reply = ai.complete(prompt, MAX_TOKENS);
+          String text = reply.map(AiClient.AiCompletion::text).orElse("").trim();
           return text.isBlank() ? null : text;
         } catch (AiProviderException e) {
           if (e.getFailure() != AiFailure.RATE_LIMITED || attempt >= MAX_ATTEMPTS) {

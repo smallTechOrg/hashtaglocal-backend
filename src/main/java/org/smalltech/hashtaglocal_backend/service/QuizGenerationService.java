@@ -20,14 +20,14 @@ import org.smalltech.hashtaglocal_backend.entity.Locality;
 import org.smalltech.hashtaglocal_backend.entity.QuizEntity;
 import org.smalltech.hashtaglocal_backend.model.QuizStatus;
 import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
-import org.smalltech.hashtaglocal_backend.service.ai.AiFallbackChain;
+import org.smalltech.hashtaglocal_backend.service.ai.AiClient;
 import org.smalltech.hashtaglocal_backend.service.ai.AiProviderException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Generates one quiz per locality with the AI provider saved in the Ops Dashboard (via {@link
- * AiFallbackChain}) and saves it as PENDING for admin review.
+ * Generates one quiz per locality with router0 (via {@link AiClient}) and saves it as PENDING for
+ * admin review.
  *
  * <p>Flow per locality:
  *
@@ -94,7 +94,7 @@ public class QuizGenerationService {
       When it fails, rejection_reason is one of: INACCURATE, NOT_RELEVANT, LOW_QUALITY, GUESSABLE.
       """;
 
-  private final AiFallbackChain aiFallbackChain;
+  private final AiClient aiClient;
   private final QuizRepository quizRepository;
   private final ObjectMapper objectMapper;
 
@@ -131,7 +131,7 @@ public class QuizGenerationService {
 
     for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       Optional<GeneratedQuiz> quiz =
-          aiFallbackChain
+          aiClient
               .complete(buildPrompt(locality, avoid), MAX_TOKENS)
               .flatMap(
                   reply -> parse(reply.text()).map(q -> q.withGeneratedBy(reply.generatedBy())));
@@ -175,7 +175,7 @@ public class QuizGenerationService {
    */
   Evaluation evaluate(Locality locality, GeneratedQuiz quiz) {
     try {
-      return aiFallbackChain
+      return aiClient
           .complete(buildEvaluationPrompt(locality, quiz), EVAL_MAX_TOKENS)
           .map(reply -> parseEvaluation(reply.text()))
           .orElse(Evaluation.failed("EVALUATOR_UNAVAILABLE"));
@@ -353,7 +353,7 @@ public class QuizGenerationService {
 
   /**
    * A quiz candidate from the AI, before it is saved. {@code generatedBy} is the provider/model
-   * that wrote it, e.g. "anthropic/claude-sonnet-5-5".
+   * that wrote it, e.g. "router0/claude-sonnet-5-5".
    */
   public record GeneratedQuiz(
       String question,

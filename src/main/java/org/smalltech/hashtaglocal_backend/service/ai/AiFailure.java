@@ -1,7 +1,9 @@
 package org.smalltech.hashtaglocal_backend.service.ai;
 
-/** Why an AI call failed. {@link AiFallbackChain} picks the next slot and cooldown from this. */
+/** Why an AI call failed. */
 public enum AiFailure {
+  /** No router0 API key is configured, so AI is off. No call was made. */
+  NOT_CONFIGURED,
   /** Too many requests right now (per-minute limit). Comes back in seconds. */
   RATE_LIMITED,
   /** Daily quota or account credit used up. Comes back in hours. */

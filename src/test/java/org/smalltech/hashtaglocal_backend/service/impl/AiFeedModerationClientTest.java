@@ -16,14 +16,14 @@ import org.mockito.ArgumentCaptor;
 import org.smalltech.hashtaglocal_backend.model.AiCategory;
 import org.smalltech.hashtaglocal_backend.model.AiVerdict;
 import org.smalltech.hashtaglocal_backend.service.FeedModerationClient.ModerationResult;
-import org.smalltech.hashtaglocal_backend.service.ai.AiFallbackChain;
-import org.smalltech.hashtaglocal_backend.service.ai.AiFallbackChain.AiCompletion;
+import org.smalltech.hashtaglocal_backend.service.ai.AiClient;
+import org.smalltech.hashtaglocal_backend.service.ai.AiClient.AiCompletion;
 import org.smalltech.hashtaglocal_backend.service.ai.AiProviderException;
 import org.smalltech.hashtaglocal_backend.service.ai.AiRequest;
 
 class AiFeedModerationClientTest {
 
-  private final AiFallbackChain ai = mock(AiFallbackChain.class);
+  private final AiClient ai = mock(AiClient.class);
   private final AiFeedModerationClient client = new AiFeedModerationClient(ai, new ObjectMapper());
 
   private void reply(String text) {

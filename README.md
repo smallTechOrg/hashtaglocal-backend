@@ -68,45 +68,29 @@ To run all the test cases, use this command:
 ```declarative
 ./gradlew test
 ```
-## AI connection (Ops Dashboard)
+## AI (router0)
 
 All AI (quiz generation and review, the bulletin weather summary and quiz explanation, feed
-moderation) uses the AI connection an admin saves on the Ops Dashboard's **AI Provider** page
-(`/ops/ai-provider`, API `/admin/ai-provider`, ADMIN only): a name the admin chooses, an
-OpenAI-compatible endpoint, a model and an API key. There is no other provider config: the old
-`GROQ_API_KEY` (bulletin) and `GEMINI_API_KEY` (feed moderation) are gone. With nothing saved, it
-uses the `QUIZ_*` fallback chain from `.env`, which is **deprecated** (its Groq and Gemini levels
-will be removed).
+moderation) goes through **router0**, smallTech's OpenAI-compatible LLM gateway
+(`https://api.router0.smalltech.in/v1`, `POST /chat/completions`). There is no other provider: the
+Groq, Gemini, OpenAI, OpenRouter and direct Anthropic clients, the `QUIZ_*` fallback chain and the
+Ops Dashboard's editable connection are gone.
 
-- **Env var:** `AI_CONFIG_ENCRYPTION_KEY`, base64 of 32 random bytes (`openssl rand -base64 32`).
-  The saved API key is stored only as AES-256-GCM ciphertext under this key; no endpoint ever
-  returns the key (only `has_key` and its last 4 characters). Without the env var a key cannot be
-  saved. Optional: `AI_CONFIG_ALLOW_PRIVATE_ENDPOINTS` (default `false`), `AI_CONFIG_CACHE_TTL`
-  (default `30s`). To rotate it, set `AI_CONFIG_ENCRYPTION_KEY_PREVIOUS` to the old value and
-  `AI_CONFIG_ENCRYPTION_KEY` to the new one; startup re-encrypts the stored key (see
-  `infra/cloud-run.md`, *Rotating AI_CONFIG_ENCRYPTION_KEY*).
-- **Migration:** `src/main/resources/db/migration/V2__ai_configs.sql` creates
-  `ai_configs`, which is both the current config and its history: every Save adds a new row with
-  `is_active = true` and sets the previous row inactive, and **Remove key** sets the active row
-  inactive. Only the active row keeps the encrypted key; inactive rows keep who created and changed
-  them and when (and the key's last 4 characters).
-  Flyway runs it on start when `FLYWAY_ENABLED=true` (Cloud Run); locally, Hibernate creates the
-  table, or run the file with
-  `psql -d hashtaglocal -f src/main/resources/db/migration/V2__ai_configs.sql`.
-- **Switching AI:** enter a name (e.g. "Claude"), the provider's OpenAI-compatible endpoint, the
-  model and the key, click **Test**, then **Save**. Every AI feature (quiz generation, the
-  bulletin weather summary and quiz explanation, feed moderation) uses it from the next call, with no
-  restart (other instances pick it up within the cache TTL). Leaving the key blank keeps the saved
-  key, but only for the same endpoint host. **Remove key** sets the connection inactive and clears
-  its key, so the AI goes back to the deprecated `.env` chain.
-- **Endpoints:** every connection uses the OpenAI Chat Completions format, which the major
-  providers accept, e.g. Claude `https://api.anthropic.com/v1`, ChatGPT
-  `https://api.openai.com/v1`, Gemini `https://generativelanguage.googleapis.com/v1beta/openai`,
-  OpenRouter `https://openrouter.ai/api/v1`. A base URL gets `/chat/completions` appended; a full
-  URL is used as is. The request sends `max_tokens`, and retries with `max_completion_tokens` when
-  the server asks for it (OpenAI's reasoning models). `<think>` blocks are stripped from replies.
-- If the saved connection fails (bad key, unknown model, quota), quiz generation returns `502
-  AI_PROVIDER_ERROR` with the reason, instead of silently falling back to `.env`.
+- **Env vars:** `ROUTER0_API_KEY` (secret), `ROUTER0_MODEL` (default `claude-sonnet-5-5`; e.g.
+  `claude-haiku-5-5`), `ROUTER0_BASE_URL` (default above). On Cloud Run the key is mounted from
+  Secret Manager (`hashtaglocal-router0-api-key`, staging `hashtaglocal-staging-router0-api-key`;
+  see `infra/cloud-run.md`, *router0 key*), never a plain env var.
+- **No key = AI off, cleanly.** The startup log says `AI: off, ROUTER0_API_KEY is not set`. Quiz
+  generation returns `503 AI_UNAVAILABLE`; the bulletin uses its plain weather line and an empty quiz
+  explanation; feed posts go to human review instead of auto-publishing.
+- **Ops Dashboard:** the **AI Provider** page (`/ops/ai-provider`, API `GET /admin/ai-provider`,
+  `POST /admin/ai-provider/test`, ADMIN only) shows the endpoint, the model and whether a key is
+  configured, and can send one test call. It cannot change anything; no route returns the key.
+- **Errors:** a router0 failure (bad key, unknown model, quota) makes quiz generation return `502
+  AI_PROVIDER_ERROR` with the reason. Error text is passed through a key redactor first.
+- **Old data:** the `ai_configs` table (migration `V2__ai_configs.sql`) is no longer read or
+  written. It is left in place (migrations are never edited); a later migration can drop it.
+  `AI_CONFIG_ENCRYPTION_KEY` is no longer used.
 
 ## Deployment
 

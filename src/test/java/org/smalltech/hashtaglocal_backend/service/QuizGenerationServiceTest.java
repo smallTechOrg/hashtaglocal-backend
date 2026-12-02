@@ -29,9 +29,9 @@ import org.smalltech.hashtaglocal_backend.entity.Locality;
 import org.smalltech.hashtaglocal_backend.entity.QuizEntity;
 import org.smalltech.hashtaglocal_backend.model.QuizStatus;
 import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
+import org.smalltech.hashtaglocal_backend.service.ai.AiClient;
+import org.smalltech.hashtaglocal_backend.service.ai.AiClient.AiCompletion;
 import org.smalltech.hashtaglocal_backend.service.ai.AiFailure;
-import org.smalltech.hashtaglocal_backend.service.ai.AiFallbackChain;
-import org.smalltech.hashtaglocal_backend.service.ai.AiFallbackChain.AiCompletion;
 import org.smalltech.hashtaglocal_backend.service.ai.AiProviderException;
 
 @ExtendWith(MockitoExtension.class)
@@ -63,9 +63,9 @@ class QuizGenerationServiceTest {
   private static final String GEN = "Be a quizmaster";
   private static final String EVAL = "Be a quiz evaluator";
 
-  private static final String GENERATED_BY = "anthropic/claude-sonnet-5-5";
+  private static final String GENERATED_BY = "router0/claude-sonnet-5-5";
 
-  @Mock private AiFallbackChain aiFallbackChain;
+  @Mock private AiClient aiClient;
   @Mock private QuizRepository quizRepository;
 
   private QuizGenerationService service;
@@ -76,13 +76,13 @@ class QuizGenerationServiceTest {
   @BeforeEach
   void setUp() {
     // Real Jackson mapper: the parser is what is under test, not Spring's bean.
-    service = new QuizGenerationService(aiFallbackChain, quizRepository, new ObjectMapper());
+    service = new QuizGenerationService(aiClient, quizRepository, new ObjectMapper());
   }
 
   @Test
   void validReplyIsSavedAsPendingQuiz() {
-    when(aiFallbackChain.complete(startsWith(GEN), anyInt())).thenReturn(reply(GOOD_REPLY));
-    when(aiFallbackChain.complete(startsWith(EVAL), anyInt())).thenReturn(reply(GOOD_VERDICT));
+    when(aiClient.complete(startsWith(GEN), anyInt())).thenReturn(reply(GOOD_REPLY));
+    when(aiClient.complete(startsWith(EVAL), anyInt())).thenReturn(reply(GOOD_VERDICT));
     when(quizRepository.save(any(QuizEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
     Optional<QuizEntity> saved = service.generatePendingQuiz(portBlair);
@@ -99,9 +99,9 @@ class QuizGenerationServiceTest {
 
   @Test
   void repeatedQuestionIsRejectedAndAiIsAskedAgain() {
-    when(aiFallbackChain.complete(startsWith(GEN), anyInt()))
+    when(aiClient.complete(startsWith(GEN), anyInt()))
         .thenReturn(reply(REPEAT_REPLY), reply(GOOD_REPLY));
-    when(aiFallbackChain.complete(startsWith(EVAL), anyInt())).thenReturn(reply(GOOD_VERDICT));
+    when(aiClient.complete(startsWith(EVAL), anyInt())).thenReturn(reply(GOOD_VERDICT));
     when(quizRepository.findByLocality_IdAndCreatedAtAfter(anyLong(), any()))
         .thenReturn(List.of(recentQuiz(RECENT_QUESTION)));
     when(quizRepository.save(any(QuizEntity.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -111,70 +111,68 @@ class QuizGenerationServiceTest {
     // Repeat on attempt 1 is dropped; attempt 2 is the fresh question and is saved.
     assertTrue(saved.isPresent());
     assertEquals(4, saved.get().getAnswerOptionIndex());
-    verify(aiFallbackChain, times(2)).complete(startsWith(GEN), anyInt());
+    verify(aiClient, times(2)).complete(startsWith(GEN), anyInt());
     // The repeat never reaches the evaluator.
-    verify(aiFallbackChain, times(1)).complete(startsWith(EVAL), anyInt());
+    verify(aiClient, times(1)).complete(startsWith(EVAL), anyInt());
   }
 
   @Test
   void badRepliesOnEveryAttemptSaveNothing() {
-    when(aiFallbackChain.complete(startsWith(GEN), anyInt()))
+    when(aiClient.complete(startsWith(GEN), anyInt()))
         .thenReturn(reply("not json at all"), reply(REPEAT_REPLY));
     when(quizRepository.findByLocality_IdAndCreatedAtAfter(anyLong(), any()))
         .thenReturn(List.of(recentQuiz(RECENT_QUESTION)));
 
     assertFalse(service.generatePendingQuiz(portBlair).isPresent());
-    verify(aiFallbackChain, times(QuizGenerationService.MAX_ATTEMPTS))
-        .complete(startsWith(GEN), anyInt());
+    verify(aiClient, times(QuizGenerationService.MAX_ATTEMPTS)).complete(startsWith(GEN), anyInt());
     verify(quizRepository, never()).save(any(QuizEntity.class));
   }
 
   @Test
   void quizRejectedByEvaluationIsRegenerated() {
-    when(aiFallbackChain.complete(startsWith(GEN), anyInt())).thenReturn(reply(GOOD_REPLY));
-    when(aiFallbackChain.complete(startsWith(EVAL), anyInt()))
+    when(aiClient.complete(startsWith(GEN), anyInt())).thenReturn(reply(GOOD_REPLY));
+    when(aiClient.complete(startsWith(EVAL), anyInt()))
         .thenReturn(reply(BAD_VERDICT), reply(GOOD_VERDICT));
     when(quizRepository.save(any(QuizEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
     assertTrue(service.generatePendingQuiz(portBlair).isPresent());
-    verify(aiFallbackChain, times(2)).complete(startsWith(GEN), anyInt());
-    verify(aiFallbackChain, times(2)).complete(startsWith(EVAL), anyInt());
+    verify(aiClient, times(2)).complete(startsWith(GEN), anyInt());
+    verify(aiClient, times(2)).complete(startsWith(EVAL), anyInt());
     // The retry's generation prompt lists the rejected question so it isn't written again.
-    verify(aiFallbackChain)
+    verify(aiClient)
         .complete(
             and(startsWith(GEN), contains("- Which river flows through Port Blair?")), anyInt());
   }
 
   @Test
   void existingQuestionsGoToTheGeneratorButNotTheEvaluator() {
-    when(aiFallbackChain.complete(startsWith(GEN), anyInt())).thenReturn(reply(GOOD_REPLY));
-    when(aiFallbackChain.complete(startsWith(EVAL), anyInt())).thenReturn(reply(GOOD_VERDICT));
+    when(aiClient.complete(startsWith(GEN), anyInt())).thenReturn(reply(GOOD_REPLY));
+    when(aiClient.complete(startsWith(EVAL), anyInt())).thenReturn(reply(GOOD_VERDICT));
     when(quizRepository.findByLocality_IdAndCreatedAtAfter(anyLong(), any()))
         .thenReturn(List.of(recentQuiz(RECENT_QUESTION)));
     when(quizRepository.save(any(QuizEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
     service.generatePendingQuiz(portBlair);
 
-    verify(aiFallbackChain).complete(and(startsWith(GEN), contains(RECENT_QUESTION)), anyInt());
-    verify(aiFallbackChain, never())
-        .complete(and(startsWith(EVAL), contains(RECENT_QUESTION)), anyInt());
+    verify(aiClient).complete(and(startsWith(GEN), contains(RECENT_QUESTION)), anyInt());
+    verify(aiClient, never()).complete(and(startsWith(EVAL), contains(RECENT_QUESTION)), anyInt());
   }
 
   @Test
   void quizBadOnEveryEvaluationSavesNothing() {
-    when(aiFallbackChain.complete(startsWith(GEN), anyInt())).thenReturn(reply(GOOD_REPLY));
-    when(aiFallbackChain.complete(startsWith(EVAL), anyInt())).thenReturn(reply(BAD_VERDICT));
+    when(aiClient.complete(startsWith(GEN), anyInt())).thenReturn(reply(GOOD_REPLY));
+    when(aiClient.complete(startsWith(EVAL), anyInt())).thenReturn(reply(BAD_VERDICT));
 
     assertFalse(service.generatePendingQuiz(portBlair).isPresent());
-    verify(aiFallbackChain, times(QuizGenerationService.MAX_ATTEMPTS))
+    verify(aiClient, times(QuizGenerationService.MAX_ATTEMPTS))
         .complete(startsWith(EVAL), anyInt());
     verify(quizRepository, never()).save(any(QuizEntity.class));
   }
 
   @Test
   void evaluatorUnavailableCountsAsBad() {
-    when(aiFallbackChain.complete(startsWith(GEN), anyInt())).thenReturn(reply(GOOD_REPLY));
-    when(aiFallbackChain.complete(startsWith(EVAL), anyInt())).thenReturn(Optional.empty());
+    when(aiClient.complete(startsWith(GEN), anyInt())).thenReturn(reply(GOOD_REPLY));
+    when(aiClient.complete(startsWith(EVAL), anyInt())).thenReturn(Optional.empty());
 
     assertFalse(service.generatePendingQuiz(portBlair).isPresent());
     verify(quizRepository, never()).save(any(QuizEntity.class));
@@ -182,24 +180,24 @@ class QuizGenerationServiceTest {
 
   @Test
   void temporaryEvaluatorFailureCountsAsBadAndTheNextAttemptRuns() {
-    when(aiFallbackChain.complete(startsWith(GEN), anyInt())).thenReturn(reply(GOOD_REPLY));
-    when(aiFallbackChain.complete(startsWith(EVAL), anyInt()))
+    when(aiClient.complete(startsWith(GEN), anyInt())).thenReturn(reply(GOOD_REPLY));
+    when(aiClient.complete(startsWith(EVAL), anyInt()))
         .thenThrow(new AiProviderException("rate limited", AiFailure.RATE_LIMITED))
         .thenReturn(reply(GOOD_VERDICT));
     when(quizRepository.save(any(QuizEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
     assertTrue(service.generatePendingQuiz(portBlair).isPresent());
-    verify(aiFallbackChain, times(2)).complete(startsWith(GEN), anyInt());
+    verify(aiClient, times(2)).complete(startsWith(GEN), anyInt());
   }
 
   @Test
   void configEvaluatorFailureIsThrown() {
-    when(aiFallbackChain.complete(startsWith(GEN), anyInt())).thenReturn(reply(GOOD_REPLY));
-    when(aiFallbackChain.complete(startsWith(EVAL), anyInt()))
+    when(aiClient.complete(startsWith(GEN), anyInt())).thenReturn(reply(GOOD_REPLY));
+    when(aiClient.complete(startsWith(EVAL), anyInt()))
         .thenThrow(new AiProviderException("bad key", AiFailure.AUTH_FAILED));
 
     assertThrows(AiProviderException.class, () -> service.generatePendingQuiz(portBlair));
-    verify(aiFallbackChain, times(1)).complete(startsWith(GEN), anyInt());
+    verify(aiClient, times(1)).complete(startsWith(GEN), anyInt());
     verify(quizRepository, never()).save(any(QuizEntity.class));
   }
 
@@ -217,7 +215,7 @@ class QuizGenerationServiceTest {
 
   @Test
   void aiUnavailableSavesNothing() {
-    when(aiFallbackChain.complete(anyString(), anyInt())).thenReturn(Optional.empty());
+    when(aiClient.complete(anyString(), anyInt())).thenReturn(Optional.empty());
 
     assertFalse(service.generatePendingQuiz(portBlair).isPresent());
     verify(quizRepository, never()).save(any(QuizEntity.class));
