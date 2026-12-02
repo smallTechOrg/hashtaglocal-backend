@@ -123,12 +123,13 @@ class PortalComplaintReportingServiceTest {
     expectWrite()
         .andExpect(jsonPath("$.input.category").value("Road Engineering"))
         .andExpect(jsonPath("$.input.sub_category").value("Potholes"))
+        .andExpect(jsonPath("$.input.description").value("Broken road near signal"))
         .andExpect(jsonPath("$.input.media_url").value("https://example.com/image.jpg"))
         .andExpect(jsonPath("$.input.latitude").value("12.9716"))
         .andExpect(jsonPath("$.auth.username").value("portal_user"))
         .andExpect(jsonPath("$.auth.password").value("portal_pass"))
         .andExpect(jsonPath("$.force").value(false))
-        .andExpect(jsonPath("$.timeout_s").value(300))
+        .andExpect(jsonPath("$.timeout_s").value(240))
         .andRespond(
             withSuccess(
                 "{\"data\":{\"status\":\"succeeded\",\"output\":{\"tracking_id\":21025835},"
@@ -270,5 +271,19 @@ class PortalComplaintReportingServiceTest {
   void theKeyIsPerIssue() {
     assertThat(PortalComplaintReportingService.idempotencyKey(1234L))
         .isEqualTo("hashtaglocal-issue-1234");
+  }
+
+  @Test
+  void theDescriptionKeepsOnlyLettersAndSpaces() {
+    // The portal rejects digits and special characters ("Special Characters/Numbers Are Not
+    // Allowed") and its alert then blocks the location checkbox.
+    assertThat(
+            PortalComplaintReportingService.portalDescription(
+                "Reported on #local in 2026. Broken, sunken patch!\nPlease fix"))
+        .isEqualTo("Reported on local in Broken sunken patch Please fix");
+    assertThat(PortalComplaintReportingService.portalDescription("Broken road near signal"))
+        .isEqualTo("Broken road near signal");
+    assertThat(PortalComplaintReportingService.portalDescription("12, 34.")).isNull();
+    assertThat(PortalComplaintReportingService.portalDescription(null)).isNull();
   }
 }

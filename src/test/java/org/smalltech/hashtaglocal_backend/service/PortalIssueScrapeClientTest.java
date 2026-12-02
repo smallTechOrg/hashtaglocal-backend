@@ -34,22 +34,22 @@ class PortalIssueScrapeClientTest {
   void setUp() {
     Scraper0Properties properties = new Scraper0Properties();
     properties.setBaseUrl("https://scraper0.test");
+    properties.setApiKey("s0-key");
     RestTemplate restTemplate = new RestTemplate();
     server = MockRestServiceServer.bindTo(restTemplate).build();
     ObjectMapper mapper = new ObjectMapper();
     client =
         new PortalIssueScrapeClient(
-            new Scraper0Client(properties, mapper, t -> restTemplate), mapper, "bbmp", "secret");
+            new Scraper0Client(properties, mapper, t -> restTemplate), mapper);
   }
 
   @Test
-  void sendsTheTrackingIdAndAuthAndMapsTheOutput() {
+  void sendsOnlyTheTrackingIdAndMapsTheOutput() {
     server
         .expect(requestTo(URL))
         .andExpect(method(HttpMethod.POST))
         .andExpect(jsonPath("$.input.tracking_id").value("21025835"))
-        .andExpect(jsonPath("$.auth.username").value("bbmp"))
-        .andExpect(jsonPath("$.auth.password").value("secret"))
+        .andExpect(jsonPath("$.auth").doesNotExist())
         .andRespond(
             withSuccess(
                 "{\"data\":{\"site_id\":\"smartoneblr-com\",\"action\":\"track_issue\",\"version\":1,"

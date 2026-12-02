@@ -40,8 +40,11 @@ public class PortalComplaintReportingService {
 
   static final String REPORT_ACTION = "report_issue";
 
-  /** {@code timeout_s} of the write; the HTTP read timeout is this plus 30 s. */
-  static final int REPORT_TIMEOUT_S = 300;
+  /**
+   * {@code timeout_s} of the write; the HTTP read timeout is this plus 30 s, which keeps the answer
+   * inside the Ops page's 300 s wait. Filing a complaint takes about a minute.
+   */
+  static final int REPORT_TIMEOUT_S = 240;
 
   static final String MSG_RUNNING =
       "The complaint is still being filed on the portal; try again shortly (retrying this issue"
@@ -144,11 +147,24 @@ public class PortalComplaintReportingService {
     Map<String, Object> input = new LinkedHashMap<>();
     input.put("category", data.getCategory());
     input.put("sub_category", data.getSubCategory());
-    putIfPresent(input, "description", data.getDescription());
+    putIfPresent(input, "description", portalDescription(data.getDescription()));
     putIfPresent(input, "media_url", data.getMediaUrl());
     putIfPresent(input, "latitude", data.getLatitude());
     putIfPresent(input, "longitude", data.getLongitude());
     return input;
+  }
+
+  /**
+   * The description as the portal accepts it: letters and spaces only. Anything else (digits,
+   * punctuation, line breaks) makes it show "Special Characters/Numbers Are Not Allowed", whose
+   * alert then blocks the rest of the form. Null when nothing is left.
+   */
+  static String portalDescription(String description) {
+    if (description == null) {
+      return null;
+    }
+    String cleaned = description.replaceAll("[^A-Za-z ]+", " ").replaceAll(" {2,}", " ").trim();
+    return cleaned.isEmpty() ? null : cleaned;
   }
 
   private static Map<String, Object> auth(ReportComplaintRequestDTO.Auth auth) {
