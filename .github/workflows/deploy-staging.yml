@@ -1,13 +1,11 @@
 name: deploy-staging
 
 # Deploys to hashtaglocal-backend-staging (api-staging.smalltech.in/local).
-# - Automatically on every push to the staging branch.
-# - By hand from ANY branch: Actions -> deploy-staging -> Run workflow -> pick the branch.
+# - By hand only, from ANY branch (main by default): Actions -> deploy-staging -> Run workflow ->
+#   pick the branch. There is no staging branch any more; nothing deploys staging automatically.
 # Uses its own deploy account, which can only touch staging.
 
 on:
-  push:
-    branches: [staging]
   workflow_dispatch:
 
 concurrency:

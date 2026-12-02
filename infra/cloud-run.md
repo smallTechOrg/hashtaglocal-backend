@@ -7,7 +7,7 @@ deploys a Cloud Run revision with no traffic, smoke-tests it, then promotes it.
 
 | Workflow | Deploys to | Runs automatically | Run by hand |
 |---|---|---|---|
-| `deploy-staging` | `hashtaglocal-backend-staging` (`api-staging.smalltech.in/local`) | every push to `staging` | from **any** branch: *Actions → deploy-staging → Run workflow*, pick the branch |
+| `deploy-staging` | `hashtaglocal-backend-staging` (`api-staging.smalltech.in/local`) | never (there is no `staging` branch) | from **any** branch (`main` by default): *Actions → deploy-staging → Run workflow*, pick the branch |
 | `deploy-prod` | `hashtaglocal-backend` (`api.smalltech.in/local`) | every push to `main` | from `main` only |
 
 Both call `_deploy.yml` (test, build, deploy with no traffic, smoke test, promote). Each has its own GCP deploy
@@ -207,7 +207,7 @@ The Ops Dashboard's **AI Provider** page shows *configured* and has a **Test** b
    - Give the shared `github-deployer@` the roles `run.admin`, `artifactregistry.writer`,
      `cloudscheduler.admin` and `compute.networkUser`, and *act as* on the two accounts above.
    - Add a Workload Identity provider `hashtaglocal-github` to the `github` pool, limited to this
-     repository and the branches `main` and `staging`, and let that repository impersonate
+     repository, and let that repository impersonate
      `github-deployer@` (`roles/iam.workloadIdentityUser`). No deploy key is stored.
 
 3. **GitHub** repository settings:
