@@ -195,6 +195,16 @@ jobs:
           grep -q '^APP_FORWARDED_PREFIX:' "$env_file" \
             || add APP_FORWARDED_PREFIX "/local"   # both api.smalltech.in/local and api-staging.smalltech.in/local
 
+          # Plain env values are readable by anyone who can view the service (and its revisions), so a credential
+          # must never get here: it belongs in Secret Manager, mounted in the next step. Fail closed on credential-like
+          # names (names only are printed).
+          refuse_credential() {
+            case "$1" in
+              *PASSWORD*|*_SECRET|*_SECRET_*|*SECRET_KEY*|*_TOKEN|*API_KEY*|*PRIVATE_KEY*|*KEY_JSON*|*CREDENTIALS*)
+                echo "::error::$1 looks like a credential and would become a plain Cloud Run env var. Store it in Secret Manager and mount it (see the Secret Manager secrets step), then delete it from the GitHub Environment."
+                exit 1 ;;
+            esac
+          }
           # Every other secret of the GitHub Environment becomes an env var of the same name, so a new
           # setting only needs adding in GitHub (Settings -> Environments -> production).
           # Never passed on: the retired LLM providers (all AI goes through router0), the retired
@@ -204,6 +214,7 @@ jobs:
             case "$name" in github_token|GITHUB_TOKEN|GCS_KEY_JSON|FIREBASE_KEY_JSON|*_STAGING|*_PRODUCTION) continue ;; esac
             case "$name" in GROQ_*|GEMINI_*|QUIZ_*|OPENAI_*|OPENROUTER_*|ANTHROPIC_*|AI_CONFIG_*) continue ;; esac
             case "$name" in ROUTER0_API_KEY|SPRING_DATASOURCE_PASSWORD|GOOGLE_MAPS_API_KEY|GOOGLE_OAUTH_CLIENT_SECRET|SCRAPER0_API_KEY|DATABASE_URL) continue ;; esac
+            refuse_credential "$name"
             grep -q "^${name}:" "$env_file" && continue
             add "$name" "$(var "$name")"
           done
@@ -213,6 +224,7 @@ jobs:
           extra="$(var EXTRA_ENV)"
           while IFS= read -r line; do
             case "$line" in ''|'#'*|ROUTER0_API_KEY=*|SPRING_DATASOURCE_PASSWORD=*|GOOGLE_MAPS_API_KEY=*|GOOGLE_OAUTH_CLIENT_SECRET=*|SCRAPER0_API_KEY=*|DATABASE_URL=*) continue ;; esac
+            refuse_credential "${line%%=*}"
             add "${line%%=*}" "${line#*=}"
           done <<< "$extra"
           # Names only: the values include passwords.
