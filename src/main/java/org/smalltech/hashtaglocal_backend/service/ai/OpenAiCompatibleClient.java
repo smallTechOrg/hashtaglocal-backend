@@ -1,7 +1,9 @@
 package org.smalltech.hashtaglocal_backend.service.ai;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -36,6 +38,7 @@ import org.springframework.web.client.RestClientResponseException;
 public class OpenAiCompatibleClient {
 
   static final String CHAT_PATH = "/chat/completions";
+  static final String MODELS_PATH = "/models";
 
   private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
   private static final Duration READ_TIMEOUT = Duration.ofSeconds(60);
@@ -44,6 +47,9 @@ public class OpenAiCompatibleClient {
   // Error bodies carry a readable "message" inside their JSON.
   private static final Pattern ERROR_MESSAGE =
       Pattern.compile("\"message\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+  // ...and often a machine-readable "code", e.g. router0's model_not_found / model_not_allowed.
+  private static final Pattern ERROR_CODE =
+      Pattern.compile("\"code\"\\s*:\\s*\"([A-Za-z0-9_.\\-]{1,64})\"");
 
   private final RestClient restClient;
   private final ObjectMapper objectMapper;
@@ -107,6 +113,45 @@ public class OpenAiCompatibleClient {
           AiFailure.INVALID_RESPONSE,
           "unreadable reply: " + shorten(SecretRedactor.redact(e.getMessage())));
     }
+  }
+
+  /**
+   * The model ids listed at {@code endpoint}'s {@code /models} (OpenAI format: {@code
+   * {"data":[{"id":...}]}}), or empty when they cannot be read. Never throws.
+   */
+  public List<String> listModels(String endpoint, String apiKey) {
+    if (endpoint == null || endpoint.isBlank()) {
+      return List.of();
+    }
+    try {
+      JsonNode data = objectMapper.readTree(get(modelsUrl(endpoint), apiKey)).path("data");
+      List<String> ids = new ArrayList<>();
+      for (JsonNode model : data) {
+        String id = model.path("id").asText("");
+        if (!id.isBlank()) {
+          ids.add(id);
+        }
+      }
+      return ids.stream().distinct().sorted().toList();
+    } catch (Exception e) {
+      return List.of();
+    }
+  }
+
+  /** GETs {@code url}; the key goes in a header, never in the URL. */
+  protected String get(String url, String apiKey) {
+    return restClient
+        .get()
+        .uri(url)
+        .header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
+        .retrieve()
+        .body(String.class);
+  }
+
+  /** {@code https://host/v1} (or its chat URL) → {@code https://host/v1/models}. */
+  static String modelsUrl(String url) {
+    String chat = chatUrl(url);
+    return chat.substring(0, chat.length() - CHAT_PATH.length()) + MODELS_PATH;
   }
 
   /** Sends the request; the key goes in a header, never in the URL. */
@@ -176,7 +221,12 @@ public class OpenAiCompatibleClient {
     }
     return switch (status) {
       case 429 -> AiResult.failure(AiFailure.RATE_LIMITED, retryAfter(headers), detail);
-      case 401, 403 -> AiResult.keyFailure(AiFailure.AUTH_FAILED, detail);
+      // router0 answers 403 model_not_allowed for a model this key may not use: the key is fine.
+      case 403 ->
+          containsIgnoreCase(body, "model_not_allowed")
+              ? AiResult.failure(AiFailure.MODEL_UNAVAILABLE, detail)
+              : AiResult.keyFailure(AiFailure.AUTH_FAILED, detail);
+      case 401 -> AiResult.keyFailure(AiFailure.AUTH_FAILED, detail);
       // Unknown model, or a wrong endpoint path; the detail shows which.
       case 404 -> AiResult.failure(AiFailure.MODEL_UNAVAILABLE, detail);
       case 400, 413, 422 ->
@@ -212,8 +262,11 @@ public class OpenAiCompatibleClient {
    * Ops Dashboard. Anything key-shaped is masked, in case the server echoes part of the key back.
    */
   static String detail(int status, String body) {
-    Matcher message = ERROR_MESSAGE.matcher(body == null ? "" : body);
-    return status + " " + shorten(SecretRedactor.redact(message.find() ? message.group(1) : body));
+    String text = body == null ? "" : body;
+    Matcher message = ERROR_MESSAGE.matcher(text);
+    Matcher code = ERROR_CODE.matcher(text);
+    String prefix = code.find() ? status + " " + code.group(1) + ": " : status + " ";
+    return prefix + shorten(SecretRedactor.redact(message.find() ? message.group(1) : body));
   }
 
   static String shorten(String text) {

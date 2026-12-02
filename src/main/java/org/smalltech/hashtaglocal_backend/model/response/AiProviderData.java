@@ -1,5 +1,6 @@
 package org.smalltech.hashtaglocal_backend.model.response;
 
+import java.util.List;
 import lombok.Builder;
 import lombok.Value;
 
@@ -17,8 +18,18 @@ public class AiProviderData {
   /** router0's OpenAI-compatible base URL. */
   String endpoint;
 
+  /** The model every AI feature uses now. */
   String model;
+
+  /** Where {@link #model} comes from: "database" (set here) or "env" ({@code ROUTER0_MODEL}). */
+  String modelSource;
+
+  /** The server default, {@code ROUTER0_MODEL}, used when nothing is set here. */
+  String envModel;
 
   /** False when no router0 API key is configured, so every AI feature is off. */
   boolean configured;
+
+  /** The latest model changes, newest first. */
+  List<AiModelChangeData> history;
 }
