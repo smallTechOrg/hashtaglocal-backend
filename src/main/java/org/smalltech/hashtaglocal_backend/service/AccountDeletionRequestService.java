@@ -2,6 +2,7 @@ package org.smalltech.hashtaglocal_backend.service;
 
 import jakarta.transaction.Transactional;
 import java.time.LocalDateTime;
+import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.entity.AccountDeletionRequestEntity;
 import org.smalltech.hashtaglocal_backend.entity.UserAuthProviderEntity;
 import org.smalltech.hashtaglocal_backend.entity.UserEntity;
@@ -22,6 +23,7 @@ import org.springframework.stereotype.Service;
  * login sessions so the user is logged out on every device. 3. Sends a one-time admin notification
  * email so the account can be manually removed within 24 hours
  */
+@Slf4j
 @Service
 public class AccountDeletionRequestService {
 
@@ -83,11 +85,10 @@ public class AccountDeletionRequestService {
 
     // Force logout on every deletion request by invalidating all active sessions for the user.
     int deactivatedSessions = userAuthSessionRepository.deactivateAllByUserId(userId);
-    System.out.println(
-        "Account deletion requested for user "
-            + userId
-            + "; deactivated sessions="
-            + deactivatedSessions);
+    log.info(
+        "Account deletion requested for user {}; deactivated sessions={}",
+        userId,
+        deactivatedSessions);
 
     // Send only once per new request; retries should not spam the admin inbox.
     if (newlyCreated) {
@@ -105,8 +106,7 @@ public class AccountDeletionRequestService {
 
   private void sendAdminEmail(AccountDeletionRequestEntity deletionRequest) {
     if (adminEmail == null || adminEmail.isBlank()) {
-      System.out.println(
-          "ACCOUNT_DELETION_ADMIN_EMAIL is not configured; skipping account deletion email.");
+      log.warn("ACCOUNT_DELETION_ADMIN_EMAIL is not configured; skipping account deletion email.");
       return;
     }
 
@@ -142,10 +142,10 @@ public class AccountDeletionRequestService {
               + "\n\nPlease complete deletion within 24 hours.");
 
       mailSender.send(message);
-      System.out.println("Account deletion email sent for user " + user.getId());
+      log.info("Account deletion email sent for user {}", user.getId());
     } catch (Exception e) {
-      System.out.println(
-          "Failed to send account deletion email for user " + user.getId() + ": " + e.getMessage());
+      log.warn(
+          "Failed to send account deletion email for user {}: {}", user.getId(), e.getMessage());
     }
   }
 

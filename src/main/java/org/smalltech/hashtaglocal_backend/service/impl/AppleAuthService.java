@@ -12,6 +12,7 @@ import jakarta.transaction.Transactional;
 import java.net.URL;
 import java.util.List;
 import java.util.Optional;
+import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.entity.UserAuthProviderEntity;
 import org.smalltech.hashtaglocal_backend.entity.UserAuthSessionEntity;
 import org.smalltech.hashtaglocal_backend.entity.UserEntity;
@@ -29,6 +30,7 @@ import org.smalltech.hashtaglocal_backend.util.UsernameUtil;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+@Slf4j
 @Service
 @Transactional
 public class AppleAuthService implements OAuthService {
@@ -82,7 +84,7 @@ public class AppleAuthService implements OAuthService {
       Platform platform,
       String deviceId,
       String appVersion) {
-    System.out.println("âž¡ï¸ Verifying Apple identity token");
+    log.debug("Verifying Apple identity token");
     JWTClaimsSet claims = verifyIdentityToken(identityToken);
     String sub = claims.getSubject();
     String email = (String) claims.getClaim("email");
@@ -105,7 +107,7 @@ public class AppleAuthService implements OAuthService {
             "Invalid Apple token audience: " + claims.getAudience() + ", expected: " + bundleId);
       }
 
-      System.out.println("âœ… Apple identity token verified");
+      log.debug("Apple identity token verified");
       return claims;
 
     } catch (RuntimeException e) {
@@ -124,8 +126,6 @@ public class AppleAuthService implements OAuthService {
       String deviceId,
       String appVersion) {
 
-    System.out.println("ðŸ‘¤ Apple userId: " + providerUserId);
-
     Optional<UserAuthProviderEntity> existingProvider =
         userAuthProviderRepository.findByProviderTypeAndProviderUserId(
             PROVIDER_TYPE, providerUserId);
@@ -134,11 +134,11 @@ public class AppleAuthService implements OAuthService {
     UserAuthProviderEntity provider;
 
     if (existingProvider.isPresent()) {
-      System.out.println("ðŸ” Existing Apple user found");
+      log.debug("Existing Apple user");
       provider = existingProvider.get();
       user = provider.getUser();
     } else {
-      System.out.println("ðŸ†• Creating new Apple user");
+      log.info("Creating a new user from Apple sign-in");
 
       String baseUsername =
           usernameUtil.normalizeUsername(
@@ -149,7 +149,7 @@ public class AppleAuthService implements OAuthService {
       user =
           userRepository.save(UserEntity.builder().username(uniqueUsername).locale("en").build());
 
-      System.out.println("âœ… User saved | ID: " + user.getId());
+      log.info("User saved | id {}", user.getId());
 
       provider =
           userAuthProviderRepository.save(
@@ -160,7 +160,7 @@ public class AppleAuthService implements OAuthService {
                   .email(email)
                   .build());
 
-      System.out.println("âœ… Provider saved | ID: " + provider.getId());
+      log.info("Apple provider saved | id {}", provider.getId());
     }
 
     return createSession(user, provider, notificationToken, platform, deviceId, appVersion);
@@ -203,7 +203,7 @@ public class AppleAuthService implements OAuthService {
                 .isActive(true)
                 .build());
 
-    System.out.println("âœ… Session created | ID: " + session.getId());
+    log.info("Session created | id {} | user id {}", session.getId(), user.getId());
 
     return AuthTokenResponseData.builder()
         .accessToken(

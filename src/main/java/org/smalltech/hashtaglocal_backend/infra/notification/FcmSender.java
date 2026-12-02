@@ -69,7 +69,7 @@ public class FcmSender {
       return null;
     }
     if (firebaseMessaging == null) {
-      log.debug("FCM not configured; skipping notification to token {}", token);
+      log.debug("FCM not configured; skipping notification to token {}", tokenHint(token));
       return null;
     }
     Message.Builder builder =
@@ -92,10 +92,10 @@ public class FcmSender {
 
     try {
       String messageId = firebaseMessaging.send(builder.build());
-      log.info("FCM sent successfully to token {}", token);
+      log.info("FCM sent successfully to token {}", tokenHint(token));
       return messageId;
     } catch (FirebaseMessagingException e) {
-      log.warn("FCM send failed for token {}: {}", token, e.getMessagingErrorCode());
+      log.warn("FCM send failed for token {}: {}", tokenHint(token), e.getMessagingErrorCode());
       return null;
     }
   }
@@ -157,7 +157,7 @@ public class FcmSender {
               || code == MessagingErrorCode.INVALID_ARGUMENT) {
             staleTokens.add(token);
           } else {
-            log.warn("FCM send failed for token {}: {}", token, code);
+            log.warn("FCM send failed for token {}: {}", tokenHint(token), code);
           }
         }
       }
@@ -167,5 +167,13 @@ public class FcmSender {
     }
 
     return new MulticastResult(tokenToMessageId, staleTokens);
+  }
+
+  /** Device tokens are credentials for pushing to a device: log only the last 4 characters. */
+  static String tokenHint(String token) {
+    if (token == null || token.length() < 8) {
+      return "…";
+    }
+    return "…" + token.substring(token.length() - 4);
   }
 }

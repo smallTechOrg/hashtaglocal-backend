@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.entity.UserAuthProviderEntity;
 import org.smalltech.hashtaglocal_backend.entity.UserAuthSessionEntity;
 import org.smalltech.hashtaglocal_backend.entity.UserEntity;
@@ -25,11 +26,16 @@ import org.smalltech.hashtaglocal_backend.service.TokenService;
 import org.smalltech.hashtaglocal_backend.util.AppVersionUtil;
 import org.smalltech.hashtaglocal_backend.util.UsernameUtil;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
 
+@Slf4j
 @Service
 @Transactional
 public class GoogleAuthService implements OAuthService {
@@ -101,7 +107,7 @@ public class GoogleAuthService implements OAuthService {
       String deviceId,
       String appVersion) {
 
-    System.out.println("Exchanging auth code for Google tokens");
+    log.debug("Exchanging a Google authorization code");
 
     String effectiveRedirectUri =
         (clientRedirectUri != null && !clientRedirectUri.isEmpty())
@@ -121,12 +127,22 @@ public class GoogleAuthService implements OAuthService {
       body.add("code_verifier", codeVerifier);
     }
 
-    @SuppressWarnings("unchecked")
-    Map<String, Object> tokenResponse = restTemplate.postForObject(TOKEN_URL, body, Map.class);
+    Map<String, Object> tokenResponse;
+    try {
+      @SuppressWarnings("unchecked")
+      Map<String, Object> response = restTemplate.postForObject(TOKEN_URL, body, Map.class);
+      tokenResponse = response;
+    } catch (HttpClientErrorException e) {
+      // invalid_grant: the code expired, was already used, or does not match the redirect URI.
+      // A client error, not a server failure; the response body is not logged (it can echo input).
+      log.info("Google rejected the authorization code (HTTP {})", e.getStatusCode().value());
+      throw new IllegalArgumentException(
+          "Google sign-in code is invalid, expired or already used. Please sign in again.");
+    }
 
     String idTokenString = tokenResponse.get("id_token").toString();
 
-    System.out.println("Google ID Token received");
+    log.debug("Google ID token received");
 
     GoogleIdToken.Payload payload = verifyIdToken(idTokenString);
 
@@ -148,13 +164,28 @@ public class GoogleAuthService implements OAuthService {
       String deviceId,
       String appVersion) {
 
-    System.out.println("Fetching Google user info");
+    log.debug("Fetching Google user info");
 
     RestTemplate restTemplate = new RestTemplate();
 
-    GoogleUserResponse googleUser =
-        restTemplate.getForObject(
-            USERINFO_URL + "?access_token=" + accessToken, GoogleUserResponse.class);
+    // The token goes in a header, not the URL, so it can never appear in an error message or log.
+    HttpHeaders headers = new HttpHeaders();
+    headers.setBearerAuth(accessToken);
+    GoogleUserResponse googleUser;
+    try {
+      googleUser =
+          restTemplate
+              .exchange(
+                  USERINFO_URL, HttpMethod.GET, new HttpEntity<>(headers), GoogleUserResponse.class)
+              .getBody();
+    } catch (HttpClientErrorException e) {
+      log.info("Google rejected the access token (HTTP {})", e.getStatusCode().value());
+      throw new IllegalArgumentException(
+          "Google access token is invalid or expired. Please sign in again.");
+    }
+    if (googleUser == null || googleUser.getId() == null) {
+      throw new IllegalArgumentException("Google did not return the user. Please sign in again.");
+    }
 
     return loginOrSignup(
         googleUser.getId(),
@@ -177,8 +208,6 @@ public class GoogleAuthService implements OAuthService {
       String deviceId,
       String appVersion) {
 
-    System.out.println("Google userId: " + providerUserId);
-
     Optional<UserAuthProviderEntity> existingProvider =
         userAuthProviderRepository.findByProviderTypeAndProviderUserId(
             PROVIDER_TYPE, providerUserId);
@@ -188,13 +217,13 @@ public class GoogleAuthService implements OAuthService {
     boolean isNewUser;
 
     if (existingProvider.isPresent()) {
-      System.out.println("Existing user found");
+      log.debug("Existing Google user");
 
       provider = existingProvider.get();
       user = provider.getUser();
       isNewUser = false;
     } else {
-      System.out.println("Creating new user");
+      log.info("Creating a new user from Google sign-in");
 
       String baseUsername =
           usernameUtil.normalizeUsername(
@@ -210,7 +239,7 @@ public class GoogleAuthService implements OAuthService {
                   .profilePicture(picture)
                   .build());
 
-      System.out.println("User saved | ID: " + user.getId());
+      log.info("User saved | id {}", user.getId());
 
       provider =
           userAuthProviderRepository.save(
@@ -221,7 +250,7 @@ public class GoogleAuthService implements OAuthService {
                   .email(email)
                   .build());
 
-      System.out.println("Provider saved | ID: " + provider.getId());
+      log.info("Google provider saved | id {}", provider.getId());
       isNewUser = true;
     }
 
@@ -267,7 +296,7 @@ public class GoogleAuthService implements OAuthService {
                 .isActive(true)
                 .build());
 
-    System.out.println("Session created | ID: " + session.getId());
+    log.info("Session created | id {} | user id {}", session.getId(), user.getId());
 
     return AuthTokenResponseData.builder()
         .accessToken(
@@ -299,7 +328,7 @@ public class GoogleAuthService implements OAuthService {
         throw new RuntimeException("Invalid ID token");
       }
 
-      System.out.println("ID token verified");
+      log.debug("ID token verified");
 
       return idToken.getPayload();
 

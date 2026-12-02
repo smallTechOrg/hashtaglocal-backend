@@ -13,6 +13,7 @@ import org.smalltech.hashtaglocal_backend.entity.Locality;
 import org.smalltech.hashtaglocal_backend.entity.LocalityImportStatus;
 import org.smalltech.hashtaglocal_backend.repository.LocalityImportStatusRepository;
 import org.smalltech.hashtaglocal_backend.repository.LocalityRepository;
+import org.smalltech.hashtaglocal_backend.util.LogRedaction;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -124,8 +125,10 @@ public class LocalityImportService {
 
     } catch (Exception e) {
       status.setImportStatus(LocalityImportStatus.ImportStatus.FAILED);
-      status.setErrorMessage(e.getMessage());
-      log.error("❌ Import failed for {}: {}", discovered.getOfficialName(), e.getMessage());
+      // The exception message can contain the request URL, which carries the API key.
+      status.setErrorMessage(LogRedaction.redact(e.getMessage()));
+      log.error(
+          "❌ Import failed for {}: {}", discovered.getOfficialName(), LogRedaction.describe(e));
     }
 
     return importStatusRepository.save(status);

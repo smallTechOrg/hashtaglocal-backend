@@ -2,6 +2,7 @@ package org.smalltech.hashtaglocal_backend.service;
 
 import jakarta.transaction.Transactional;
 import java.util.Optional;
+import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.entity.UserAuthSessionEntity;
 import org.smalltech.hashtaglocal_backend.model.TokenResponse;
 import org.smalltech.hashtaglocal_backend.model.response.AuthTokenResponseData;
@@ -9,6 +10,7 @@ import org.smalltech.hashtaglocal_backend.repository.UserAuthSessionRepository;
 import org.smalltech.hashtaglocal_backend.util.AppVersionUtil;
 import org.springframework.stereotype.Service;
 
+@Slf4j
 @Service
 @Transactional
 public class AuthRefreshService {
@@ -25,20 +27,20 @@ public class AuthRefreshService {
   public AuthTokenResponseData refreshTokens(
       String refreshToken, String notificationToken, String deviceId, String appVersion) {
 
-    System.out.println("Attempting to refresh tokens");
+    log.debug("Attempting to refresh tokens");
 
     Optional<UserAuthSessionEntity> sessionOpt =
         userAuthSessionRepository.findByRefreshToken(refreshToken);
 
     if (sessionOpt.isEmpty()) {
-      System.out.println(" Refresh token not found");
+      log.info("Refresh rejected: refresh token not found");
       throw new RuntimeException("Invalid refresh token");
     }
 
     UserAuthSessionEntity session = sessionOpt.get();
 
     if (!session.getIsActive()) {
-      System.out.println(" Session is inactive");
+      log.info("Refresh rejected: session is inactive");
       throw new RuntimeException("Session is inactive");
     }
 
@@ -46,11 +48,11 @@ public class AuthRefreshService {
 
     Long refreshExpiry = session.getRefreshTokenExpiryTs();
     if (refreshExpiry == null || refreshExpiry < currentEpochSeconds) {
-      System.out.println(" Refresh token expired");
+      log.info("Refresh rejected: refresh token expired");
       throw new RuntimeException("Refresh token has expired");
     }
 
-    System.out.println(" Valid refresh token found | Session ID: " + session.getId());
+    log.debug("Valid refresh token | session id {}", session.getId());
 
     // Always apply side-channel updates when provided, regardless of whether
     // auth tokens are rotated — keeps session metadata current.
@@ -71,7 +73,7 @@ public class AuthRefreshService {
 
     Long accessExpiry = session.getAccessTokenExpiryTs();
     if (accessExpiry != null && accessExpiry > currentEpochSeconds) {
-      System.out.println(" Access token is still active, returning existing tokens");
+      log.debug("Access token still active, returning existing tokens");
       // Save only if we updated the notification token
       if (notificationToken != null) {
         userAuthSessionRepository.save(session);
@@ -103,7 +105,7 @@ public class AuthRefreshService {
 
     userAuthSessionRepository.save(session);
 
-    System.out.println("Tokens refreshed | Session ID: " + session.getId());
+    log.info("Tokens refreshed | session id {}", session.getId());
 
     return AuthTokenResponseData.builder()
         .accessToken(

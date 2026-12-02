@@ -3,6 +3,7 @@ package org.smalltech.hashtaglocal_backend.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.model.NewAPIResponse;
 import org.smalltech.hashtaglocal_backend.model.Platform;
 import org.smalltech.hashtaglocal_backend.model.request.AppleAuthRequest;
@@ -10,6 +11,7 @@ import org.smalltech.hashtaglocal_backend.model.request.AuthRefreshRequest;
 import org.smalltech.hashtaglocal_backend.model.request.OAuthRequest;
 import org.smalltech.hashtaglocal_backend.model.response.AuthTokenResponseData;
 import org.smalltech.hashtaglocal_backend.resolver.OAuthServiceResolver;
+import org.smalltech.hashtaglocal_backend.security.AuthCodeExchangeGuard;
 import org.smalltech.hashtaglocal_backend.service.AuthRefreshService;
 import org.smalltech.hashtaglocal_backend.service.OAuthService;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+@Slf4j
 @RestController
 @RequestMapping("/auth")
 @Tag(name = "Authentication", description = "OAuth APIs")
@@ -30,11 +33,15 @@ public class AuthController {
 
   private final AuthRefreshService authRefreshService;
   private final OAuthServiceResolver oAuthServiceResolver;
+  private final AuthCodeExchangeGuard authCodeExchangeGuard;
 
   public AuthController(
-      AuthRefreshService authRefreshService, OAuthServiceResolver oAuthServiceResolver) {
+      AuthRefreshService authRefreshService,
+      OAuthServiceResolver oAuthServiceResolver,
+      AuthCodeExchangeGuard authCodeExchangeGuard) {
     this.authRefreshService = authRefreshService;
     this.oAuthServiceResolver = oAuthServiceResolver;
+    this.authCodeExchangeGuard = authCodeExchangeGuard;
   }
 
   @GetMapping("/google/callback")
@@ -47,8 +54,8 @@ public class AuthController {
       @RequestParam(value = "device_id", required = false) String deviceId,
       @RequestParam(value = "app_version", required = false) String appVersion) {
 
-    System.out.println("/auth/google/callback hit");
-    System.out.println("Auth Code: " + code);
+    // Never log the code: it is a one-time credential.
+    log.info("Google sign-in callback (platform={})", platform);
 
     OAuthRequest request =
         OAuthRequest.builder()
@@ -60,7 +67,12 @@ public class AuthController {
             .appVersion(appVersion)
             .build();
 
-    var tokenData = resolveAuthService(GOOGLE_PROVIDER).authenticate(request);
+    var tokenData =
+        authCodeExchangeGuard.exchangeOnce(
+            code,
+            redirectUri,
+            deviceId,
+            () -> resolveAuthService(GOOGLE_PROVIDER).authenticate(request));
 
     return ResponseEntity.ok(
         NewAPIResponse.<AuthTokenResponseData>builder().data(tokenData).build());
@@ -74,8 +86,7 @@ public class AuthController {
       @RequestParam(value = "device_id", required = false) String deviceId,
       @RequestParam(value = "app_version", required = false) String appVersion) {
 
-    System.out.println("/auth/google/token hit");
-    System.out.println("Google Access Token: " + accessToken);
+    log.info("Google access-token sign-in (platform={})", platform);
 
     OAuthRequest request =
         OAuthRequest.builder()
@@ -96,7 +107,7 @@ public class AuthController {
   public ResponseEntity<NewAPIResponse<AuthTokenResponseData>> authenticateWithApple(
       @Valid @RequestBody AppleAuthRequest request) {
 
-    System.out.println("/auth/apple hit");
+    log.info("Apple sign-in (platform={})", request.getPlatform());
 
     OAuthRequest oAuthRequest =
         OAuthRequest.builder()
@@ -119,7 +130,7 @@ public class AuthController {
   public ResponseEntity<NewAPIResponse<AuthTokenResponseData>> refresh(
       @Valid @RequestBody AuthRefreshRequest request) {
 
-    System.out.println("/auth/refresh hit");
+    log.debug("Token refresh requested");
 
     AuthTokenResponseData tokenData =
         authRefreshService.refreshTokens(
