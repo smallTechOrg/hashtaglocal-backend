@@ -228,17 +228,8 @@ ai:
     api-key: ${ROUTER0_API_KEY:}
     model: ${ROUTER0_MODEL:claude-sonnet-5-5}
 
-# BBMP complaints (report and track): still the old web-scraper for now (scrape-url below).
+# BBMP complaints: report and track go through scraper0 v2 (site smartoneblr-com, see scraper0 above).
+# Reporting uses the portal login the Ops form sends; tracking reads the public status page.
 portalissue:
   enabled: ${PORTALISSUE_ENABLED:true}
   cron: ${PORTALISSUE_CRON:0 0 1 * * *}
-  # BBMP report/track still go through the old web-scraper (/api/v1/scrape) until the scraper0
-  # smartoneblr actions are tested. Empty = portal issues are off.
-  scrape-url: ${PORTALISSUE_SCRAPE_URL:}
-  report:
-    connect-timeout-seconds: ${PORTALISSUE_REPORT_CONNECT_TIMEOUT_SECONDS:15}
-    read-timeout-seconds: ${PORTALISSUE_REPORT_READ_TIMEOUT_SECONDS:305}
-  # Portal login used by the tracking job.
-  auth:
-    username: ${PORTALISSUE_AUTH_USERNAME:placeholder_username}
-    password: ${PORTALISSUE_AUTH_PASSWORD:placeholder_password}

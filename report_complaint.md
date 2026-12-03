@@ -47,14 +47,19 @@ Implement and document a bastion API that accepts complaint payloads from fronte
 7. `context.auth.username` is required.
 8. `context.auth.password` is required.
 9. `description`, `media_url`, `latitude`, `longitude` are optional and accepted as strings.
+   The portal only accepts letters and spaces in the description, so anything else (digits,
+   punctuation, line breaks) is replaced by spaces before sending.
 
 ## Downstream Forwarding
-- Forward validated request to:
-  - `https://staging.api.smalltech.in/webscraperstaging/api/v1/scrape`
+- File the complaint through scraper0 v2 (`SCRAPER0_BASE_URL`, the scraper0 API service):
+  - `POST /v2/sites/smartoneblr-com/actions/report_issue/write`
+  - `Idempotency-Key: hashtaglocal-issue-{issue_id}`: one complaint per issue; a repeat call returns the
+    first complaint's `tracking_id` instead of filing again.
 - Behavior:
-  - This endpoint acts as a pass-through bastion with validation.
-  - Preserve the complaint intent payload needed by downstream.
-  - Parse downstream success body and extract `tracking_id`.
+  - 200: store and return `tracking_id`.
+  - 202 (still running): 503, try again shortly.
+  - 409 `outcome_unknown`: 409, the complaint may have been filed; check the portal before retrying.
+  - 422 `action_failed`: 422 with the portal's message; nothing was filed.
 
 ## Success Response
 - HTTP `200 OK`

@@ -187,8 +187,10 @@ The Ops Dashboard's **AI Provider** page shows *configured* and has a **Test** b
 
    The password (raw, not URL-encoded) is the Secret Manager secret `<prefix>-db-password`, and the scraper0
    key (sent as `X-API-Key`; required whenever `SCRAPER0_BASE_URL` is set) is `<prefix>-scraper0-api-key`.
-   Optional GitHub credentials (the app default is empty or off): `SPRING_MAIL_PASSWORD`,
-   `PORTALISSUE_AUTH_USERNAME`, `PORTALISSUE_AUTH_PASSWORD`.
+   Optional GitHub credential (the app default is empty or off): `SPRING_MAIL_PASSWORD`.
+   BBMP complaints go through scraper0 too (`SCRAPER0_BASE_URL`, the scraper0 **API** service, not its
+   dashboard), so the old-scraper settings `PORTALISSUE_SCRAPE_URL`, `PORTALISSUE_REPORT_SCRAPE_URL` and
+   `PORTALISSUE_AUTH_*` are retired and ignored.
    All AI (quizzes, bulletin texts, feed moderation) goes through router0. Its key is **not** a GitHub
    setting: it is in Secret Manager (see [router0 key](#router0-key)); a `ROUTER0_API_KEY` set in GitHub
    is ignored, as are the retired `GROQ_*`, `GEMINI_*`, `QUIZ_*`, `OPENAI_*`, `OPENROUTER_*`,
