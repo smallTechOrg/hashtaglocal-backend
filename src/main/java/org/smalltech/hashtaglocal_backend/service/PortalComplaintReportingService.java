@@ -17,6 +17,8 @@ import org.smalltech.hashtaglocal_backend.repository.GovPortalRepository;
 import org.smalltech.hashtaglocal_backend.repository.IssueRepository;
 import org.smalltech.hashtaglocal_backend.repository.LocalityRepository;
 import org.smalltech.hashtaglocal_backend.repository.UserRepository;
+import org.smalltech.hashtaglocal_backend.service.bbmp.BbmpCategories;
+import org.smalltech.hashtaglocal_backend.service.bbmp.BbmpLoginProperties;
 import org.smalltech.hashtaglocal_backend.service.scraper0.Scraper0Client;
 import org.smalltech.hashtaglocal_backend.service.scraper0.Scraper0Exception;
 import org.smalltech.hashtaglocal_backend.service.scraper0.Scraper0Models.WriteResult;
@@ -51,24 +53,31 @@ public class PortalComplaintReportingService {
           + " returns the same job)";
   static final String MSG_OUTCOME_UNKNOWN =
       "The complaint may have been filed; check the portal before retrying";
+  static final String MSG_NO_LOGIN =
+      "No BBMP login is stored on the server (BBMP_USERNAME, BBMP_PASSWORD); enter one under Edit";
+  static final String MSG_HALF_LOGIN =
+      "Enter both the BBMP username and password, or neither to use the stored login";
 
   private final Scraper0Client scraper0Client;
   private final UserRepository userRepository;
   private final IssueRepository issueRepository;
   private final LocalityRepository localityRepository;
   private final GovPortalRepository govPortalRepository;
+  private final BbmpLoginProperties storedLogin;
 
   public PortalComplaintReportingService(
       Scraper0Client scraper0Client,
       UserRepository userRepository,
       IssueRepository issueRepository,
       LocalityRepository localityRepository,
-      GovPortalRepository govPortalRepository) {
+      GovPortalRepository govPortalRepository,
+      BbmpLoginProperties storedLogin) {
     this.scraper0Client = scraper0Client;
     this.userRepository = userRepository;
     this.issueRepository = issueRepository;
     this.localityRepository = localityRepository;
     this.govPortalRepository = govPortalRepository;
+    this.storedLogin = storedLogin;
   }
 
   /** The scraper0 {@code Idempotency-Key} of an issue's complaint: one complaint per issue. */
@@ -80,6 +89,9 @@ public class PortalComplaintReportingService {
    * Files the complaint through scraper0 ({@code POST /v2/sites/smartoneblr-com/actions/
    * report_issue/write}, {@code Idempotency-Key: hashtaglocal-issue-{issueId}}) and stores the
    * tracking id.
+   *
+   * <p>The portal login is the request's, else the one stored on the server ({@link
+   * BbmpLoginProperties}).
    *
    * <p>200 returns the tracking id. 202 (still running) is a 503 and 409 {@code outcome_unknown} a
    * 409, each with a message for the operator; 422 {@code action_failed} is a 422 with the portal's
@@ -105,6 +117,7 @@ public class PortalComplaintReportingService {
     }
 
     validateBengaluruCoordinates(request);
+    Map<String, Object> auth = auth(request.getContext().getAuth());
 
     WriteResult result;
     try {
@@ -113,7 +126,7 @@ public class PortalComplaintReportingService {
               SITE_ID,
               REPORT_ACTION,
               reportInput(request.getContext().getAction().getData()),
-              auth(request.getContext().getAuth()),
+              auth,
               idempotencyKey(issueId),
               false,
               REPORT_TIMEOUT_S);
@@ -145,8 +158,8 @@ public class PortalComplaintReportingService {
 
   private static Map<String, Object> reportInput(ReportComplaintRequestDTO.Data data) {
     Map<String, Object> input = new LinkedHashMap<>();
-    input.put("category", data.getCategory());
-    input.put("sub_category", data.getSubCategory());
+    input.put("category", BbmpCategories.portalLabel(data.getCategory()));
+    input.put("sub_category", BbmpCategories.portalLabel(data.getSubCategory()));
     putIfPresent(input, "description", portalDescription(data.getDescription()));
     putIfPresent(input, "media_url", data.getMediaUrl());
     putIfPresent(input, "latitude", data.getLatitude());
@@ -159,7 +172,7 @@ public class PortalComplaintReportingService {
    * punctuation, line breaks) makes it show "Special Characters/Numbers Are Not Allowed", whose
    * alert then blocks the rest of the form. Null when nothing is left.
    */
-  static String portalDescription(String description) {
+  public static String portalDescription(String description) {
     if (description == null) {
       return null;
     }
@@ -167,11 +180,36 @@ public class PortalComplaintReportingService {
     return cleaned.isEmpty() ? null : cleaned;
   }
 
-  private static Map<String, Object> auth(ReportComplaintRequestDTO.Auth auth) {
+  /**
+   * The login sent to the portal: the request's when it has one, else the stored one. Half a login
+   * (only a username or only a password) is refused rather than mixed with the stored one.
+   */
+  private Map<String, Object> auth(ReportComplaintRequestDTO.Auth requested) {
+    boolean hasUsername = requested != null && isNotBlank(requested.getUsername());
+    boolean hasPassword = requested != null && isNotBlank(requested.getPassword());
+    if (hasUsername != hasPassword) {
+      throw new IllegalArgumentException(MSG_HALF_LOGIN);
+    }
+    String username;
+    String password;
+    if (hasUsername) {
+      username = requested.getUsername().trim();
+      password = requested.getPassword();
+    } else if (storedLogin.isConfigured()) {
+      username = storedLogin.getUsername().trim();
+      password = storedLogin.getPassword();
+    } else {
+      throw new DownstreamServiceException(
+          HttpStatus.INTERNAL_SERVER_ERROR, "CONFIGURATION", MSG_NO_LOGIN);
+    }
     Map<String, Object> map = new LinkedHashMap<>();
-    map.put("username", auth.getUsername());
-    map.put("password", auth.getPassword());
+    map.put("username", username);
+    map.put("password", password);
     return map;
+  }
+
+  private static boolean isNotBlank(String value) {
+    return value != null && !value.isBlank();
   }
 
   private static void putIfPresent(Map<String, Object> map, String key, String value) {

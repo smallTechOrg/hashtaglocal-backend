@@ -44,11 +44,18 @@ Implement and document a bastion API that accepts complaint payloads from fronte
 4. `context.action.type` is required and must be exactly `REPORT_ISSUE`.
 5. `context.action.data.category` is required.
 6. `context.action.data.sub_category` is required.
-7. `context.auth.username` is required.
-8. `context.auth.password` is required.
+7. `context.auth` is optional. Without it (or with both fields blank) the login stored on the server
+   is used (`BBMP_USERNAME`, `BBMP_PASSWORD`; see infra/cloud-run.md, *BBMP login*). With it, both
+   `username` and `password` are required; half a login is a 400. No login anywhere is a 500
+   `CONFIGURATION`.
+8. `category` and `sub_category` are sent as the portal's dropdown shows them: an escaped `\/` becomes
+   `/`, and spaces are collapsed and trimmed.
 9. `description`, `media_url`, `latitude`, `longitude` are optional and accepted as strings.
    The portal only accepts letters and spaces in the description, so anything else (digits,
    punctuation, line breaks) is replaced by spaces before sending.
+
+The Ops Review page first asks `GET /admin/portal/report_issue/draft?issue_id=` for an AI draft
+(category, sub-category, and a description when the issue has none) and files it with one click.
 
 ## Downstream Forwarding
 - File the complaint through scraper0 v2 (`SCRAPER0_BASE_URL`, the scraper0 API service):

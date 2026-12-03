@@ -182,12 +182,28 @@ public class OpenAiCompatibleClient {
     return body;
   }
 
-  /** Chat messages: the system prompt (if any) as a {@code system} message, then the prompt. */
-  static List<Map<String, String>> messages(AiRequest request) {
-    Map<String, String> user = Map.of("role", "user", "content", request.prompt());
+  /**
+   * Chat messages: the system prompt (if any) as a {@code system} message, then the prompt. With
+   * images, the user message's content is a list of parts: the text, then one {@code image_url}
+   * part per image.
+   */
+  static List<Map<String, Object>> messages(AiRequest request) {
+    Map<String, Object> user = Map.of("role", "user", "content", userContent(request));
     return request.hasSystem()
         ? List.of(Map.of("role", "system", "content", request.system()), user)
         : List.of(user);
+  }
+
+  private static Object userContent(AiRequest request) {
+    if (!request.hasImages()) {
+      return request.prompt();
+    }
+    List<Map<String, Object>> parts = new ArrayList<>();
+    parts.add(Map.of("type", "text", "text", request.prompt()));
+    for (String url : request.imageUrls()) {
+      parts.add(Map.of("type", "image_url", "image_url", Map.of("url", url)));
+    }
+    return parts;
   }
 
   /** {@code https://host/v1} → {@code https://host/v1/chat/completions}; a full URL is kept. */

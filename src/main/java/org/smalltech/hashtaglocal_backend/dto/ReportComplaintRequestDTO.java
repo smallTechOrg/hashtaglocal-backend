@@ -39,8 +39,7 @@ public class ReportComplaintRequestDTO {
     @NotNull(message = "context.action is required")
     Action action;
 
-    @Valid
-    @NotNull(message = "context.auth is required")
+    /** The portal login; null (or both fields blank) to use the one stored on the server. */
     Auth auth;
   }
 
@@ -81,10 +80,8 @@ public class ReportComplaintRequestDTO {
   @Builder
   @Jacksonized
   public static class Auth {
-    @NotBlank(message = "context.auth.username is required")
     String username;
 
-    @NotBlank(message = "context.auth.password is required")
     String password;
   }
 }

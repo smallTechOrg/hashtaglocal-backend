@@ -33,6 +33,7 @@ import org.smalltech.hashtaglocal_backend.repository.GovPortalRepository;
 import org.smalltech.hashtaglocal_backend.repository.IssueRepository;
 import org.smalltech.hashtaglocal_backend.repository.LocalityRepository;
 import org.smalltech.hashtaglocal_backend.repository.UserRepository;
+import org.smalltech.hashtaglocal_backend.service.bbmp.BbmpLoginProperties;
 import org.smalltech.hashtaglocal_backend.service.scraper0.Scraper0Client;
 import org.smalltech.hashtaglocal_backend.service.scraper0.Scraper0Properties;
 import org.springframework.http.HttpMethod;
@@ -42,7 +43,10 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.ResponseActions;
 import org.springframework.web.client.RestTemplate;
 
-/** BBMP report through scraper0 v2: idempotency key, and the 200/202/409/422 mapping. */
+/**
+ * BBMP report through scraper0 v2: idempotency key, the 200/202/409/422 mapping, and which login is
+ * sent.
+ */
 class PortalComplaintReportingServiceTest {
 
   private static final String WRITE_URL =
@@ -51,6 +55,7 @@ class PortalComplaintReportingServiceTest {
   private Scraper0Properties properties;
   private MockRestServiceServer server;
   private GovPortalRepository govPortalRepository;
+  private BbmpLoginProperties storedLogin;
   private PortalComplaintReportingService service;
   private final IssueEntity issue = IssueEntity.builder().id(42L).build();
 
@@ -74,11 +79,24 @@ class PortalComplaintReportingServiceTest {
         .thenReturn(Optional.of(Locality.builder().name("Bengaluru").build()));
     when(govPortalRepository.findByIssueEntityId(42L)).thenReturn(List.of());
 
+    storedLogin = new BbmpLoginProperties();
     service =
-        new PortalComplaintReportingService(client, users, issues, localities, govPortalRepository);
+        new PortalComplaintReportingService(
+            client, users, issues, localities, govPortalRepository, storedLogin);
   }
 
   private static ReportComplaintRequestDTO request() {
+    return request(
+        "Road Engineering",
+        "Potholes",
+        ReportComplaintRequestDTO.Auth.builder()
+            .username("portal_user")
+            .password("portal_pass")
+            .build());
+  }
+
+  private static ReportComplaintRequestDTO request(
+      String category, String subCategory, ReportComplaintRequestDTO.Auth auth) {
     return ReportComplaintRequestDTO.builder()
         .source("GOV_ISSUE_PORTAL")
         .context(
@@ -89,25 +107,33 @@ class PortalComplaintReportingServiceTest {
                         .type("REPORT_ISSUE")
                         .data(
                             ReportComplaintRequestDTO.Data.builder()
-                                .category("Road Engineering")
-                                .subCategory("Potholes")
+                                .category(category)
+                                .subCategory(subCategory)
                                 .description("Broken road near signal")
                                 .mediaUrl("https://example.com/image.jpg")
                                 .latitude("12.9716")
                                 .longitude("77.5946")
                                 .build())
                         .build())
-                .auth(
-                    ReportComplaintRequestDTO.Auth.builder()
-                        .username("portal_user")
-                        .password("portal_pass")
-                        .build())
+                .auth(auth)
                 .build())
         .build();
   }
 
   private ReportComplaintResponseDTO report() {
-    return service.reportComplaint("report_issue", 42L, 1L, request());
+    return report(request());
+  }
+
+  private ReportComplaintResponseDTO report(ReportComplaintRequestDTO request) {
+    return service.reportComplaint("report_issue", 42L, 1L, request);
+  }
+
+  private static final String SUCCEEDED =
+      "{\"data\":{\"status\":\"succeeded\",\"output\":{\"tracking_id\":21025835}}}";
+
+  private void storeLogin() {
+    storedLogin.setUsername("stored_user");
+    storedLogin.setPassword("stored_pass");
   }
 
   private ResponseActions expectWrite() {
@@ -264,6 +290,90 @@ class PortalComplaintReportingServiceTest {
               assertThat(e.getStatus()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
               assertThat(e.getType()).isEqualTo("CONFIGURATION");
             });
+    server.verify();
+  }
+
+  @Test
+  void withoutALoginInTheRequestTheStoredOneIsSent() {
+    storeLogin();
+    expectWrite()
+        .andExpect(jsonPath("$.auth.username").value("stored_user"))
+        .andExpect(jsonPath("$.auth.password").value("stored_pass"))
+        .andRespond(withSuccess(SUCCEEDED, MediaType.APPLICATION_JSON));
+
+    assertThat(report(request("Road Engineering", "Potholes", null)).getTrackingId())
+        .isEqualTo(21025835L);
+    server.verify();
+  }
+
+  @Test
+  void aBlankLoginInTheRequestAlsoUsesTheStoredOne() {
+    storeLogin();
+    expectWrite()
+        .andExpect(jsonPath("$.auth.username").value("stored_user"))
+        .andRespond(withSuccess(SUCCEEDED, MediaType.APPLICATION_JSON));
+
+    report(
+        request(
+            "Road Engineering",
+            "Potholes",
+            ReportComplaintRequestDTO.Auth.builder().username(" ").password("").build()));
+    server.verify();
+  }
+
+  @Test
+  void aLoginInTheRequestWinsOverTheStoredOne() {
+    storeLogin();
+    expectWrite()
+        .andExpect(jsonPath("$.auth.username").value("portal_user"))
+        .andExpect(jsonPath("$.auth.password").value("portal_pass"))
+        .andRespond(withSuccess(SUCCEEDED, MediaType.APPLICATION_JSON));
+
+    report();
+    server.verify();
+  }
+
+  @Test
+  void halfALoginIsRefusedBeforeAnythingIsSent() {
+    storeLogin();
+
+    assertThatThrownBy(
+            () ->
+                report(
+                    request(
+                        "Road Engineering",
+                        "Potholes",
+                        ReportComplaintRequestDTO.Auth.builder().username("someone").build())))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("both the BBMP username and password");
+    server.verify();
+  }
+
+  @Test
+  void noLoginAnywhereIsAConfigurationError() {
+    assertThatThrownBy(() -> report(request("Road Engineering", "Potholes", null)))
+        .isInstanceOfSatisfying(
+            DownstreamServiceException.class,
+            e -> {
+              assertThat(e.getType()).isEqualTo("CONFIGURATION");
+              assertThat(e.getMessage()).contains("BBMP_USERNAME");
+            });
+    server.verify();
+  }
+
+  @Test
+  void categoryLabelsAreSentAsThePortalShowsThem() {
+    // The Ops list had scraping leftovers: an escaped slash and doubled spaces.
+    expectWrite()
+        .andExpect(jsonPath("$.input.category").value("Storm Water Drain(SWD)"))
+        .andExpect(jsonPath("$.input.sub_category").value("Debris Removal / Construction Material"))
+        .andRespond(withSuccess(SUCCEEDED, MediaType.APPLICATION_JSON));
+
+    report(
+        request(
+            "Storm  Water Drain(SWD)",
+            "Debris Removal \\/ Construction Material ",
+            ReportComplaintRequestDTO.Auth.builder().username("u").password("p").build()));
     server.verify();
   }
 
