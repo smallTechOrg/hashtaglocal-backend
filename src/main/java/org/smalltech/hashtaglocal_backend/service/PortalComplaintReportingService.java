@@ -2,9 +2,7 @@ package org.smalltech.hashtaglocal_backend.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.locationtech.jts.geom.Point;
 import org.smalltech.hashtaglocal_backend.dto.ReportComplaintRequestDTO;
@@ -56,11 +54,6 @@ public class PortalComplaintReportingService {
   static final String MSG_OUTCOME_UNKNOWN =
       "The complaint may have been filed; check the portal before retrying. If it filed nothing,"
           + " retry with force";
-  static final String MSG_ALREADY_REPORTED =
-      "Issue %d already has %s on the portal (%s); report it again to file another";
-  static final String MSG_REPORTED_SINCE =
-      "Issue %d now has %d complaints on the portal (%s), more than the %d you saw: reload it before"
-          + " reporting again";
   static final String MSG_NO_LOGIN =
       "No BBMP login is stored on the server (BBMP_USERNAME, BBMP_PASSWORD); enter one under Edit";
   static final String MSG_HALF_LOGIN =
@@ -94,8 +87,8 @@ public class PortalComplaintReportingService {
   }
 
   /**
-   * The key of an issue's {@code n}-th complaint ({@code n} > 1, a re-report): retrying it returns
-   * the same complaint, and the next re-report gets the next key.
+   * The key of an issue's {@code n}-th complaint ({@code n} > 1: it was reported before): retrying
+   * it returns the same complaint, and reporting it once more gets the next key.
    */
   static String idempotencyKey(Long issueId, int n) {
     return n <= 1 ? idempotencyKey(issueId) : idempotencyKey(issueId) + "-r" + n;
@@ -109,9 +102,8 @@ public class PortalComplaintReportingService {
    * <p>The portal login is the request's, else the one stored on the server ({@link
    * BbmpLoginProperties}).
    *
-   * <p>An issue that already has a complaint is refused (409 {@code ALREADY_REPORTED}) unless the
-   * request sets {@code rereport}; the re-report is the issue's next complaint, with its own key
-   * ({@link #idempotencyKey(Long, int)}).
+   * <p>An issue that already has complaints is reported again: the request files its next
+   * complaint, under that complaint's own key ({@link #idempotencyKey(Long, int)}).
    *
    * <p>200 returns the tracking id. 202 (still running) is a 503 and 409 {@code outcome_unknown} a
    * 409, each with a message for the operator; 422 {@code action_failed} is a 422 with the portal's
@@ -140,7 +132,9 @@ public class PortalComplaintReportingService {
     validateBengaluruCoordinates(request);
     Map<String, Object> auth = auth(request.getContext().getAuth());
     ReportComplaintRequestDTO.Action action = request.getContext().getAction();
-    String key = complaintKey(issueId, action);
+    // The complaint after the ones stored: an issue reported before gets a new key
+    String key =
+        idempotencyKey(issueId, govPortalRepository.findByIssueEntityId(issueId).size() + 1);
     Map<String, Object> input = reportInput(action.getData());
 
     WriteResult result;
@@ -188,40 +182,6 @@ public class PortalComplaintReportingService {
   private WriteResult write(
       Map<String, Object> input, Map<String, Object> auth, String key, boolean force) {
     return scraper0Client.write(SITE_ID, REPORT_ACTION, input, auth, key, force, REPORT_TIMEOUT_S);
-  }
-
-  /**
-   * The key this request files under. An issue without complaints gets its first key. One with
-   * complaints needs {@code rereport}, and gets the key of the complaint after the ones the
-   * operator saw; if more are stored by now, it is refused rather than filed again.
-   */
-  private String complaintKey(Long issueId, ReportComplaintRequestDTO.Action action) {
-    List<GovPortalEntity> stored = govPortalRepository.findByIssueEntityId(issueId);
-    if (stored.isEmpty()) {
-      return idempotencyKey(issueId);
-    }
-    if (!Boolean.TRUE.equals(action.getRereport())) {
-      throw new DownstreamServiceException(
-          HttpStatus.CONFLICT,
-          "ALREADY_REPORTED",
-          String.format(
-              MSG_ALREADY_REPORTED,
-              issueId,
-              stored.size() == 1 ? "a complaint" : stored.size() + " complaints",
-              trackingIds(stored)));
-    }
-    Integer seen = action.getExistingComplaints();
-    if (seen != null && stored.size() > seen) {
-      throw new DownstreamServiceException(
-          HttpStatus.CONFLICT,
-          "ALREADY_REPORTED",
-          String.format(MSG_REPORTED_SINCE, issueId, stored.size(), trackingIds(stored), seen));
-    }
-    return idempotencyKey(issueId, (seen != null ? seen : stored.size()) + 1);
-  }
-
-  private static String trackingIds(List<GovPortalEntity> stored) {
-    return stored.stream().map(GovPortalEntity::getTrackingId).collect(Collectors.joining(", "));
   }
 
   private static boolean isOutcomeUnknown(Scraper0Exception e) {

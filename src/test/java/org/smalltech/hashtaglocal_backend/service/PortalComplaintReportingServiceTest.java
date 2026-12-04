@@ -98,16 +98,11 @@ class PortalComplaintReportingServiceTest {
 
   private static ReportComplaintRequestDTO request(
       String category, String subCategory, ReportComplaintRequestDTO.Auth auth) {
-    return request(category, subCategory, auth, null, null, null);
+    return request(category, subCategory, auth, null);
   }
 
   private static ReportComplaintRequestDTO request(
-      String category,
-      String subCategory,
-      ReportComplaintRequestDTO.Auth auth,
-      Boolean rereport,
-      Integer existingComplaints,
-      Boolean force) {
+      String category, String subCategory, ReportComplaintRequestDTO.Auth auth, Boolean force) {
     return ReportComplaintRequestDTO.builder()
         .source("GOV_ISSUE_PORTAL")
         .context(
@@ -116,8 +111,6 @@ class PortalComplaintReportingServiceTest {
                 .action(
                     ReportComplaintRequestDTO.Action.builder()
                         .type("REPORT_ISSUE")
-                        .rereport(rereport)
-                        .existingComplaints(existingComplaints)
                         .force(force)
                         .data(
                             ReportComplaintRequestDTO.Data.builder()
@@ -162,9 +155,8 @@ class PortalComplaintReportingServiceTest {
         .andExpect(header("X-API-Key", "s0-key"));
   }
 
-  /** The default request as a re-report, or with force; null fields are left out. */
-  private static ReportComplaintRequestDTO request(
-      Boolean rereport, Integer existingComplaints, Boolean force) {
+  /** The default request with force: the operator found nothing filed after an unknown outcome. */
+  private static ReportComplaintRequestDTO forced() {
     return request(
         "Road Engineering",
         "Potholes",
@@ -172,9 +164,7 @@ class PortalComplaintReportingServiceTest {
             .username("portal_user")
             .password("portal_pass")
             .build(),
-        rereport,
-        existingComplaints,
-        force);
+        true);
   }
 
   private void storedComplaints(String... trackingIds) {
@@ -292,7 +282,7 @@ class PortalComplaintReportingServiceTest {
         .andExpect(jsonPath("$.force").value(true))
         .andRespond(withSuccess(SUCCEEDED, MediaType.APPLICATION_JSON));
 
-    assertThat(report(request(null, null, true)).getTrackingId()).isEqualTo(21025835L);
+    assertThat(report(forced()).getTrackingId()).isEqualTo(21025835L);
     server.verify();
     verify(govPortalRepository).save(any());
   }
@@ -308,75 +298,21 @@ class PortalComplaintReportingServiceTest {
                     + "\"replayed\":true}}",
                 MediaType.APPLICATION_JSON));
 
-    assertThat(report(request(null, null, true)).getTrackingId()).isEqualTo(21025835L);
+    assertThat(report(forced()).getTrackingId()).isEqualTo(21025835L);
     server.verify();
   }
 
   @Test
-  void anIssueThatAlreadyHasAComplaintIsRefusedWithoutRereport() {
-    storedComplaints("21246071", "21246083");
-
-    assertThatThrownBy(this::report)
-        .isInstanceOfSatisfying(
-            DownstreamServiceException.class,
-            e -> {
-              assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
-              assertThat(e.getType()).isEqualTo("ALREADY_REPORTED");
-              assertThat(e.getMessage())
-                  .isEqualTo(
-                      "Issue 42 already has 2 complaints on the portal (21246071, 21246083);"
-                          + " report it again to file another");
-            });
-    server.verify();
-    verify(govPortalRepository, never()).save(any());
-  }
-
-  @Test
-  void aRereportIsTheIssuesNextComplaintWithItsOwnKey() {
+  void anIssueReportedBeforeGetsItsNextComplaintUnderItsOwnKey() {
     storedComplaints("21246071", "21246083");
     expectWrite("hashtaglocal-issue-42-r3")
         .andRespond(withSuccess(SUCCEEDED, MediaType.APPLICATION_JSON));
 
-    assertThat(report(request(true, 2, null)).getTrackingId()).isEqualTo(21025835L);
+    assertThat(report().getTrackingId()).isEqualTo(21025835L);
     server.verify();
     ArgumentCaptor<GovPortalEntity> saved = ArgumentCaptor.forClass(GovPortalEntity.class);
     verify(govPortalRepository).save(saved.capture());
     assertThat(saved.getValue().getTrackingId()).isEqualTo("21025835");
-  }
-
-  @Test
-  void aRereportWithoutACountUsesTheStoredOne() {
-    storedComplaints("21246071");
-    expectWrite("hashtaglocal-issue-42-r2")
-        .andRespond(withSuccess(SUCCEEDED, MediaType.APPLICATION_JSON));
-
-    report(request(true, null, null));
-    server.verify();
-  }
-
-  @Test
-  void aRereportOfAnIssueWithoutComplaintsIsItsFirst() {
-    expectWrite("hashtaglocal-issue-42")
-        .andRespond(withSuccess(SUCCEEDED, MediaType.APPLICATION_JSON));
-
-    report(request(true, 0, null));
-    server.verify();
-  }
-
-  @Test
-  void aRereportIsRefusedWhenAComplaintWasFiledSinceTheOperatorLooked() {
-    // The operator saw 2; a third was filed since (by someone else, or a response that got lost)
-    storedComplaints("21246071", "21246083", "21330001");
-
-    assertThatThrownBy(() -> report(request(true, 2, null)))
-        .isInstanceOfSatisfying(
-            DownstreamServiceException.class,
-            e -> {
-              assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
-              assertThat(e.getType()).isEqualTo("ALREADY_REPORTED");
-              assertThat(e.getMessage()).contains("21330001").contains("more than the 2 you saw");
-            });
-    server.verify();
   }
 
   @Test
