@@ -53,19 +53,32 @@ Implement and document a bastion API that accepts complaint payloads from fronte
 9. `description`, `media_url`, `latitude`, `longitude` are optional and accepted as strings.
    The portal only accepts letters and spaces in the description, so anything else (digits,
    punctuation, line breaks) is replaced by spaces before sending.
+10. `context.action.rereport` (optional, boolean): file another complaint for an issue that already
+    has one, for example when the portal has left it open for months. Without it, an issue that
+    already has a complaint is a 409 `ALREADY_REPORTED` that lists its tracking ids.
+11. `context.action.existing_complaints` (optional, integer, with `rereport`): how many complaints
+    the operator saw. If more are stored by now, it is a 409 `ALREADY_REPORTED` instead of another
+    filing, so a retried or doubled click cannot file twice. Without it, the stored count is used.
+12. `context.action.force` (optional, boolean): after a 409 `OUTCOME_UNKNOWN`, the operator checked
+    the portal and nothing was filed, so file it again. It only takes effect while scraper0 still
+    reports that outcome as unknown; if the first attempt did file, its tracking id is returned.
 
 The Ops Review page first asks `GET /admin/portal/report_issue/draft?issue_id=` for an AI draft
 (category, sub-category, and a description when the issue has none) and files it with one click.
+The Ops History page shows an issue's complaints and can report it again (`rereport`).
 
 ## Downstream Forwarding
 - File the complaint through scraper0 v2 (`SCRAPER0_BASE_URL`, the scraper0 API service):
   - `POST /v2/sites/smartoneblr-com/actions/report_issue/write`
-  - `Idempotency-Key: hashtaglocal-issue-{issue_id}`: one complaint per issue; a repeat call returns the
-    first complaint's `tracking_id` instead of filing again.
+  - `Idempotency-Key: hashtaglocal-issue-{issue_id}` for an issue's first complaint, and
+    `hashtaglocal-issue-{issue_id}-r{n}` for its n-th (a re-report). A repeat call with the same key
+    returns that complaint's `tracking_id` instead of filing again.
 - Behavior:
   - 200: store and return `tracking_id`.
   - 202 (still running): 503, try again shortly.
-  - 409 `outcome_unknown`: 409, the complaint may have been filed; check the portal before retrying.
+  - 409 `outcome_unknown`: 409 `OUTCOME_UNKNOWN`, the complaint may have been filed; the message adds
+    what scraper0 saw (the step that failed, and what the page showed). Check the portal; if nothing
+    was filed, send the same request with `force`.
   - 422 `action_failed`: 422 with the portal's message; nothing was filed.
 
 ## Success Response

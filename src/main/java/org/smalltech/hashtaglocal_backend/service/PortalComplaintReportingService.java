@@ -2,7 +2,9 @@ package org.smalltech.hashtaglocal_backend.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.locationtech.jts.geom.Point;
 import org.smalltech.hashtaglocal_backend.dto.ReportComplaintRequestDTO;
@@ -52,7 +54,13 @@ public class PortalComplaintReportingService {
       "The complaint is still being filed on the portal; try again shortly (retrying this issue"
           + " returns the same job)";
   static final String MSG_OUTCOME_UNKNOWN =
-      "The complaint may have been filed; check the portal before retrying";
+      "The complaint may have been filed; check the portal before retrying. If it filed nothing,"
+          + " retry with force";
+  static final String MSG_ALREADY_REPORTED =
+      "Issue %d already has %s on the portal (%s); report it again to file another";
+  static final String MSG_REPORTED_SINCE =
+      "Issue %d now has %d complaints on the portal (%s), more than the %d you saw: reload it before"
+          + " reporting again";
   static final String MSG_NO_LOGIN =
       "No BBMP login is stored on the server (BBMP_USERNAME, BBMP_PASSWORD); enter one under Edit";
   static final String MSG_HALF_LOGIN =
@@ -80,9 +88,17 @@ public class PortalComplaintReportingService {
     this.storedLogin = storedLogin;
   }
 
-  /** The scraper0 {@code Idempotency-Key} of an issue's complaint: one complaint per issue. */
+  /** The scraper0 {@code Idempotency-Key} of an issue's first complaint. */
   static String idempotencyKey(Long issueId) {
     return "hashtaglocal-issue-" + issueId;
+  }
+
+  /**
+   * The key of an issue's {@code n}-th complaint ({@code n} > 1, a re-report): retrying it returns
+   * the same complaint, and the next re-report gets the next key.
+   */
+  static String idempotencyKey(Long issueId, int n) {
+    return n <= 1 ? idempotencyKey(issueId) : idempotencyKey(issueId) + "-r" + n;
   }
 
   /**
@@ -93,9 +109,14 @@ public class PortalComplaintReportingService {
    * <p>The portal login is the request's, else the one stored on the server ({@link
    * BbmpLoginProperties}).
    *
+   * <p>An issue that already has a complaint is refused (409 {@code ALREADY_REPORTED}) unless the
+   * request sets {@code rereport}; the re-report is the issue's next complaint, with its own key
+   * ({@link #idempotencyKey(Long, int)}).
+   *
    * <p>200 returns the tracking id. 202 (still running) is a 503 and 409 {@code outcome_unknown} a
    * 409, each with a message for the operator; 422 {@code action_failed} is a 422 with the portal's
-   * message; any other scraper0 error is a 502.
+   * message; any other scraper0 error is a 502. After a 409 {@code outcome_unknown}, {@code force}
+   * files it again (the operator checked that nothing was filed).
    */
   public ReportComplaintResponseDTO reportComplaint(
       String type, Long issueId, Long adminUserId, ReportComplaintRequestDTO request) {
@@ -118,20 +139,28 @@ public class PortalComplaintReportingService {
 
     validateBengaluruCoordinates(request);
     Map<String, Object> auth = auth(request.getContext().getAuth());
+    ReportComplaintRequestDTO.Action action = request.getContext().getAction();
+    String key = complaintKey(issueId, action);
+    Map<String, Object> input = reportInput(action.getData());
 
     WriteResult result;
     try {
-      result =
-          scraper0Client.write(
-              SITE_ID,
-              REPORT_ACTION,
-              reportInput(request.getContext().getAction().getData()),
-              auth,
-              idempotencyKey(issueId),
-              false,
-              REPORT_TIMEOUT_S);
+      result = write(input, auth, key, false);
     } catch (Scraper0Exception e) {
-      throw toDownstream(e);
+      if (!Boolean.TRUE.equals(action.getForce()) || !isOutcomeUnknown(e)) {
+        throw toDownstream(e);
+      }
+      // Only now: scraper0 still says "outcome unknown" for this key, so a complaint that went
+      // through is never filed twice.
+      log.warn(
+          "Filing the complaint for issue {} again (key {}): the operator found nothing filed",
+          issueId,
+          key);
+      try {
+        result = write(input, auth, key, true);
+      } catch (Scraper0Exception retried) {
+        throw toDownstream(retried);
+      }
     }
 
     if (!result.succeeded()) {
@@ -154,6 +183,49 @@ public class PortalComplaintReportingService {
     persistPortalIssue(issueId, adminUserId, request, trackingId);
 
     return ReportComplaintResponseDTO.builder().trackingId(trackingId).build();
+  }
+
+  private WriteResult write(
+      Map<String, Object> input, Map<String, Object> auth, String key, boolean force) {
+    return scraper0Client.write(SITE_ID, REPORT_ACTION, input, auth, key, force, REPORT_TIMEOUT_S);
+  }
+
+  /**
+   * The key this request files under. An issue without complaints gets its first key. One with
+   * complaints needs {@code rereport}, and gets the key of the complaint after the ones the
+   * operator saw; if more are stored by now, it is refused rather than filed again.
+   */
+  private String complaintKey(Long issueId, ReportComplaintRequestDTO.Action action) {
+    List<GovPortalEntity> stored = govPortalRepository.findByIssueEntityId(issueId);
+    if (stored.isEmpty()) {
+      return idempotencyKey(issueId);
+    }
+    if (!Boolean.TRUE.equals(action.getRereport())) {
+      throw new DownstreamServiceException(
+          HttpStatus.CONFLICT,
+          "ALREADY_REPORTED",
+          String.format(
+              MSG_ALREADY_REPORTED,
+              issueId,
+              stored.size() == 1 ? "a complaint" : stored.size() + " complaints",
+              trackingIds(stored)));
+    }
+    Integer seen = action.getExistingComplaints();
+    if (seen != null && stored.size() > seen) {
+      throw new DownstreamServiceException(
+          HttpStatus.CONFLICT,
+          "ALREADY_REPORTED",
+          String.format(MSG_REPORTED_SINCE, issueId, stored.size(), trackingIds(stored), seen));
+    }
+    return idempotencyKey(issueId, (seen != null ? seen : stored.size()) + 1);
+  }
+
+  private static String trackingIds(List<GovPortalEntity> stored) {
+    return stored.stream().map(GovPortalEntity::getTrackingId).collect(Collectors.joining(", "));
+  }
+
+  private static boolean isOutcomeUnknown(Scraper0Exception e) {
+    return Scraper0Exception.OUTCOME_UNKNOWN.equals(e.getCode()) || e.getHttpStatus() == 409;
   }
 
   private static Map<String, Object> reportInput(ReportComplaintRequestDTO.Data data) {
@@ -234,9 +306,9 @@ public class PortalComplaintReportingService {
   }
 
   private static DownstreamServiceException toDownstream(Scraper0Exception e) {
-    if (Scraper0Exception.OUTCOME_UNKNOWN.equals(e.getCode()) || e.getHttpStatus() == 409) {
+    if (isOutcomeUnknown(e)) {
       return new DownstreamServiceException(
-          HttpStatus.CONFLICT, "OUTCOME_UNKNOWN", MSG_OUTCOME_UNKNOWN);
+          HttpStatus.CONFLICT, "OUTCOME_UNKNOWN", MSG_OUTCOME_UNKNOWN + scraper0Detail(e));
     }
     if (e.getHttpStatus() == 422) {
       return new DownstreamServiceException(
@@ -248,6 +320,20 @@ public class PortalComplaintReportingService {
           HttpStatus.GATEWAY_TIMEOUT, "PORTAL_TIMEOUT", MSG_RUNNING);
     }
     return new DownstreamServiceException(HttpStatus.BAD_GATEWAY, "DOWNSTREAM_ERROR", e.describe());
+  }
+
+  /**
+   * What scraper0 said about an unknown outcome (the step that failed, and what the page showed),
+   * without its advice to API callers.
+   */
+  private static String scraper0Detail(Scraper0Exception e) {
+    String message = e.getMessage();
+    if (message == null || message.isBlank()) {
+      return "";
+    }
+    String detail =
+        message.replaceFirst("\\s*\u2014\\s*check the site; retry only with.*$", "").trim();
+    return detail.isEmpty() ? "" : ". scraper0: " + detail;
   }
 
   private void validateType(String type) {
