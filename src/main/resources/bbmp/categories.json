@@ -1,0 +1,354 @@
+{
+  "categories": [
+    {
+      "name": "CORONA COVID19",
+      "sub_categories": [
+        "Overcharging",
+        "Stockout",
+        "Some other person affected from COVID",
+        "Government regulations not being followed",
+        "Others"
+      ]
+    },
+    {
+      "name": "Road Maintenance(Engg)",
+      "sub_categories": [
+        "Potholes",
+        "Footpath",
+        "footpath encroachment",
+        "Debris Removal / Construction Material",
+        "Road cutting",
+        "water stagnation",
+        "Road side drains",
+        "Overhanging cables",
+        "water leakage on road",
+        "UnAuthorised Constructions"
+      ]
+    },
+    {
+      "name": "Solid Waste (Garbage) Related",
+      "sub_categories": [
+        "Burning of Garbage in Open Space",
+        "Public dustbins not cleaned",
+        "Garbage dump",
+        "Garbage vehicle not arrived",
+        "Sweeping not done",
+        "Dead animal(s)",
+        "Segregation of waste is not done",
+        "Garbage nuisance while transporting",
+        "Garbage dumping in vacant sites",
+        "Complaint against SW collector/ SWM official for violation of SWM Rules",
+        "Garbage transfer not as per norms & area not kept clean"
+      ]
+    },
+    {
+      "name": "Sanitation",
+      "sub_categories": [
+        "No electricity in public toilet(s)",
+        "No water supply in public toilet(s)",
+        "Public toilet(s) blockage",
+        "Public toilet(s) cleaning",
+        "Urination in Public/Open Defecation"
+      ]
+    },
+    {
+      "name": "Electrical",
+      "sub_categories": [
+        "Street Light Not Working",
+        "Park Lights Not Working",
+        "Street Lights Switched On During Day Time",
+        "Open Electrical Junction Box",
+        "Earthing Issue relate to Electric Poles/Panel Boards",
+        "Requirement For New Street Lights"
+      ]
+    },
+    {
+      "name": "Health Dept",
+      "sub_categories": [
+        "Increase in mosquito density",
+        "Spraying",
+        "Fogging",
+        "Delay in issue of Trade licence",
+        "Air/Noise pollution",
+        "Unhygienic premises in Hotel etc",
+        "Non availability of drugs",
+        "Non availability of vaccines",
+        "Unavailability of staff",
+        "Unhygienic premises in hospital",
+        "Birth & Death Registration",
+        "Zonal Violation of the Building",
+        "Indira Canteen",
+        "Dengue positive"
+      ]
+    },
+    {
+      "name": "Revenue Department",
+      "sub_categories": [
+        "Khata Services (Registration, Transfer, Bifurcation and Amalgamation)",
+        "Discrepancy In Khata Certificate and Khata Extract",
+        "Unable to Generate the receipt after property tax payment.",
+        "Unable to generate the property tax challan",
+        "Others (JC)"
+      ]
+    },
+    {
+      "name": "veterinary",
+      "sub_categories": [
+        "Animal birth control/neutering of stray dogs",
+        "Anti Rabies Vaccination of stray dogs",
+        "Stray/Rabid dog bite",
+        "Stray cattle related complaints",
+        "Stray pig related complaints",
+        "Stray dog related complaints",
+        "Pet dog licence",
+        "Mutton/Chicken/fish stall Unhygienic maintenance",
+        "Request for ABC",
+        "Animal Surgery gone wrong",
+        "Animal died post surgery",
+        "Animal caught disease post surgery",
+        "Request for ARV",
+        "Vaccination gone wrong",
+        "Animal died post vaccination",
+        "Animal Cruelty/Ill-Treated / Abused",
+        "Animal Cruelty/Relocated",
+        "Feeder Harassment by Association / Gated Community",
+        "Feeder Harassment by Individual / Mob but no association",
+        "Illegal pet shop / Animal cruelty / license check",
+        "Illegal meat shop / Animal cruelty / license check",
+        "Dog bite pet dog",
+        "Animal Death Need cremartion support",
+        "Animal Death Need to file FIR",
+        "Dog, cat Poor conditions / Breeding license validation",
+        "Fatally injured - Needs immediate attention",
+        "Animal Rescue - Not well - Requires attention",
+        "Awareness session / Request for a session",
+        "Collect the food available to feed dogs",
+        "Street dog Adaptation process details",
+        "shifting of the street dogs to other places",
+        "Street dogs attacking-pet Dogs",
+        "Aged street dogs please take action",
+        "Need NGO's location and details",
+        "Request for New feeder Points"
+      ]
+    },
+    {
+      "name": "Forest",
+      "sub_categories": [
+        "obstructions Branches / Trees.",
+        "Removal of dead/fallen trees",
+        "Issues related Snakes/Birds/Monkeys"
+      ]
+    },
+    {
+      "name": "Town Planning",
+      "sub_categories": [
+        "Delay in issuing building permit",
+        "Noise during Building Construction",
+        "Construction not done as per approved plan (Building Bye Law Violations)",
+        "UnAuthorised Building Constructions"
+      ]
+    },
+    {
+      "name": "Parks and Play grounds",
+      "sub_categories": [
+        "Issues Related to Parks/Medians/Circles/Island.",
+        "Gym/Children Play equipment in the parks",
+        "Environmental protection",
+        "Play Grounds",
+        "Inspection not done"
+      ]
+    },
+    {
+      "name": "Lakes",
+      "sub_categories": [
+        "Lake fencing damaged",
+        "Sewage inflow to lake",
+        "Lake not maintained properly",
+        "Dumping of construction & Demolition waste in to lake",
+        "Lake water misused",
+        "Insufficient lake security personnel",
+        "Dumping of garbage into lake",
+        "Lake gates are not opened as per the prescribed timing",
+        "Dying of fishes in lake",
+        "Lake being encroached",
+        "Inspection not done",
+        "Unauthorised entry of Public during Nights"
+      ]
+    },
+    {
+      "name": "Welfare Schemes",
+      "sub_categories": [
+        "Issues Regarding SC/ST Schemes.",
+        "Schemes Related to Physically Abled Person",
+        "Senior Citizen",
+        "Women Welfare Program",
+        "Onti Mane",
+        "Schemes Related to BCM Program",
+        "Schemes Related to Transgenders Programs"
+      ]
+    },
+    {
+      "name": "Estate",
+      "sub_categories": [
+        "Encroachment",
+        "BBMP Properties Lease issues",
+        "Violation of rules by property Leasers",
+        "Payment/Rent issues"
+      ]
+    },
+    {
+      "name": "Advertisement",
+      "sub_categories": [
+        "Flex and banners",
+        "Unsafe Hoardings"
+      ]
+    },
+    {
+      "name": "Markets",
+      "sub_categories": [
+        "Garbage In Market Premises",
+        "Trade License",
+        "Rent Payment",
+        "Payment Issues",
+        "Illegal Parking",
+        "Encroachment",
+        "Violation of rules by Shop rent / Leaser"
+      ]
+    },
+    {
+      "name": "Education",
+      "sub_categories": [
+        "Infrastructure related Issues.",
+        "Academic Issues.",
+        "Examination Related Issues",
+        "Sports and co- Curricular Activities",
+        "Parent-Teachers Meeting"
+      ]
+    },
+    {
+      "name": "Storm Water Drain(SWD)",
+      "sub_categories": [
+        "Garbage thrown in storm water drain",
+        "Sewerage water left in SWD",
+        "Maintenance of SWD"
+      ]
+    },
+    {
+      "name": "Optical Fiber Cables (OFC)",
+      "sub_categories": [
+        "Without permission digging of road"
+      ]
+    },
+    {
+      "name": "Others",
+      "sub_categories": [
+        "Others"
+      ]
+    },
+    {
+      "name": "Major Roads",
+      "sub_categories": []
+    },
+    {
+      "name": "Plastic",
+      "sub_categories": [
+        "Use of banned single use plastic"
+      ]
+    },
+    {
+      "name": "Projects Central",
+      "sub_categories": [
+        "Potholes",
+        "Drainage blockage",
+        "Street light issues",
+        "Stagnation of water on road/ Water logging",
+        "Road furnitures"
+      ]
+    },
+    {
+      "name": "Road Infrastructure",
+      "sub_categories": [
+        "Road Infrastructure"
+      ]
+    },
+    {
+      "name": "BBMP Election Branch",
+      "sub_categories": [
+        "Epic Details Corrections",
+        "Electoral Roll Objections"
+      ]
+    },
+    {
+      "name": "Information Technology",
+      "sub_categories": [
+        "App Related Issues",
+        "Others(Technical or Software Issues)"
+      ]
+    },
+    {
+      "name": "Call Center",
+      "sub_categories": [
+        "Call center Issues",
+        "others"
+      ]
+    },
+    {
+      "name": "Indira Canteen",
+      "sub_categories": [
+        "Food Quality",
+        "Cleanliness",
+        "Water quality",
+        "Cleanliness of Canteen /Food Area",
+        "Staff Related",
+        "Billing related",
+        "Others",
+        "Food Quantity",
+        "Cleanliness of Utensils"
+      ]
+    },
+    {
+      "name": "Water Crisis",
+      "sub_categories": [
+        "Water related issue"
+      ]
+    },
+    {
+      "name": "Traffic Engineer Cell (TEC)",
+      "sub_categories": [
+        "TEC"
+      ]
+    },
+    {
+      "name": "Property Tax services",
+      "sub_categories": [
+        "Unable to generate receipt after property tax payment",
+        "unable to generate property tax challan",
+        "Property tax refund / adjustment",
+        "Property tax owner name not updated",
+        "Issues in property tax portal",
+        "Other property tax issues",
+        "Request for property tax exemption"
+      ]
+    },
+    {
+      "name": "E khata / Khata services",
+      "sub_categories": [
+        "Ekhata missing in online",
+        "ekhata approval pending with ARO",
+        "Khata / Ekhata mutation / transfer",
+        "Ekhata - name correction",
+        "Ekhata Area Correction",
+        "Ekhata Other corrections",
+        "Ekhata in previous owner name",
+        "new Khata / Ekhata registration / creation",
+        "eKhata - name Mismatch",
+        "eKhata amalgamation",
+        "Do not issue ekhata",
+        "Other Khata / ekhata issues",
+        "Technical Issue In Ekhata",
+        "E-Khata Non-Technical Issues",
+        "Other (JC)"
+      ]
+    }
+  ]
+}
