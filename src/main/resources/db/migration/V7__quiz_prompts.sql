@@ -7,13 +7,8 @@
 -- 2. quizzes.quiz_prompt_id: which prompt version wrote the quiz. The evaluator's rejections are
 --    saved as REJECTED with no reviewed_by, which is how they are told apart from admin rejections.
 -- 3. quizzes.rejection_sub_reason: the detail an admin picks behind a rejection reason.
--- 4. The evaluator rejects as INACCURATE or LOW_QUALITY (relevance and guessability are quality).
--- 5. created_at and updated_at on quiz_prompts, and updated_at on quizzes.
--- 6. quizzes.generated_by_model: the old generated_by (the AI model, not a person) under a clearer
---    name. The old column is left in place so the previous revision keeps working; drop it later.
--- 7. Foreign keys to users: quizzes.reviewed_by and quiz_prompts.created_by. NOT VALID checks every
---    new or changed row without blocking the deploy on an old row that points at a missing user.
--- 8. The starting prompts.
+-- 4. rejection_reason also allows NOT_RELEVANT and GUESSABLE, which the evaluator sets.
+-- 5. The starting prompts.
 --
 -- Safe to re-run; Hibernate (ddl-auto: update) creates the same table and columns where Flyway is
 -- off, but not the seed rows, indexes or check constraints below. Backwards compatible: the
@@ -27,32 +22,10 @@ CREATE TABLE IF NOT EXISTS quiz_prompts (
     name        VARCHAR(40) NOT NULL,
     type        VARCHAR(20) NOT NULL,
     prompt_text TEXT        NOT NULL,
-    topics      TEXT,
+    topics      JSONB,
     is_active   BOOLEAN     NOT NULL DEFAULT TRUE,
-    created_by  BIGINT,
-    created_at  TIMESTAMP   NOT NULL DEFAULT now(),
-    updated_at  TIMESTAMP   NOT NULL DEFAULT now()
+    created_by  BIGINT
 );
-
--- topics is one comma-separated list. A table created with it as JSONB (an earlier version of this
--- migration) is converted: the old array becomes "a, b, c".
-DO $$
-BEGIN
-    IF EXISTS (SELECT 1 FROM information_schema.columns
-               WHERE table_name = 'quiz_prompts' AND column_name = 'topics'
-                 AND data_type = 'jsonb') THEN
-        ALTER TABLE quiz_prompts ADD COLUMN topics_text TEXT;
-        UPDATE quiz_prompts
-        SET topics_text = (SELECT string_agg(t, ', ') FROM jsonb_array_elements_text(topics) AS t)
-        WHERE topics IS NOT NULL;
-        ALTER TABLE quiz_prompts DROP COLUMN topics;
-        ALTER TABLE quiz_prompts RENAME COLUMN topics_text TO topics;
-    END IF;
-END $$;
-
--- For a table Hibernate created before these columns existed.
-ALTER TABLE quiz_prompts ADD COLUMN IF NOT EXISTS created_at TIMESTAMP NOT NULL DEFAULT now();
-ALTER TABLE quiz_prompts ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP NOT NULL DEFAULT now();
 
 ALTER TABLE quiz_prompts DROP CONSTRAINT IF EXISTS quiz_prompts_key_version_key;
 ALTER TABLE quiz_prompts ADD CONSTRAINT quiz_prompts_key_version_key UNIQUE (key, version);
@@ -65,48 +38,16 @@ ALTER TABLE quiz_prompts ADD CONSTRAINT quiz_prompts_type_check
 CREATE UNIQUE INDEX IF NOT EXISTS uq_quiz_prompts_active_key ON quiz_prompts (key) WHERE is_active;
 
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS quiz_prompt_id BIGINT REFERENCES quiz_prompts (id);
-
-ALTER TABLE quizzes DROP CONSTRAINT IF EXISTS fk_quizzes_reviewed_by;
-ALTER TABLE quizzes ADD CONSTRAINT fk_quizzes_reviewed_by
-    FOREIGN KEY (reviewed_by) REFERENCES users (id) NOT VALID;
-
-ALTER TABLE quiz_prompts DROP CONSTRAINT IF EXISTS fk_quiz_prompts_created_by;
-ALTER TABLE quiz_prompts ADD CONSTRAINT fk_quiz_prompts_created_by
-    FOREIGN KEY (created_by) REFERENCES users (id) NOT VALID;
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS rejection_sub_reason VARCHAR(40);
-
-ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS generated_by_model VARCHAR(100);
-DO $$
-BEGIN
-    IF EXISTS (SELECT 1 FROM information_schema.columns
-               WHERE table_name = 'quizzes' AND column_name = 'generated_by') THEN
-        UPDATE quizzes SET generated_by_model = generated_by
-        WHERE generated_by_model IS NULL AND generated_by IS NOT NULL;
-    END IF;
-END $$;
-
--- An existing quiz starts with its last review time, or its creation time.
-ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP;
-UPDATE quizzes SET updated_at = COALESCE(reviewed_at, created_at, now()) WHERE updated_at IS NULL;
-ALTER TABLE quizzes ALTER COLUMN updated_at SET DEFAULT now();
-ALTER TABLE quizzes ALTER COLUMN updated_at SET NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_quizzes_quiz_prompt ON quizzes (quiz_prompt_id);
 CREATE INDEX IF NOT EXISTS idx_quizzes_locality_created ON quizzes (locality_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_quizzes_status ON quizzes (status);
 
--- The old check has to go before the rows are moved off the removed reasons.
 ALTER TABLE quizzes DROP CONSTRAINT IF EXISTS quizzes_rejection_reason_check;
-
-UPDATE quizzes SET rejection_reason = 'LOW_QUALITY'
-WHERE rejection_reason IN ('NOT_RELEVANT', 'GUESSABLE');
-
-UPDATE quizzes SET rejection_reason = 'INACCURATE', rejection_sub_reason = 'INACCURATE_LOCALITY'
-WHERE rejection_reason = 'NOT_LOCAL';
-
 ALTER TABLE quizzes ADD CONSTRAINT quizzes_rejection_reason_check
     CHECK (rejection_reason IS NULL OR rejection_reason IN
-        ('INACCURATE', 'LOW_QUALITY', 'DUPLICATE', 'OTHER'));
+        ('INACCURATE', 'NOT_LOCAL', 'LOW_QUALITY', 'DUPLICATE', 'OTHER', 'NOT_RELEVANT', 'GUESSABLE'));
 
 ALTER TABLE quizzes DROP CONSTRAINT IF EXISTS quizzes_rejection_sub_reason_check;
 ALTER TABLE quizzes ADD CONSTRAINT quizzes_rejection_sub_reason_check
@@ -188,7 +129,7 @@ Pick one topic from this bank:
 Reply with ONLY a JSON object, no other text, in this shape:
 {"question": "...", "options": ["...", "...", "...", "..."],
 "answer_index": 1, "explanation": "..."}
-$prompt$, 'History, Geography, Food, Festivals, Landmarks, Civic life, Famous people')
+$prompt$, '["History", "Geography", "Food", "Festivals", "Landmarks", "Civic life", "Famous people"]'::jsonb)
 ON CONFLICT (key, version) DO NOTHING;
 
 INSERT INTO quiz_prompts (key, version, name, type, prompt_text, topics)
@@ -211,7 +152,7 @@ Reply with ONLY a JSON object, no other text, in this shape:
 {"question": "...", "options": ["...", "...", "...", "..."],
 "answer_index": 1, "explanation": "..."}
 Request ID: {requestId}
-$prompt$, 'History, Geography, Food, Festivals, Landmarks, Civic life, Famous people')
+$prompt$, '["History", "Geography", "Food", "Festivals", "Landmarks", "Civic life", "Famous people"]'::jsonb)
 ON CONFLICT (key, version) DO NOTHING;
 
 INSERT INTO quiz_prompts (key, version, name, type, prompt_text, topics)
@@ -225,7 +166,6 @@ This is the quiz:
 
 Reply with ONLY a JSON object, no other text, in this shape:
 {"is_evaluation_passed": true, "rejection_reason": null}
-When it fails, rejection_reason is INACCURATE, or LOW_QUALITY for anything else (not relevant,
-not interesting, or guessable).
+When it fails, rejection_reason is one of: INACCURATE, NOT_RELEVANT, LOW_QUALITY, GUESSABLE.
 $prompt$, NULL)
 ON CONFLICT (key, version) DO NOTHING;
