@@ -16,11 +16,42 @@ public interface QuizRepository extends JpaRepository<QuizEntity, Long> {
   /** Quizzes for a locality created since {@code since}; used for the no-repeat window. */
   List<QuizEntity> findByLocality_IdAndCreatedAtAfter(Long localityId, LocalDateTime since);
 
+  /** Quizzes of one state for a locality created since {@code since}. */
+  List<QuizEntity> findByLocality_IdAndStatusAndCreatedAtAfter(
+      Long localityId, QuizStatus status, LocalDateTime since);
+
   /** Quizzes in a review state, oldest first within each hashtag. */
   List<QuizEntity> findByStatusOrderByLocality_HashtagAscCreatedAtAsc(QuizStatus status);
 
-  /** Quizzes in a review state, most recently reviewed first. */
-  List<QuizEntity> findByStatusOrderByReviewedAtDesc(QuizStatus status);
+  /** Quizzes an admin rejected (the evaluator's rejections have no reviewer), newest first. */
+  List<QuizEntity> findByStatusAndReviewedByIsNotNullOrderByReviewedAtDesc(QuizStatus status);
+
+  /**
+   * Results of every prompt version that wrote at least one quiz; rows are {quiz_prompt_id,
+   * generated, llm_rejected, admin_approved, admin_rejected, pending}. A quiz the evaluator
+   * rejected is saved as REJECTED with no reviewer, which is how it is told apart from an admin
+   * rejection.
+   */
+  @Query(
+      value =
+          "SELECT quiz_prompt_id, COUNT(*),"
+              + " COUNT(*) FILTER (WHERE status = 'REJECTED' AND reviewed_by IS NULL),"
+              + " COUNT(*) FILTER (WHERE status IN ('QUEUED', 'PUBLISHED')"
+              + "                  AND reviewed_by IS NOT NULL),"
+              + " COUNT(*) FILTER (WHERE status = 'REJECTED' AND reviewed_by IS NOT NULL),"
+              + " COUNT(*) FILTER (WHERE status = 'PENDING')"
+              + " FROM quizzes WHERE quiz_prompt_id IS NOT NULL GROUP BY quiz_prompt_id",
+      nativeQuery = true)
+  List<Object[]> promptResults();
+
+  /** Why one prompt version's quizzes were rejected; rows are {rejected_by, reason, count}. */
+  @Query(
+      value =
+          "SELECT CASE WHEN reviewed_by IS NULL THEN 'LLM' ELSE 'ADMIN' END, rejection_reason,"
+              + " COUNT(*) FROM quizzes WHERE quiz_prompt_id = :promptId AND status = 'REJECTED'"
+              + " GROUP BY 1, 2 ORDER BY 1, 3 DESC",
+      nativeQuery = true)
+  List<Object[]> rejectionReasonsForPrompt(@Param("promptId") Long promptId);
 
   /** Each locality id with its number of quizzes in {@code status}; rows are {id, count}. */
   @Query(

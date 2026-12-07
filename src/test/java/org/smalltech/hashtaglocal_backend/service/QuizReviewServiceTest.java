@@ -19,6 +19,7 @@ import org.smalltech.hashtaglocal_backend.entity.Locality;
 import org.smalltech.hashtaglocal_backend.entity.QuizEntity;
 import org.smalltech.hashtaglocal_backend.exception.DownstreamServiceException;
 import org.smalltech.hashtaglocal_backend.model.QuizRejectReason;
+import org.smalltech.hashtaglocal_backend.model.QuizRejectSubReason;
 import org.smalltech.hashtaglocal_backend.model.QuizStatus;
 import org.smalltech.hashtaglocal_backend.model.response.QueuedQuizCountData;
 import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
@@ -61,7 +62,8 @@ class QuizReviewServiceTest {
     QuizEntity pending = quiz(3L, QuizStatus.PENDING);
     when(quizRepository.findById(3L)).thenReturn(Optional.of(pending));
 
-    var rejected = service.reject(3L, QuizRejectReason.INACCURATE, "  Check the river  ", ADMIN_ID);
+    var rejected =
+        service.reject(3L, QuizRejectReason.INACCURATE, null, "  Check the river  ", ADMIN_ID);
 
     assertEquals(QuizStatus.REJECTED, pending.getStatus());
     assertEquals(QuizRejectReason.INACCURATE, pending.getRejectionReason());
@@ -78,7 +80,7 @@ class QuizReviewServiceTest {
     when(quizRepository.findById(6L)).thenReturn(Optional.of(pending));
     when(quizGenerationService.generatePendingQuiz(portBlair)).thenReturn(Optional.empty());
 
-    service.reject(6L, QuizRejectReason.LOW_QUALITY, null, ADMIN_ID);
+    service.reject(6L, QuizRejectReason.LOW_QUALITY, null, null, ADMIN_ID);
 
     assertEquals(QuizStatus.REJECTED, pending.getStatus());
     assertEquals(QuizRejectReason.LOW_QUALITY, pending.getRejectionReason());
@@ -89,7 +91,7 @@ class QuizReviewServiceTest {
     DownstreamServiceException error =
         assertThrows(
             DownstreamServiceException.class,
-            () -> service.reject(10L, QuizRejectReason.OTHER, "   ", ADMIN_ID));
+            () -> service.reject(10L, QuizRejectReason.OTHER, null, "   ", ADMIN_ID));
 
     assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, error.getStatus());
     verify(quizRepository, never()).findById(any());
@@ -101,8 +103,33 @@ class QuizReviewServiceTest {
 
     assertThrows(
         IllegalStateException.class,
-        () -> service.reject(4L, QuizRejectReason.OTHER, "note", ADMIN_ID));
+        () -> service.reject(4L, QuizRejectReason.OTHER, null, "note", ADMIN_ID));
     verify(quizGenerationService, never()).generatePendingQuiz(any());
+  }
+
+  @Test
+  void rejectionKeepsTheSubReasonOfItsReason() {
+    when(quizRepository.findById(3L)).thenReturn(Optional.of(quiz(3L, QuizStatus.PENDING)));
+
+    var rejected =
+        service.reject(
+            3L, QuizRejectReason.INACCURATE, QuizRejectSubReason.INACCURATE_ANSWER, null, ADMIN_ID);
+
+    assertEquals(QuizRejectSubReason.INACCURATE_ANSWER, rejected.getRejectionSubReason());
+  }
+
+  @Test
+  void aSubReasonOfAnotherReasonIsRefused() {
+    assertThrows(
+        DownstreamServiceException.class,
+        () ->
+            service.reject(
+                3L,
+                QuizRejectReason.INACCURATE,
+                QuizRejectSubReason.DUPLICATE_QUIZ,
+                null,
+                ADMIN_ID));
+    verify(quizRepository, never()).findById(any());
   }
 
   @Test
@@ -111,7 +138,8 @@ class QuizReviewServiceTest {
     inaccurate.setRejectionReason(QuizRejectReason.INACCURATE);
     QuizEntity notLocal = quiz(9L, QuizStatus.REJECTED);
     notLocal.setRejectionReason(QuizRejectReason.NOT_LOCAL);
-    when(quizRepository.findByStatusOrderByReviewedAtDesc(QuizStatus.REJECTED))
+    when(quizRepository.findByStatusAndReviewedByIsNotNullOrderByReviewedAtDesc(
+            QuizStatus.REJECTED))
         .thenReturn(List.of(inaccurate, notLocal));
 
     assertEquals(2, service.rejected(null, null).size());

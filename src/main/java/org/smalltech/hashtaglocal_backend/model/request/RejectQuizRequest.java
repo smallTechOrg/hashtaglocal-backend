@@ -4,6 +4,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 import org.smalltech.hashtaglocal_backend.model.QuizRejectReason;
+import org.smalltech.hashtaglocal_backend.model.QuizRejectSubReason;
 
 /**
  * Admin rejection of one pending quiz: a reason, plus a note (required when the reason is OTHER).
@@ -12,6 +13,9 @@ import org.smalltech.hashtaglocal_backend.model.QuizRejectReason;
 public class RejectQuizRequest {
 
   @NotNull private QuizRejectReason reason;
+
+  /** Optional detail; must be one of the chosen reason's own. */
+  private QuizRejectSubReason subReason;
 
   @Size(max = 300)
   private String note;

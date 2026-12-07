@@ -10,6 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -18,6 +19,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.entity.Locality;
 import org.smalltech.hashtaglocal_backend.entity.QuizEntity;
+import org.smalltech.hashtaglocal_backend.entity.QuizPromptEntity;
+import org.smalltech.hashtaglocal_backend.model.QuizRejectReason;
 import org.smalltech.hashtaglocal_backend.model.QuizStatus;
 import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
 import org.smalltech.hashtaglocal_backend.service.ai.AiClient;
@@ -39,8 +42,13 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>Evaluate it with a second LLM call for quality and accuracy only (relevant, interesting,
  *       100% accurate, answer not guessable from the question). Duplicates are handled by the
  *       generation prompt and the code check.
- *   <li>If it passes, save it as PENDING. If not, generate again, up to MAX_ATTEMPTS times.
+ *   <li>If it passes, save it as PENDING. If not, save it as REJECTED (with no reviewer, which
+ *       marks an evaluator rejection) and generate again, up to MAX_ATTEMPTS times.
  * </ol>
+ *
+ * <p>Every try picks its generator prompt from {@code quiz_prompts} ({@link QuizPromptService}), so
+ * prompts take turns and each quiz records which one wrote it. The built-in prompts below are the
+ * fallback when the table has none, e.g. where migrations are off.
  */
 @Service
 @RequiredArgsConstructor
@@ -56,7 +64,9 @@ public class QuizGenerationService {
   /** Matches a named placeholder such as {locality} in the prompt templates. */
   private static final Pattern PLACEHOLDER = Pattern.compile("\\{(\\w+)}");
 
-  // Placeholders: {locality}, {existingQuizzes}. {existingQuizzes} is empty when there are none.
+  // The built-in generator prompt (Promptv1), used when quiz_prompts has no generator.
+  // Placeholders a prompt may use: {locality}, {existingQuizzes} (empty when there are none),
+  // {rejectedQuizzes} (empty when there are none), {topicBank} and {requestId}.
   private static final String PROMPT_TEMPLATE =
       """
       Be a quizmaster and write one multiple-choice quiz for the community of {locality} in India.
@@ -75,7 +85,7 @@ public class QuizGenerationService {
       "answer_index": 1, "explanation": "..."}
       """;
 
-  // Placeholders: {locality}, {quiz}.
+  // The built-in evaluation prompt. Placeholders: {locality}, {quiz}.
   private static final String EVAL_PROMPT_TEMPLATE =
       """
       Be a quiz evaluator and evaluate the quiz on these following criteria:
@@ -97,6 +107,7 @@ public class QuizGenerationService {
   private final AiClient aiClient;
   private final QuizRepository quizRepository;
   private final ObjectMapper objectMapper;
+  private final QuizPromptService quizPromptService;
 
   /**
    * Generates and saves one PENDING quiz, or returns empty if no acceptable quiz was produced.
@@ -130,11 +141,18 @@ public class QuizGenerationService {
     String hashtag = locality.getHashtag();
 
     for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      // Each try picks again, so a retry moves on to the next prompt in the rotation.
+      Optional<QuizPromptEntity> chosen = quizPromptService.pickGenerator();
+      String template = chosen.map(QuizPromptEntity::getPromptText).orElse(PROMPT_TEMPLATE);
+      Long promptId = chosen.map(QuizPromptEntity::getId).orElse(null);
+      List<String> topics = chosen.map(QuizPromptEntity::getTopics).orElse(null);
       Optional<GeneratedQuiz> quiz =
           aiClient
-              .complete(buildPrompt(locality, avoid), MAX_TOKENS)
+              .complete(buildPrompt(template, locality, avoid, topics), MAX_TOKENS)
               .flatMap(
-                  reply -> parse(reply.text()).map(q -> q.withGeneratedBy(reply.generatedBy())));
+                  reply ->
+                      parse(reply.text())
+                          .map(q -> q.withGeneratedBy(reply.generatedBy()).withPromptId(promptId)));
       if (quiz.isEmpty()) {
         log.info("Attempt {} for {}: no valid quiz", attempt, hashtag);
         continue;
@@ -147,6 +165,7 @@ public class QuizGenerationService {
             attempt,
             hashtag,
             question);
+        saveRejected(locality, quiz.get(), QuizRejectReason.DUPLICATE, null);
         continue;
       }
       Evaluation evaluation = evaluate(locality, quiz.get());
@@ -160,10 +179,44 @@ public class QuizGenerationService {
           hashtag,
           evaluation.rejectionReason(),
           question);
+      if (evaluation.isVerdict()) {
+        saveRejected(
+            locality, quiz.get(), reasonOf(evaluation.rejectionReason()), noteOf(evaluation));
+      }
       // Don't let the next attempt write the same rejected question again.
       avoid.add(question);
     }
     return Optional.empty();
+  }
+
+  /**
+   * Keeps a quiz the evaluator turned down, as REJECTED with no reviewer, so each prompt's results
+   * can count it. It also stays in the no-repeat list. Nothing is saved when the evaluator could
+   * not give a verdict: that says nothing about the prompt.
+   */
+  private void saveRejected(
+      Locality locality, GeneratedQuiz quiz, QuizRejectReason reason, String note) {
+    QuizEntity rejected = toEntity(locality, quiz);
+    rejected.setStatus(QuizStatus.REJECTED);
+    rejected.setRejectionReason(reason);
+    rejected.setRejectionNote(note);
+    quizRepository.save(rejected);
+  }
+
+  /** The evaluator's reason as one of ours; anything it made up becomes OTHER. */
+  private static QuizRejectReason reasonOf(String reason) {
+    try {
+      return QuizRejectReason.valueOf(reason);
+    } catch (IllegalArgumentException | NullPointerException e) {
+      return QuizRejectReason.OTHER;
+    }
+  }
+
+  /** OTHER needs a note, so it says what the evaluator actually answered. */
+  private static String noteOf(Evaluation evaluation) {
+    return reasonOf(evaluation.rejectionReason()) == QuizRejectReason.OTHER
+        ? "Evaluator: " + evaluation.rejectionReason()
+        : null;
   }
 
   /**
@@ -227,7 +280,12 @@ public class QuizGenerationService {
             + quiz.answerOptionIndex()
             + "\nExplanation: "
             + quiz.explanation();
-    return fill(EVAL_PROMPT_TEMPLATE, Map.of("locality", locality.getName(), "quiz", quizText));
+    String template =
+        quizPromptService
+            .activeEvaluator()
+            .map(QuizPromptEntity::getPromptText)
+            .orElse(EVAL_PROMPT_TEMPLATE);
+    return fill(template, Map.of("locality", locality.getName(), "quiz", quizText));
   }
 
   /** Parses the model's reply, ignoring any text around the JSON. Empty if a rule is broken. */
@@ -264,20 +322,63 @@ public class QuizGenerationService {
         : Optional.empty();
   }
 
-  /**
-   * The generation prompt: the locality name and the questions to avoid (existing ones and any
-   * rejected in this run). With nothing to avoid, the section and its blank line are left out.
-   */
+  /** The built-in generation prompt filled in for {@code locality}. */
   String buildPrompt(Locality locality, List<String> avoidQuestions) {
+    return buildPrompt(PROMPT_TEMPLATE, locality, avoidQuestions, null);
+  }
+
+  /**
+   * Fills a generation prompt: the locality name, the questions to avoid (existing ones and any
+   * rejected in this run), the quizzes reviewers rejected, the topic list and a fresh request id.
+   * An empty section and its blank line are left out. The rejected quizzes are only looked up when
+   * the prompt asks for them. {@code topics} is the prompt's own list; with none, the default list
+   * is used.
+   */
+  String buildPrompt(
+      String template, Locality locality, List<String> avoidQuestions, List<String> topics) {
     String existing =
         avoidQuestions.isEmpty()
             ? ""
             : "These are the already existing quizzes. Do NOT repeat or closely paraphrase any of"
                 + " them:\n"
                 + avoidQuestions.stream().map(q -> "- " + q).collect(Collectors.joining("\n"));
+    String rejected = template.contains("{rejectedQuizzes}") ? rejectedQuizzes(locality) : "";
     return fill(
-            PROMPT_TEMPLATE, Map.of("locality", locality.getName(), "existingQuizzes", existing))
+            template,
+            Map.of(
+                "locality",
+                locality.getName(),
+                "existingQuizzes",
+                existing,
+                "rejectedQuizzes",
+                rejected,
+                "topicBank",
+                String.join(
+                    ", ", topics == null || topics.isEmpty() ? QuizPromptService.TOPICS : topics),
+                "requestId",
+                UUID.randomUUID().toString()))
         .replaceAll("\n{3,}", "\n\n");
+  }
+
+  /** Quizzes rejected for this locality within the no-repeat window, with the reason for each. */
+  private String rejectedQuizzes(Locality locality) {
+    LocalDateTime since = LocalDateTime.now().minusDays(NO_REPEAT_DAYS);
+    List<QuizEntity> rejected =
+        quizRepository.findByLocality_IdAndStatusAndCreatedAtAfter(
+            locality.getId(), QuizStatus.REJECTED, since);
+    if (rejected == null || rejected.isEmpty()) {
+      return "";
+    }
+    return "These quizzes were rejected, with the reason. Do not make the same mistakes:\n"
+        + rejected.stream()
+            .map(
+                q ->
+                    "- "
+                        + q.getQuestion()
+                        + (q.getRejectionReason() == null
+                            ? ""
+                            : " (" + q.getRejectionReason() + ")"))
+            .collect(Collectors.joining("\n"));
   }
 
   /**
@@ -311,6 +412,7 @@ public class QuizGenerationService {
         .answerOptionIndex(quiz.answerOptionIndex())
         .explanation(quiz.explanation())
         .generatedBy(quiz.generatedBy())
+        .quizPromptId(quiz.promptId())
         .status(QuizStatus.PENDING)
         .build();
   }
@@ -349,21 +451,43 @@ public class QuizGenerationService {
     static Evaluation failed(String reason) {
       return new Evaluation(false, reason);
     }
+
+    /** True when the evaluator really judged the quiz, rather than being unavailable or garbled. */
+    boolean isVerdict() {
+      return !passed
+          && !"EVALUATOR_UNAVAILABLE".equals(rejectionReason)
+          && !"UNREADABLE_EVALUATION".equals(rejectionReason);
+    }
   }
 
   /**
    * A quiz candidate from the AI, before it is saved. {@code generatedBy} is the provider/model
-   * that wrote it, e.g. "router0/claude-sonnet-5-5".
+   * that wrote it, e.g. "router0/claude-sonnet-5-5"; {@code promptId} is the prompt that did.
    */
   public record GeneratedQuiz(
       String question,
       List<String> options,
       int answerOptionIndex,
       String explanation,
-      String generatedBy) {
+      String generatedBy,
+      Long promptId) {
+
+    GeneratedQuiz(
+        String question,
+        List<String> options,
+        int answerOptionIndex,
+        String explanation,
+        String generatedBy) {
+      this(question, options, answerOptionIndex, explanation, generatedBy, null);
+    }
 
     GeneratedQuiz withGeneratedBy(String source) {
-      return new GeneratedQuiz(question, options, answerOptionIndex, explanation, source);
+      return new GeneratedQuiz(question, options, answerOptionIndex, explanation, source, promptId);
+    }
+
+    /** The {@code quiz_prompts} row that wrote it; null for the built-in fallback prompt. */
+    GeneratedQuiz withPromptId(Long id) {
+      return new GeneratedQuiz(question, options, answerOptionIndex, explanation, generatedBy, id);
     }
   }
 }

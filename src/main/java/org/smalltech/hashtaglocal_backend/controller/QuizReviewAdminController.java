@@ -59,8 +59,9 @@ public class QuizReviewAdminController {
   @Operation(
       summary = "Reject a pending quiz",
       description =
-          "Marks it REJECTED with a reason and an optional note (required when the reason is"
-              + " OTHER), then generates a replacement for the same hashtag.")
+          "Marks it REJECTED with a reason, an optional sub-reason of that reason and an optional"
+              + " note (required when the reason is OTHER), then generates a replacement for the"
+              + " same hashtag.")
   public ResponseEntity<NewAPIResponse<AdminQuizData>> reject(
       @PathVariable Long quizId,
       @Valid @RequestBody RejectQuizRequest request,
@@ -69,7 +70,11 @@ public class QuizReviewAdminController {
         NewAPIResponse.<AdminQuizData>builder()
             .data(
                 quizReviewService.reject(
-                    quizId, request.getReason(), request.getNote(), adminUserId))
+                    quizId,
+                    request.getReason(),
+                    request.getSubReason(),
+                    request.getNote(),
+                    adminUserId))
             .build());
   }
 

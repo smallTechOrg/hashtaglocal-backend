@@ -17,16 +17,21 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.smalltech.hashtaglocal_backend.entity.Locality;
 import org.smalltech.hashtaglocal_backend.entity.QuizEntity;
+import org.smalltech.hashtaglocal_backend.entity.QuizPromptEntity;
+import org.smalltech.hashtaglocal_backend.model.QuizPromptType;
+import org.smalltech.hashtaglocal_backend.model.QuizRejectReason;
 import org.smalltech.hashtaglocal_backend.model.QuizStatus;
 import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
 import org.smalltech.hashtaglocal_backend.service.ai.AiClient;
@@ -67,6 +72,7 @@ class QuizGenerationServiceTest {
 
   @Mock private AiClient aiClient;
   @Mock private QuizRepository quizRepository;
+  @Mock private QuizPromptService quizPromptService;
 
   private QuizGenerationService service;
 
@@ -76,7 +82,8 @@ class QuizGenerationServiceTest {
   @BeforeEach
   void setUp() {
     // Real Jackson mapper: the parser is what is under test, not Spring's bean.
-    service = new QuizGenerationService(aiClient, quizRepository, new ObjectMapper());
+    service =
+        new QuizGenerationService(aiClient, quizRepository, new ObjectMapper(), quizPromptService);
   }
 
   @Test
@@ -125,7 +132,10 @@ class QuizGenerationServiceTest {
 
     assertFalse(service.generatePendingQuiz(portBlair).isPresent());
     verify(aiClient, times(QuizGenerationService.MAX_ATTEMPTS)).complete(startsWith(GEN), anyInt());
-    verify(quizRepository, never()).save(any(QuizEntity.class));
+    // Nothing reaches the pending list; the two repeats are kept as DUPLICATE rejections.
+    List<QuizEntity> saved = savedQuizzes(2);
+    assertTrue(saved.stream().allMatch(q -> q.getStatus() == QuizStatus.REJECTED));
+    assertTrue(saved.stream().allMatch(q -> q.getRejectionReason() == QuizRejectReason.DUPLICATE));
   }
 
   @Test
@@ -159,14 +169,122 @@ class QuizGenerationServiceTest {
   }
 
   @Test
-  void quizBadOnEveryEvaluationSavesNothing() {
+  void quizBadOnEveryEvaluationIsNeverPendingButEachOneIsKept() {
     when(aiClient.complete(startsWith(GEN), anyInt())).thenReturn(reply(GOOD_REPLY));
     when(aiClient.complete(startsWith(EVAL), anyInt())).thenReturn(reply(BAD_VERDICT));
 
     assertFalse(service.generatePendingQuiz(portBlair).isPresent());
     verify(aiClient, times(QuizGenerationService.MAX_ATTEMPTS))
         .complete(startsWith(EVAL), anyInt());
-    verify(quizRepository, never()).save(any(QuizEntity.class));
+    // Each rejection is saved with its reason and no reviewer, so the prompt's results count it.
+    List<QuizEntity> saved = savedQuizzes(QuizGenerationService.MAX_ATTEMPTS);
+    for (QuizEntity quiz : saved) {
+      assertEquals(QuizStatus.REJECTED, quiz.getStatus());
+      assertEquals(QuizRejectReason.INACCURATE, quiz.getRejectionReason());
+      assertEquals(null, quiz.getReviewedBy());
+    }
+  }
+
+  @Test
+  void aReasonTheEvaluatorMadeUpIsSavedAsOtherWithANote() {
+    when(aiClient.complete(startsWith(GEN), anyInt())).thenReturn(reply(GOOD_REPLY));
+    when(aiClient.complete(startsWith(EVAL), anyInt()))
+        .thenReturn(reply("{\"is_evaluation_passed\": false, \"rejection_reason\": \"BORING\"}"));
+
+    service.generatePendingQuiz(portBlair);
+
+    QuizEntity first = savedQuizzes(QuizGenerationService.MAX_ATTEMPTS).get(0);
+    assertEquals(QuizRejectReason.OTHER, first.getRejectionReason());
+    assertEquals("Evaluator: BORING", first.getRejectionNote());
+  }
+
+  @Test
+  void quizzesAreStampedWithThePromptThatWroteThem() {
+    QuizPromptEntity prompt = generatorPrompt(7L, "Write for {locality}.\n{existingQuizzes}");
+    when(quizPromptService.pickGenerator()).thenReturn(Optional.of(prompt));
+    when(aiClient.complete(startsWith("Write for"), anyInt())).thenReturn(reply(GOOD_REPLY));
+    when(aiClient.complete(startsWith(EVAL), anyInt())).thenReturn(reply(GOOD_VERDICT));
+    when(quizRepository.save(any(QuizEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+    QuizEntity saved = service.generatePendingQuiz(portBlair).orElseThrow();
+
+    assertEquals(7L, saved.getQuizPromptId());
+    assertEquals(QuizStatus.PENDING, saved.getStatus());
+  }
+
+  @Test
+  void aRetryAsksForThePromptAgainSoItCanMoveOn() {
+    when(quizPromptService.pickGenerator())
+        .thenReturn(
+            Optional.of(generatorPrompt(1L, "First {locality}")),
+            Optional.of(generatorPrompt(2L, "Second {locality}")));
+    when(aiClient.complete(startsWith("First"), anyInt())).thenReturn(reply(GOOD_REPLY));
+    when(aiClient.complete(startsWith("Second"), anyInt())).thenReturn(reply(GOOD_REPLY));
+    when(aiClient.complete(startsWith(EVAL), anyInt()))
+        .thenReturn(reply(BAD_VERDICT), reply(GOOD_VERDICT));
+    when(quizRepository.save(any(QuizEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+    QuizEntity saved = service.generatePendingQuiz(portBlair).orElseThrow();
+
+    assertEquals(2L, saved.getQuizPromptId());
+    assertEquals(1L, savedQuizzes(2).get(0).getQuizPromptId());
+  }
+
+  @Test
+  void theEvaluatorPromptComesFromTheTableWhenThereIsOne() {
+    QuizPromptEntity evaluator = generatorPrompt(9L, "Judge {locality}: {quiz}");
+    evaluator.setType(QuizPromptType.EVALUATOR);
+    when(quizPromptService.activeEvaluator()).thenReturn(Optional.of(evaluator));
+
+    QuizGenerationService.GeneratedQuiz quiz = service.parse(GOOD_REPLY).orElseThrow();
+
+    assertTrue(
+        service.buildEvaluationPrompt(portBlair, quiz).startsWith("Judge Port Blair: Question:"));
+  }
+
+  @Test
+  void promptsCanAskForRejectedQuizzesTopicsAndARequestId() {
+    QuizEntity rejected = recentQuiz("Which lake is next to the park?");
+    rejected.setRejectionReason(QuizRejectReason.NOT_LOCAL);
+    when(quizRepository.findByLocality_IdAndStatusAndCreatedAtAfter(
+            anyLong(), any(QuizStatus.class), any(LocalDateTime.class)))
+        .thenReturn(List.of(rejected));
+
+    String prompt =
+        service.buildPrompt(
+            "{locality}\n{rejectedQuizzes}\nTopics: {topicBank}\nID {requestId}",
+            portBlair,
+            List.of(),
+            null);
+
+    assertTrue(prompt.contains("- Which lake is next to the park? (NOT_LOCAL)"));
+    assertTrue(prompt.contains("Topics: History, Geography, Food"));
+    assertFalse(prompt.contains("{requestId}"));
+    assertFalse(prompt.contains("{topicBank}"));
+  }
+
+  @Test
+  void aPromptUsesItsOwnTopicsWhenItHasThem() {
+    String prompt =
+        service.buildPrompt(
+            "{locality}: {topicBank}", portBlair, List.of(), List.of("Rivers", "Forts"));
+
+    assertEquals("Port Blair: Rivers, Forts", prompt);
+  }
+
+  @Test
+  void aPromptWithNoTopicsOfItsOwnUsesTheDefaultList() {
+    String prompt = service.buildPrompt("{topicBank}", portBlair, List.of(), List.of());
+
+    assertTrue(prompt.startsWith("History, Geography"));
+  }
+
+  @Test
+  void rejectedQuizzesAreNotLookedUpUnlessThePromptAsksForThem() {
+    service.buildPrompt(portBlair, List.of());
+
+    verify(quizRepository, never())
+        .findByLocality_IdAndStatusAndCreatedAtAfter(any(), any(), any());
   }
 
   @Test
@@ -290,6 +408,24 @@ class QuizGenerationServiceTest {
 
     // A value that looks like a placeholder is not filled again, and $ is kept literally.
     assertEquals("{b} $1 and two and {unknown}", filled);
+  }
+
+  /** The quizzes passed to save(), in order; checks it was called exactly {@code times} times. */
+  private List<QuizEntity> savedQuizzes(int times) {
+    ArgumentCaptor<QuizEntity> captor = ArgumentCaptor.forClass(QuizEntity.class);
+    verify(quizRepository, times(times)).save(captor.capture());
+    return captor.getAllValues();
+  }
+
+  private static QuizPromptEntity generatorPrompt(Long id, String text) {
+    return QuizPromptEntity.builder()
+        .id(id)
+        .key("k" + id)
+        .version(1)
+        .name("Prompt " + id)
+        .type(QuizPromptType.GENERATOR)
+        .promptText(text)
+        .build();
   }
 
   private static Optional<AiCompletion> reply(String text) {

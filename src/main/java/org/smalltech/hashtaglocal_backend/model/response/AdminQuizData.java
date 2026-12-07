@@ -6,6 +6,7 @@ import java.util.List;
 import lombok.Builder;
 import lombok.Data;
 import org.smalltech.hashtaglocal_backend.model.QuizRejectReason;
+import org.smalltech.hashtaglocal_backend.model.QuizRejectSubReason;
 import org.smalltech.hashtaglocal_backend.model.QuizStatus;
 
 /** A quiz row in the ops portal, with its bulletin date and full answer key. */
@@ -34,6 +35,9 @@ public class AdminQuizData {
 
   /** Why the quiz was rejected; null unless {@code status} is REJECTED. */
   private QuizRejectReason rejectionReason;
+
+  /** The detail behind the reason, when the admin gave one. */
+  private QuizRejectSubReason rejectionSubReason;
 
   /** The admin's note on the rejection; null unless the quiz was rejected with one. */
   private String rejectionNote;

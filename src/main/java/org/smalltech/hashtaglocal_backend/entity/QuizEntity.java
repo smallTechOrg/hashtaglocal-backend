@@ -11,6 +11,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.Type;
 import org.smalltech.hashtaglocal_backend.model.QuizRejectReason;
+import org.smalltech.hashtaglocal_backend.model.QuizRejectSubReason;
 import org.smalltech.hashtaglocal_backend.model.QuizStatus;
 
 /**
@@ -86,6 +87,11 @@ public class QuizEntity {
   @Column(name = "rejection_reason", columnDefinition = "varchar(30)")
   private QuizRejectReason rejectionReason;
 
+  /** The detail behind the reason, chosen by the admin; always one of the reason's own. */
+  @Enumerated(EnumType.STRING)
+  @Column(name = "rejection_sub_reason", columnDefinition = "varchar(40)")
+  private QuizRejectSubReason rejectionSubReason;
+
   /** Free-text note from the admin; required when the reason is OTHER. */
   @Column(name = "rejection_note", columnDefinition = "text")
   private String rejectionNote;
@@ -97,6 +103,10 @@ public class QuizEntity {
   /** When the admin approved or rejected the quiz. */
   @Column(name = "reviewed_at")
   private LocalDateTime reviewedAt;
+
+  /** The {@code quiz_prompts} row (one version) that wrote the quiz; null for hand-entered ones. */
+  @Column(name = "quiz_prompt_id")
+  private Long quizPromptId;
 
   @CreationTimestamp
   @Column(nullable = false, updatable = false)

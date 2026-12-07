@@ -13,6 +13,7 @@ import org.smalltech.hashtaglocal_backend.entity.QuizEntity;
 import org.smalltech.hashtaglocal_backend.exception.DownstreamServiceException;
 import org.smalltech.hashtaglocal_backend.mapper.BulletinViewMapper;
 import org.smalltech.hashtaglocal_backend.model.QuizRejectReason;
+import org.smalltech.hashtaglocal_backend.model.QuizRejectSubReason;
 import org.smalltech.hashtaglocal_backend.model.QuizStatus;
 import org.smalltech.hashtaglocal_backend.model.response.AdminQuizData;
 import org.smalltech.hashtaglocal_backend.model.response.QueuedQuizCountData;
@@ -107,10 +108,15 @@ public class QuizReviewService {
         .toList();
   }
 
-  /** Rejected quizzes, most recently reviewed first. Optionally filtered by hashtag and reason. */
+  /**
+   * Quizzes an admin rejected, most recently reviewed first. Optionally filtered by hashtag and
+   * reason. Quizzes the evaluator rejected are only counted in the prompt results, not listed.
+   */
   @Transactional(readOnly = true)
   public List<AdminQuizData> rejected(String hashtag, QuizRejectReason reason) {
-    return quizRepository.findByStatusOrderByReviewedAtDesc(QuizStatus.REJECTED).stream()
+    return quizRepository
+        .findByStatusAndReviewedByIsNotNullOrderByReviewedAtDesc(QuizStatus.REJECTED)
+        .stream()
         .filter(
             quiz ->
                 hashtag == null
@@ -136,15 +142,29 @@ public class QuizReviewService {
         .toList();
   }
 
-  /** Rejects a pending quiz. A note is required when the reason is OTHER. */
+  /**
+   * Rejects a pending quiz. A note is required when the reason is OTHER, and a sub-reason, if
+   * given, must belong to the reason.
+   */
   @Transactional
-  public AdminQuizData reject(Long quizId, QuizRejectReason reason, String note, Long adminUserId) {
+  public AdminQuizData reject(
+      Long quizId,
+      QuizRejectReason reason,
+      QuizRejectSubReason subReason,
+      String note,
+      Long adminUserId) {
     String cleanNote = note == null || note.isBlank() ? null : note.trim();
     if (reason == QuizRejectReason.OTHER && cleanNote == null) {
       throw new DownstreamServiceException(
           HttpStatus.BAD_REQUEST,
           "VALIDATION_ERROR",
           "A note is required when the reason is Other.");
+    }
+    if (subReason != null && subReason.reason() != reason) {
+      throw new DownstreamServiceException(
+          HttpStatus.BAD_REQUEST,
+          "VALIDATION_ERROR",
+          subReason + " does not belong to the reason " + reason + ".");
     }
     QuizEntity quiz =
         quizRepository
@@ -158,6 +178,7 @@ public class QuizReviewService {
     }
     quiz.setStatus(QuizStatus.REJECTED);
     quiz.setRejectionReason(reason);
+    quiz.setRejectionSubReason(subReason);
     quiz.setRejectionNote(cleanNote);
     review(quiz, adminUserId, LocalDateTime.now());
     // Replacement for the same locality. A failed generation does not undo the rejection; the
@@ -192,6 +213,7 @@ public class QuizReviewService {
         .generatedBy(quiz.getGeneratedBy())
         .status(quiz.getStatus())
         .rejectionReason(quiz.getRejectionReason())
+        .rejectionSubReason(quiz.getRejectionSubReason())
         .rejectionNote(quiz.getRejectionNote())
         .reviewedBy(quiz.getReviewedBy())
         .reviewedAt(quiz.getReviewedAt())
