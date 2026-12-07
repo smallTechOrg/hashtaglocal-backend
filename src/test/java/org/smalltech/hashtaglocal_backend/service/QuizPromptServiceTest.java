@@ -245,7 +245,7 @@ class QuizPromptServiceTest {
         .thenReturn(
             List.of(
                 new Object[] {"LLM", "LOW_QUALITY", 11L},
-                new Object[] {"ADMIN", "NOT_LOCAL", 4L},
+                new Object[] {"ADMIN", "INACCURATE", 4L},
                 new Object[] {"LLM", null, 1L}));
 
     List<QuizRejectionReasonData> reasons = service.rejectionReasons(5L);

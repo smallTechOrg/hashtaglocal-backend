@@ -262,7 +262,7 @@ class QuizGenerationServiceTest {
   @Test
   void promptsCanAskForRejectedQuizzesTopicsAndARequestId() {
     QuizEntity rejected = recentQuiz("Which lake is next to the park?");
-    rejected.setRejectionReason(QuizRejectReason.NOT_LOCAL);
+    rejected.setRejectionReason(QuizRejectReason.INACCURATE);
     when(quizRepository.findByLocality_IdAndStatusAndCreatedAtAfter(
             anyLong(), any(QuizStatus.class), any(LocalDateTime.class)))
         .thenReturn(List.of(rejected));
@@ -274,7 +274,7 @@ class QuizGenerationServiceTest {
             List.of(),
             null);
 
-    assertTrue(prompt.contains("- Which lake is next to the park? (NOT_LOCAL)"));
+    assertTrue(prompt.contains("- Which lake is next to the park? (INACCURATE)"));
     assertTrue(prompt.contains("Topics: History, Geography, Food"));
     assertFalse(prompt.contains("{requestId}"));
     assertFalse(prompt.contains("{topicBank}"));

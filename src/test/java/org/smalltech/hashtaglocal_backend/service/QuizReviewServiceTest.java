@@ -146,11 +146,11 @@ class QuizReviewServiceTest {
   void rejectedListIsFilteredByHashtagAndReason() {
     QuizEntity inaccurate = quiz(8L, QuizStatus.REJECTED);
     inaccurate.setRejectionReason(QuizRejectReason.INACCURATE);
-    QuizEntity notLocal = quiz(9L, QuizStatus.REJECTED);
-    notLocal.setRejectionReason(QuizRejectReason.NOT_LOCAL);
+    QuizEntity lowQuality = quiz(9L, QuizStatus.REJECTED);
+    lowQuality.setRejectionReason(QuizRejectReason.LOW_QUALITY);
     when(quizRepository.findByStatusAndReviewedByIsNotNullOrderByReviewedAtDesc(
             QuizStatus.REJECTED))
-        .thenReturn(List.of(inaccurate, notLocal));
+        .thenReturn(List.of(inaccurate, lowQuality));
 
     assertEquals(2, service.rejected(null, null).size());
     assertEquals(2, service.rejected("PortBlair", null).size());

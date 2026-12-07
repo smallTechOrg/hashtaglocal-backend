@@ -7,8 +7,6 @@ package org.smalltech.hashtaglocal_backend.model.enums;
 public enum QuizRejectReason {
   /** A fact, the marked answer or the explanation is wrong. */
   INACCURATE,
-  /** The question is not about this locality. */
-  NOT_LOCAL,
   /**
    * Unclear question, weak options, too easy or too hard, not interesting or relevant, or the
    * answer can be guessed from the question.

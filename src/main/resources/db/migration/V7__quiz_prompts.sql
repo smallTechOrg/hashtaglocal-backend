@@ -95,13 +95,18 @@ CREATE INDEX IF NOT EXISTS idx_quizzes_quiz_prompt ON quizzes (quiz_prompt_id);
 CREATE INDEX IF NOT EXISTS idx_quizzes_locality_created ON quizzes (locality_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_quizzes_status ON quizzes (status);
 
+-- The old check has to go before the rows are moved off the removed reasons.
+ALTER TABLE quizzes DROP CONSTRAINT IF EXISTS quizzes_rejection_reason_check;
+
 UPDATE quizzes SET rejection_reason = 'LOW_QUALITY'
 WHERE rejection_reason IN ('NOT_RELEVANT', 'GUESSABLE');
 
-ALTER TABLE quizzes DROP CONSTRAINT IF EXISTS quizzes_rejection_reason_check;
+UPDATE quizzes SET rejection_reason = 'INACCURATE', rejection_sub_reason = 'INACCURATE_LOCALITY'
+WHERE rejection_reason = 'NOT_LOCAL';
+
 ALTER TABLE quizzes ADD CONSTRAINT quizzes_rejection_reason_check
     CHECK (rejection_reason IS NULL OR rejection_reason IN
-        ('INACCURATE', 'NOT_LOCAL', 'LOW_QUALITY', 'DUPLICATE', 'OTHER'));
+        ('INACCURATE', 'LOW_QUALITY', 'DUPLICATE', 'OTHER'));
 
 ALTER TABLE quizzes DROP CONSTRAINT IF EXISTS quizzes_rejection_sub_reason_check;
 ALTER TABLE quizzes ADD CONSTRAINT quizzes_rejection_sub_reason_check
