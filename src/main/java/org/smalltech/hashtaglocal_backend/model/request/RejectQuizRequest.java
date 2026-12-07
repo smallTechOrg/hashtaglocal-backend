@@ -6,9 +6,7 @@ import lombok.Data;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectReason;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectSubReason;
 
-/**
- * Admin rejection of one pending quiz: a reason, plus a note (required when the reason is OTHER).
- */
+/** Admin rejection of one pending quiz: a reason, plus an optional sub-reason and note. */
 @Data
 public class RejectQuizRequest {
 

@@ -186,7 +186,7 @@ class QuizGenerationServiceTest {
   }
 
   @Test
-  void aReasonTheEvaluatorMadeUpIsSavedAsOtherWithANote() {
+  void aReasonTheEvaluatorMadeUpIsSavedAsLowQualityWithANote() {
     when(aiClient.complete(startsWith(GEN), anyInt())).thenReturn(reply(GOOD_REPLY));
     when(aiClient.complete(startsWith(EVAL), anyInt()))
         .thenReturn(reply("{\"is_evaluation_passed\": false, \"rejection_reason\": \"BORING\"}"));
@@ -194,7 +194,7 @@ class QuizGenerationServiceTest {
     service.generatePendingQuiz(portBlair);
 
     QuizEntity first = savedQuizzes(QuizGenerationService.MAX_ATTEMPTS).get(0);
-    assertEquals(QuizRejectReason.OTHER, first.getRejectionReason());
+    assertEquals(QuizRejectReason.LOW_QUALITY, first.getRejectionReason());
     assertEquals("Evaluator: BORING", first.getRejectionNote());
   }
 

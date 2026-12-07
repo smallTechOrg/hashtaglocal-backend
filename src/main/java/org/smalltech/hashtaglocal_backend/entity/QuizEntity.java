@@ -93,7 +93,7 @@ public class QuizEntity {
   @Column(name = "rejection_sub_reason", columnDefinition = "varchar(40)")
   private QuizRejectSubReason rejectionSubReason;
 
-  /** Free-text note from the admin; required when the reason is OTHER. */
+  /** Optional free-text note about the rejection. */
   @Column(name = "rejection_note", columnDefinition = "text")
   private String rejectionNote;
 

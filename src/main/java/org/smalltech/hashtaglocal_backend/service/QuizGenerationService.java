@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -205,25 +206,27 @@ public class QuizGenerationService {
   }
 
   /**
-   * The evaluator's reason as one of ours. NOT_RELEVANT and GUESSABLE, which a model may still
-   * answer with, are low quality; anything else it made up becomes OTHER.
+   * The evaluator's reason as one of ours, or empty when it made one up. NOT_RELEVANT and
+   * GUESSABLE, which a model may still answer with, are low quality.
    */
-  private static QuizRejectReason reasonOf(String reason) {
+  private static Optional<QuizRejectReason> knownReason(String reason) {
     if ("NOT_RELEVANT".equals(reason) || "GUESSABLE".equals(reason)) {
-      return QuizRejectReason.LOW_QUALITY;
+      return Optional.of(QuizRejectReason.LOW_QUALITY);
     }
-    try {
-      return QuizRejectReason.valueOf(reason);
-    } catch (IllegalArgumentException | NullPointerException e) {
-      return QuizRejectReason.OTHER;
-    }
+    return Arrays.stream(QuizRejectReason.values())
+        .filter(r -> r.name().equals(reason))
+        .findFirst();
   }
 
-  /** OTHER needs a note, so it says what the evaluator actually answered. */
+  /** A made-up reason counts as low quality. */
+  private static QuizRejectReason reasonOf(String reason) {
+    return knownReason(reason).orElse(QuizRejectReason.LOW_QUALITY);
+  }
+
+  /** Keeps what the evaluator actually answered when it is not one of our reasons. */
   private static String noteOf(Evaluation evaluation) {
-    return reasonOf(evaluation.rejectionReason()) == QuizRejectReason.OTHER
-        ? "Evaluator: " + evaluation.rejectionReason()
-        : null;
+    String answer = evaluation.rejectionReason();
+    return knownReason(answer).isPresent() ? null : "Evaluator: " + answer;
   }
 
   /**

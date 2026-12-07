@@ -97,23 +97,12 @@ class QuizReviewServiceTest {
   }
 
   @Test
-  void otherReasonWithoutNoteIsRejectedAsBadRequest() {
-    DownstreamServiceException error =
-        assertThrows(
-            DownstreamServiceException.class,
-            () -> service.reject(10L, QuizRejectReason.OTHER, null, "   ", ADMIN_ID));
-
-    assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, error.getStatus());
-    verify(quizRepository, never()).findById(any());
-  }
-
-  @Test
   void onlyPendingQuizzesCanBeRejected() {
     when(quizRepository.findById(4L)).thenReturn(Optional.of(quiz(4L, QuizStatus.QUEUED)));
 
     assertThrows(
         IllegalStateException.class,
-        () -> service.reject(4L, QuizRejectReason.OTHER, null, "note", ADMIN_ID));
+        () -> service.reject(4L, QuizRejectReason.LOW_QUALITY, null, "note", ADMIN_ID));
     verify(quizGenerationService, never()).generatePendingQuiz(any());
   }
 

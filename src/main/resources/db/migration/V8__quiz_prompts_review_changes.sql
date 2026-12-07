@@ -6,8 +6,9 @@
 --    new or changed row without blocking the deploy on an old row that points at a missing user.
 -- 4. quizzes.generated_by_model: the old generated_by (the AI model, not a person) under a clearer
 --    name. The old column is left in place so the previous revision keeps working; drop it later.
--- 5. Rejection reasons are INACCURATE, LOW_QUALITY, DUPLICATE and OTHER. NOT_RELEVANT, GUESSABLE
---    and NOT_LOCAL are moved onto them, and the evaluator prompt no longer asks for the first two.
+-- 5. Rejection reasons are INACCURATE, LOW_QUALITY and DUPLICATE. NOT_RELEVANT, GUESSABLE, OTHER
+--    and NOT_LOCAL are moved onto them, keeping any note, and the evaluator prompt no longer asks
+--    for the first two.
 --
 -- Safe to re-run.
 
@@ -56,14 +57,14 @@ END $$;
 ALTER TABLE quizzes DROP CONSTRAINT IF EXISTS quizzes_rejection_reason_check;
 
 UPDATE quizzes SET rejection_reason = 'LOW_QUALITY'
-WHERE rejection_reason IN ('NOT_RELEVANT', 'GUESSABLE');
+WHERE rejection_reason IN ('NOT_RELEVANT', 'GUESSABLE', 'OTHER');
 
 UPDATE quizzes SET rejection_reason = 'INACCURATE', rejection_sub_reason = 'INACCURATE_LOCALITY'
 WHERE rejection_reason = 'NOT_LOCAL';
 
 ALTER TABLE quizzes ADD CONSTRAINT quizzes_rejection_reason_check
     CHECK (rejection_reason IS NULL OR rejection_reason IN
-        ('INACCURATE', 'LOW_QUALITY', 'DUPLICATE', 'OTHER'));
+        ('INACCURATE', 'LOW_QUALITY', 'DUPLICATE'));
 
 -- Changed in place: quizzes only point at generator prompts, so no quiz loses its history. A prompt
 -- whose line an admin has already rewritten is left alone.

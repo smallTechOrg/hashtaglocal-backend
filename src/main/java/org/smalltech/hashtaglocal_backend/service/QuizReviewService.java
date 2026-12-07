@@ -143,8 +143,8 @@ public class QuizReviewService {
   }
 
   /**
-   * Rejects a pending quiz. A note is required when the reason is OTHER, and a sub-reason, if
-   * given, must belong to the reason.
+   * Rejects a pending quiz. The note is optional, and a sub-reason, if given, must belong to the
+   * reason.
    */
   @Transactional
   public AdminQuizData reject(
@@ -154,12 +154,6 @@ public class QuizReviewService {
       String note,
       Long adminUserId) {
     String cleanNote = note == null || note.isBlank() ? null : note.trim();
-    if (reason == QuizRejectReason.OTHER && cleanNote == null) {
-      throw new DownstreamServiceException(
-          HttpStatus.BAD_REQUEST,
-          "VALIDATION_ERROR",
-          "A note is required when the reason is Other.");
-    }
     if (subReason != null && subReason.reason() != reason) {
       throw new DownstreamServiceException(
           HttpStatus.BAD_REQUEST,

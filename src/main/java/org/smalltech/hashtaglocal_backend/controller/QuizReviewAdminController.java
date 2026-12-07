@@ -60,8 +60,7 @@ public class QuizReviewAdminController {
       summary = "Reject a pending quiz",
       description =
           "Marks it REJECTED with a reason, an optional sub-reason of that reason and an optional"
-              + " note (required when the reason is OTHER), then generates a replacement for the"
-              + " same hashtag.")
+              + " note, then generates a replacement for the same hashtag.")
   public ResponseEntity<NewAPIResponse<AdminQuizData>> reject(
       @PathVariable Long quizId,
       @Valid @RequestBody RejectQuizRequest request,
