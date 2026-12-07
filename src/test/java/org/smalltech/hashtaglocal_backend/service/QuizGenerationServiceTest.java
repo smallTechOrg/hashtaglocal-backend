@@ -2,6 +2,7 @@ package org.smalltech.hashtaglocal_backend.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.AdditionalMatchers.and;
@@ -155,7 +156,7 @@ class QuizGenerationServiceTest {
   }
 
   @Test
-  void existingQuestionsGoToTheGeneratorButNotTheEvaluator() {
+  void existingQuestionsGoToTheGeneratorAndTheEvaluator() {
     when(aiClient.complete(startsWith(GEN), anyInt())).thenReturn(reply(GOOD_REPLY));
     when(aiClient.complete(startsWith(EVAL), anyInt())).thenReturn(reply(GOOD_VERDICT));
     when(quizRepository.findByLocality_IdAndCreatedAtAfter(anyLong(), any()))
@@ -165,7 +166,7 @@ class QuizGenerationServiceTest {
     service.generatePendingQuiz(portBlair);
 
     verify(aiClient).complete(and(startsWith(GEN), contains(RECENT_QUESTION)), anyInt());
-    verify(aiClient, never()).complete(and(startsWith(EVAL), contains(RECENT_QUESTION)), anyInt());
+    verify(aiClient).complete(and(startsWith(EVAL), contains(RECENT_QUESTION)), anyInt());
   }
 
   @Test
@@ -196,6 +197,20 @@ class QuizGenerationServiceTest {
     QuizEntity first = savedQuizzes(QuizGenerationService.MAX_ATTEMPTS).get(0);
     assertEquals(QuizRejectReason.LOW_QUALITY, first.getRejectionReason());
     assertEquals("Evaluator: BORING", first.getRejectionNote());
+  }
+
+  @Test
+  void aParaphraseTheEvaluatorSpotsIsSavedAsDuplicate() {
+    when(aiClient.complete(startsWith(GEN), anyInt())).thenReturn(reply(GOOD_REPLY));
+    when(aiClient.complete(startsWith(EVAL), anyInt()))
+        .thenReturn(
+            reply("{\"is_evaluation_passed\": false, \"rejection_reason\": \"DUPLICATE\"}"));
+
+    service.generatePendingQuiz(portBlair);
+
+    QuizEntity first = savedQuizzes(QuizGenerationService.MAX_ATTEMPTS).get(0);
+    assertEquals(QuizRejectReason.DUPLICATE, first.getRejectionReason());
+    assertNull(first.getRejectionNote());
   }
 
   @Test
@@ -256,7 +271,9 @@ class QuizGenerationServiceTest {
     QuizGenerationService.GeneratedQuiz quiz = service.parse(GOOD_REPLY).orElseThrow();
 
     assertTrue(
-        service.buildEvaluationPrompt(portBlair, quiz).startsWith("Judge Port Blair: Question:"));
+        service
+            .buildEvaluationPrompt(portBlair, quiz, List.of())
+            .startsWith("Judge Port Blair: Question:"));
   }
 
   @Test
@@ -401,20 +418,33 @@ class QuizGenerationServiceTest {
   }
 
   @Test
-  void evaluationPromptChecksQualityAndAccuracyOnly() {
+  void evaluationPromptChecksQualityAccuracyAndDuplicates() {
     QuizGenerationService.GeneratedQuiz quiz = service.parse(GOOD_REPLY).orElseThrow();
 
-    String prompt = service.buildEvaluationPrompt(portBlair, quiz);
+    String prompt =
+        service.buildEvaluationPrompt(portBlair, quiz, List.of("Who built the Cellular Jail?"));
     assertTrue(prompt.contains("related to the locality Port Blair"));
     assertTrue(prompt.contains("Accuracy."));
     assertTrue(prompt.contains("Not guessable."));
     assertTrue(prompt.contains("LOW_QUALITY"));
     assertTrue(prompt.contains("Question: Which river flows through Port Blair?"));
     assertTrue(prompt.contains("4. None of these"));
-    assertFalse(prompt.contains("Non-Duplicate"));
-    assertFalse(prompt.contains("DUPLICATE"));
-    assertFalse(prompt.contains("existing quizzes"));
+    assertTrue(prompt.contains("Not a duplicate."));
+    assertTrue(prompt.contains("DUPLICATE"));
+    assertTrue(
+        prompt.contains("These are the existing questions:\n- Who built the Cellular Jail?"));
     assertFalse(prompt.contains("{quiz}"));
+    assertFalse(prompt.contains("{existingQuizzes}"));
+  }
+
+  @Test
+  void evaluationPromptWithNoExistingQuestionsHasNoListOrGap() {
+    QuizGenerationService.GeneratedQuiz quiz = service.parse(GOOD_REPLY).orElseThrow();
+
+    String prompt = service.buildEvaluationPrompt(portBlair, quiz, List.of());
+    assertFalse(prompt.contains("existing questions:"));
+    assertFalse(prompt.contains("{existingQuizzes}"));
+    assertFalse(prompt.contains("\n\n\n"));
   }
 
   @Test

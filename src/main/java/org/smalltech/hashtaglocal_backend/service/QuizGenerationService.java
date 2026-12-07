@@ -96,14 +96,17 @@ public class QuizGenerationService {
       - Not guessable. The correct answer should not be guessable from the question alone, for \
       example because the question contains or hints at the answer, or because the other options \
       are obviously wrong.
+      - Not a duplicate. It should not repeat or closely paraphrase any existing question.
+
+      {existingQuizzes}
 
       This is the quiz:
       {quiz}
 
       Reply with ONLY a JSON object, no other text, in this shape:
       {"is_evaluation_passed": true, "rejection_reason": null}
-      When it fails, rejection_reason is INACCURATE, or LOW_QUALITY for anything else (not relevant,
-      not interesting, or guessable).
+      When it fails, rejection_reason is INACCURATE, DUPLICATE, or LOW_QUALITY for anything else (not
+      relevant, not interesting, or guessable).
       """;
 
   private final AiClient aiClient;
@@ -170,7 +173,7 @@ public class QuizGenerationService {
         saveRejected(locality, quiz.get(), QuizRejectReason.DUPLICATE, null);
         continue;
       }
-      Evaluation evaluation = evaluate(locality, quiz.get());
+      Evaluation evaluation = evaluate(locality, quiz.get(), avoid);
       if (evaluation.passed()) {
         log.info("Attempt {} for {}: quiz passed evaluation", attempt, hashtag);
         return quiz;
@@ -230,16 +233,16 @@ public class QuizGenerationService {
   }
 
   /**
-   * Asks the LLM whether the quiz passes on quality and accuracy. An unavailable evaluator or an
-   * unreadable reply counts as a fail, so nothing unevaluated reaches the pending list. That
-   * includes a temporary failure (rate limit, outage) of the Ops Dashboard connection, so the next
-   * attempt can still run; a config failure (bad key, unknown model) is thrown, since every later
-   * call would fail too.
+   * Asks the LLM whether the quiz passes on quality, accuracy and not being a duplicate. An
+   * unavailable evaluator or an unreadable reply counts as a fail, so nothing unevaluated reaches
+   * the pending list. That includes a temporary failure (rate limit, outage) of the Ops Dashboard
+   * connection, so the next attempt can still run; a config failure (bad key, unknown model) is
+   * thrown, since every later call would fail too.
    */
-  Evaluation evaluate(Locality locality, GeneratedQuiz quiz) {
+  Evaluation evaluate(Locality locality, GeneratedQuiz quiz, List<String> existingQuestions) {
     try {
       return aiClient
-          .complete(buildEvaluationPrompt(locality, quiz), EVAL_MAX_TOKENS)
+          .complete(buildEvaluationPrompt(locality, quiz, existingQuestions), EVAL_MAX_TOKENS)
           .map(reply -> parseEvaluation(reply.text()))
           .orElse(Evaluation.failed("EVALUATOR_UNAVAILABLE"));
     } catch (AiProviderException e) {
@@ -274,8 +277,9 @@ public class QuizGenerationService {
     }
   }
 
-  /** The prompt asking the LLM to judge one quiz on quality and accuracy. */
-  String buildEvaluationPrompt(Locality locality, GeneratedQuiz quiz) {
+  /** The prompt asking the LLM to judge one quiz, against the questions it must not repeat. */
+  String buildEvaluationPrompt(
+      Locality locality, GeneratedQuiz quiz, List<String> existingQuestions) {
     List<String> o = quiz.options();
     String options =
         IntStream.range(0, o.size())
@@ -295,7 +299,14 @@ public class QuizGenerationService {
             .activeEvaluator()
             .map(QuizPromptEntity::getPromptText)
             .orElse(EVAL_PROMPT_TEMPLATE);
-    return fill(template, Map.of("locality", locality.getName(), "quiz", quizText));
+    String existing =
+        existingQuestions.isEmpty()
+            ? ""
+            : "These are the existing questions:\n" + bulleted(existingQuestions);
+    return fill(
+            template,
+            Map.of("locality", locality.getName(), "quiz", quizText, "existingQuizzes", existing))
+        .replaceAll("\n{3,}", "\n\n");
   }
 
   /** Parses the model's reply, ignoring any text around the JSON. Empty if a rule is broken. */
@@ -351,7 +362,7 @@ public class QuizGenerationService {
             ? ""
             : "These are the already existing quizzes. Do NOT repeat or closely paraphrase any of"
                 + " them:\n"
-                + avoidQuestions.stream().map(q -> "- " + q).collect(Collectors.joining("\n"));
+                + bulleted(avoidQuestions);
     String rejected = template.contains("{rejectedQuizzes}") ? rejectedQuizzes(locality) : "";
     return fill(
             template,
@@ -367,6 +378,10 @@ public class QuizGenerationService {
                 "requestId",
                 UUID.randomUUID().toString()))
         .replaceAll("\n{3,}", "\n\n");
+  }
+
+  private static String bulleted(List<String> lines) {
+    return lines.stream().map(line -> "- " + line).collect(Collectors.joining("\n"));
   }
 
   /** Quizzes rejected for this locality within the no-repeat window, with the reason for each. */
@@ -453,7 +468,7 @@ public class QuizGenerationService {
 
   /**
    * The evaluator's verdict on one quiz candidate. {@code rejectionReason} is null when it passed;
-   * otherwise INACCURATE or LOW_QUALITY from the model, or one of our own codes
+   * otherwise INACCURATE, DUPLICATE or LOW_QUALITY from the model, or one of our own codes
    * (EVALUATOR_UNAVAILABLE, UNREADABLE_EVALUATION, UNKNOWN).
    */
   record Evaluation(boolean passed, String rejectionReason) {

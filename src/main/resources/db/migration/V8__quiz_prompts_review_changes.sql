@@ -7,8 +7,9 @@
 -- 4. quizzes.generated_by_model: the old generated_by (the AI model, not a person) under a clearer
 --    name. The old column is left in place so the previous revision keeps working; drop it later.
 -- 5. Rejection reasons are INACCURATE, LOW_QUALITY and DUPLICATE. NOT_RELEVANT, GUESSABLE, OTHER
---    and NOT_LOCAL are moved onto them, keeping any note, and the evaluator prompt no longer asks
---    for the first two.
+--    and NOT_LOCAL are moved onto them, keeping any note.
+-- 6. The evaluator prompt asks for these reasons, and now checks for duplicates against the
+--    existing questions ({existingQuizzes}).
 --
 -- Safe to re-run.
 
@@ -67,13 +68,19 @@ ALTER TABLE quizzes ADD CONSTRAINT quizzes_rejection_reason_check
         ('INACCURATE', 'LOW_QUALITY', 'DUPLICATE'));
 
 -- Changed in place: quizzes only point at generator prompts, so no quiz loses its history. A prompt
--- whose line an admin has already rewritten is left alone.
+-- whose lines an admin has already rewritten is left alone.
 UPDATE quiz_prompts
-SET prompt_text = replace(
+SET prompt_text = replace(replace(
         prompt_text,
         'When it fails, rejection_reason is one of: INACCURATE, NOT_RELEVANT, LOW_QUALITY, GUESSABLE.',
-        'When it fails, rejection_reason is INACCURATE, or LOW_QUALITY for anything else (not relevant,
-not interesting, or guessable).'),
+        'When it fails, rejection_reason is INACCURATE, DUPLICATE, or LOW_QUALITY for anything else (not
+relevant, not interesting, or guessable).'),
+        'or because the other options are obviously wrong.',
+        'or because the other options are obviously wrong.
+- Not a duplicate. It should not repeat or closely paraphrase any existing question.
+
+{existingQuizzes}'),
     updated_at = now()
 WHERE type = 'EVALUATOR'
-  AND prompt_text LIKE '%one of: INACCURATE, NOT_RELEVANT, LOW_QUALITY, GUESSABLE.%';
+  AND prompt_text LIKE '%one of: INACCURATE, NOT_RELEVANT, LOW_QUALITY, GUESSABLE.%'
+  AND prompt_text NOT LIKE '%{existingQuizzes}%';
