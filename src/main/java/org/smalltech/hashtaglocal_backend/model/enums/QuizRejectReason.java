@@ -1,4 +1,4 @@
-package org.smalltech.hashtaglocal_backend.model;
+package org.smalltech.hashtaglocal_backend.model.enums;
 
 /**
  * Why a generated quiz was rejected, by an admin or by the evaluator. Stored on {@code
@@ -9,14 +9,13 @@ public enum QuizRejectReason {
   INACCURATE,
   /** The question is not about this locality. */
   NOT_LOCAL,
-  /** Unclear question, weak options, or too easy or too hard. */
+  /**
+   * Unclear question, weak options, too easy or too hard, not interesting or relevant, or the
+   * answer can be guessed from the question.
+   */
   LOW_QUALITY,
   /** Repeats or closely paraphrases an earlier question. */
   DUPLICATE,
   /** Anything else; a note is required. */
-  OTHER,
-  /** Set by the evaluator: not interesting or relevant to the locality. */
-  NOT_RELEVANT,
-  /** Set by the evaluator: the answer can be guessed from the question. */
-  GUESSABLE
+  OTHER
 }

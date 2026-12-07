@@ -3,7 +3,7 @@ package org.smalltech.hashtaglocal_backend.model.response;
 import java.util.List;
 import lombok.Builder;
 import lombok.Data;
-import org.smalltech.hashtaglocal_backend.model.QuizPromptType;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizPromptType;
 
 /** One version of a quiz prompt for the ops portal, with its results. */
 @Data

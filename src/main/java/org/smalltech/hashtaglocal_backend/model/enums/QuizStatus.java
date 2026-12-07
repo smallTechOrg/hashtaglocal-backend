@@ -1,4 +1,4 @@
-package org.smalltech.hashtaglocal_backend.model;
+package org.smalltech.hashtaglocal_backend.model.enums;
 
 /**
  * Review lifecycle of a quiz generated for a locality (#local Quiz Automation design).

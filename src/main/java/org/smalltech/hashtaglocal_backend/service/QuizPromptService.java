@@ -11,13 +11,14 @@ import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.smalltech.hashtaglocal_backend.entity.QuizPromptEntity;
 import org.smalltech.hashtaglocal_backend.exception.DownstreamServiceException;
-import org.smalltech.hashtaglocal_backend.model.QuizPromptType;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizPromptType;
 import org.smalltech.hashtaglocal_backend.model.response.QuizPromptData;
 import org.smalltech.hashtaglocal_backend.model.response.QuizPromptStatsData;
 import org.smalltech.hashtaglocal_backend.model.response.QuizPromptsOverviewData;
 import org.smalltech.hashtaglocal_backend.model.response.QuizRejectionReasonData;
 import org.smalltech.hashtaglocal_backend.repository.QuizPromptRepository;
 import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
+import org.smalltech.hashtaglocal_backend.repository.UserRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,6 +46,7 @@ public class QuizPromptService {
 
   private final QuizPromptRepository promptRepository;
   private final QuizRepository quizRepository;
+  private final UserRepository userRepository;
 
   // ------------------------------------------------------------ generation
 
@@ -146,7 +148,7 @@ public class QuizPromptService {
                 .promptText(text.trim())
                 .topics(cleanTopics(topics))
                 .active(true)
-                .createdBy(adminUserId)
+                .createdBy(userRepository.getReferenceById(adminUserId))
                 .build());
     return toData(saved, emptyStats());
   }
@@ -186,7 +188,7 @@ public class QuizPromptService {
                 .promptText(text.trim())
                 .topics(newTopics)
                 .active(wasActive || latest.getType() == QuizPromptType.EVALUATOR)
-                .createdBy(adminUserId)
+                .createdBy(userRepository.getReferenceById(adminUserId))
                 .build());
     return toData(saved, emptyStats());
   }
@@ -298,7 +300,7 @@ public class QuizPromptService {
         .promptText(p.getPromptText())
         .topics(p.getTopics() == null ? List.of() : p.getTopics())
         .active(p.isActive())
-        .createdBy(p.getCreatedBy())
+        .createdBy(p.getCreatedBy() == null ? null : p.getCreatedBy().getId())
         .stats(p.getType() == QuizPromptType.GENERATOR && stats == null ? emptyStats() : stats)
         .build();
   }

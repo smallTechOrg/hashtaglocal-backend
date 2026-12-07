@@ -10,9 +10,10 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.Type;
-import org.smalltech.hashtaglocal_backend.model.QuizRejectReason;
-import org.smalltech.hashtaglocal_backend.model.QuizRejectSubReason;
-import org.smalltech.hashtaglocal_backend.model.QuizStatus;
+import org.hibernate.annotations.UpdateTimestamp;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectReason;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectSubReason;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizStatus;
 
 /**
  * Daily quiz content for a locality, entered by ops through the admin portal (AI generation comes
@@ -96,19 +97,25 @@ public class QuizEntity {
   @Column(name = "rejection_note", columnDefinition = "text")
   private String rejectionNote;
 
-  /** Id of the admin user who approved or rejected the quiz. */
-  @Column(name = "reviewed_by")
-  private Long reviewedBy;
+  /** The admin user who approved or rejected the quiz; null while pending, or for the evaluator. */
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "reviewed_by")
+  private UserEntity reviewedBy;
 
   /** When the admin approved or rejected the quiz. */
   @Column(name = "reviewed_at")
   private LocalDateTime reviewedAt;
 
   /** The {@code quiz_prompts} row (one version) that wrote the quiz; null for hand-entered ones. */
-  @Column(name = "quiz_prompt_id")
-  private Long quizPromptId;
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "quiz_prompt_id")
+  private QuizPromptEntity quizPrompt;
 
   @CreationTimestamp
   @Column(nullable = false, updatable = false)
   private LocalDateTime createdAt;
+
+  @UpdateTimestamp
+  @Column(name = "updated_at", nullable = false, columnDefinition = "timestamp default now()")
+  private LocalDateTime updatedAt;
 }

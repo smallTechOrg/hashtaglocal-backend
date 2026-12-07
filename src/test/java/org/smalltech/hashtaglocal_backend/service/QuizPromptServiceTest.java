@@ -8,12 +8,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -21,14 +23,16 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.smalltech.hashtaglocal_backend.entity.QuizPromptEntity;
+import org.smalltech.hashtaglocal_backend.entity.UserEntity;
 import org.smalltech.hashtaglocal_backend.exception.DownstreamServiceException;
-import org.smalltech.hashtaglocal_backend.model.QuizPromptType;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizPromptType;
 import org.smalltech.hashtaglocal_backend.model.response.QuizPromptData;
 import org.smalltech.hashtaglocal_backend.model.response.QuizPromptStatsData;
 import org.smalltech.hashtaglocal_backend.model.response.QuizPromptsOverviewData;
 import org.smalltech.hashtaglocal_backend.model.response.QuizRejectionReasonData;
 import org.smalltech.hashtaglocal_backend.repository.QuizPromptRepository;
 import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
+import org.smalltech.hashtaglocal_backend.repository.UserRepository;
 
 @ExtendWith(MockitoExtension.class)
 class QuizPromptServiceTest {
@@ -37,8 +41,16 @@ class QuizPromptServiceTest {
 
   @Mock private QuizPromptRepository promptRepository;
   @Mock private QuizRepository quizRepository;
+  @Mock private UserRepository userRepository;
 
   @InjectMocks private QuizPromptService service;
+
+  @BeforeEach
+  void adminIsKnown() {
+    lenient()
+        .when(userRepository.getReferenceById(ADMIN_ID))
+        .thenReturn(UserEntity.builder().id(ADMIN_ID).build());
+  }
 
   @Test
   void ratesAreWorkedOutFromTheCounts() {
@@ -120,7 +132,7 @@ class QuizPromptServiceTest {
     verify(promptRepository).saveAndFlush(v1);
     ArgumentCaptor<QuizPromptEntity> saved = ArgumentCaptor.forClass(QuizPromptEntity.class);
     verify(promptRepository).save(saved.capture());
-    assertEquals(ADMIN_ID, saved.getValue().getCreatedBy());
+    assertEquals(ADMIN_ID, saved.getValue().getCreatedBy().getId());
     assertEquals("New text for {locality}", saved.getValue().getPromptText());
   }
 
@@ -235,7 +247,7 @@ class QuizPromptServiceTest {
     when(quizRepository.rejectionReasonsForPrompt(5L))
         .thenReturn(
             List.of(
-                new Object[] {"LLM", "GUESSABLE", 11L},
+                new Object[] {"LLM", "LOW_QUALITY", 11L},
                 new Object[] {"ADMIN", "NOT_LOCAL", 4L},
                 new Object[] {"LLM", null, 1L}));
 

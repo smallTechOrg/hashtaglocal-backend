@@ -1,4 +1,4 @@
-package org.smalltech.hashtaglocal_backend.model;
+package org.smalltech.hashtaglocal_backend.model.enums;
 
 /**
  * The detail behind a rejection reason, set by the admin. Stored on {@code

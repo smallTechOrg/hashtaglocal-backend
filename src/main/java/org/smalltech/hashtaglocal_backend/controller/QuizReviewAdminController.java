@@ -7,7 +7,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.smalltech.hashtaglocal_backend.model.NewAPIResponse;
-import org.smalltech.hashtaglocal_backend.model.QuizRejectReason;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectReason;
 import org.smalltech.hashtaglocal_backend.model.request.ApproveQuizzesRequest;
 import org.smalltech.hashtaglocal_backend.model.request.RejectQuizRequest;
 import org.smalltech.hashtaglocal_backend.model.response.AdminQuizData;

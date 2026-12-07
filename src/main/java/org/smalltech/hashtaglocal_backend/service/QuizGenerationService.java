@@ -20,8 +20,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.entity.Locality;
 import org.smalltech.hashtaglocal_backend.entity.QuizEntity;
 import org.smalltech.hashtaglocal_backend.entity.QuizPromptEntity;
-import org.smalltech.hashtaglocal_backend.model.QuizRejectReason;
-import org.smalltech.hashtaglocal_backend.model.QuizStatus;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectReason;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizStatus;
 import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
 import org.smalltech.hashtaglocal_backend.service.ai.AiClient;
 import org.smalltech.hashtaglocal_backend.service.ai.AiProviderException;
@@ -101,7 +101,8 @@ public class QuizGenerationService {
 
       Reply with ONLY a JSON object, no other text, in this shape:
       {"is_evaluation_passed": true, "rejection_reason": null}
-      When it fails, rejection_reason is one of: INACCURATE, NOT_RELEVANT, LOW_QUALITY, GUESSABLE.
+      When it fails, rejection_reason is INACCURATE, or LOW_QUALITY for anything else (not relevant,
+      not interesting, or guessable).
       """;
 
   private final AiClient aiClient;
@@ -144,7 +145,7 @@ public class QuizGenerationService {
       // Each try picks again, so a retry moves on to the next prompt in the rotation.
       Optional<QuizPromptEntity> chosen = quizPromptService.pickGenerator();
       String template = chosen.map(QuizPromptEntity::getPromptText).orElse(PROMPT_TEMPLATE);
-      Long promptId = chosen.map(QuizPromptEntity::getId).orElse(null);
+      QuizPromptEntity prompt = chosen.orElse(null);
       List<String> topics = chosen.map(QuizPromptEntity::getTopics).orElse(null);
       Optional<GeneratedQuiz> quiz =
           aiClient
@@ -152,7 +153,7 @@ public class QuizGenerationService {
               .flatMap(
                   reply ->
                       parse(reply.text())
-                          .map(q -> q.withGeneratedBy(reply.generatedBy()).withPromptId(promptId)));
+                          .map(q -> q.withGeneratedBy(reply.generatedBy()).withPrompt(prompt)));
       if (quiz.isEmpty()) {
         log.info("Attempt {} for {}: no valid quiz", attempt, hashtag);
         continue;
@@ -203,8 +204,14 @@ public class QuizGenerationService {
     quizRepository.save(rejected);
   }
 
-  /** The evaluator's reason as one of ours; anything it made up becomes OTHER. */
+  /**
+   * The evaluator's reason as one of ours. NOT_RELEVANT and GUESSABLE, which a model may still
+   * answer with, are low quality; anything else it made up becomes OTHER.
+   */
   private static QuizRejectReason reasonOf(String reason) {
+    if ("NOT_RELEVANT".equals(reason) || "GUESSABLE".equals(reason)) {
+      return QuizRejectReason.LOW_QUALITY;
+    }
     try {
       return QuizRejectReason.valueOf(reason);
     } catch (IllegalArgumentException | NullPointerException e) {
@@ -412,7 +419,7 @@ public class QuizGenerationService {
         .answerOptionIndex(quiz.answerOptionIndex())
         .explanation(quiz.explanation())
         .generatedBy(quiz.generatedBy())
-        .quizPromptId(quiz.promptId())
+        .quizPrompt(quiz.prompt())
         .status(QuizStatus.PENDING)
         .build();
   }
@@ -444,8 +451,8 @@ public class QuizGenerationService {
 
   /**
    * The evaluator's verdict on one quiz candidate. {@code rejectionReason} is null when it passed;
-   * otherwise INACCURATE, NOT_RELEVANT, LOW_QUALITY or GUESSABLE from the model, or one of our own
-   * codes (EVALUATOR_UNAVAILABLE, UNREADABLE_EVALUATION, UNKNOWN).
+   * otherwise INACCURATE or LOW_QUALITY from the model, or one of our own codes
+   * (EVALUATOR_UNAVAILABLE, UNREADABLE_EVALUATION, UNKNOWN).
    */
   record Evaluation(boolean passed, String rejectionReason) {
     static Evaluation failed(String reason) {
@@ -462,7 +469,7 @@ public class QuizGenerationService {
 
   /**
    * A quiz candidate from the AI, before it is saved. {@code generatedBy} is the provider/model
-   * that wrote it, e.g. "router0/claude-sonnet-5-5"; {@code promptId} is the prompt that did.
+   * that wrote it, e.g. "router0/claude-sonnet-5-5"; {@code prompt} is the prompt that did.
    */
   public record GeneratedQuiz(
       String question,
@@ -470,7 +477,7 @@ public class QuizGenerationService {
       int answerOptionIndex,
       String explanation,
       String generatedBy,
-      Long promptId) {
+      QuizPromptEntity prompt) {
 
     GeneratedQuiz(
         String question,
@@ -482,12 +489,13 @@ public class QuizGenerationService {
     }
 
     GeneratedQuiz withGeneratedBy(String source) {
-      return new GeneratedQuiz(question, options, answerOptionIndex, explanation, source, promptId);
+      return new GeneratedQuiz(question, options, answerOptionIndex, explanation, source, prompt);
     }
 
     /** The {@code quiz_prompts} row that wrote it; null for the built-in fallback prompt. */
-    GeneratedQuiz withPromptId(Long id) {
-      return new GeneratedQuiz(question, options, answerOptionIndex, explanation, generatedBy, id);
+    GeneratedQuiz withPrompt(QuizPromptEntity prompt) {
+      return new GeneratedQuiz(
+          question, options, answerOptionIndex, explanation, generatedBy, prompt);
     }
   }
 }

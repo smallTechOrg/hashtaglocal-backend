@@ -3,6 +3,7 @@ package org.smalltech.hashtaglocal_backend.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -10,6 +11,7 @@ import static org.mockito.Mockito.when;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -17,10 +19,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.smalltech.hashtaglocal_backend.entity.Locality;
 import org.smalltech.hashtaglocal_backend.entity.QuizEntity;
+import org.smalltech.hashtaglocal_backend.entity.UserEntity;
 import org.smalltech.hashtaglocal_backend.exception.DownstreamServiceException;
-import org.smalltech.hashtaglocal_backend.model.QuizRejectReason;
-import org.smalltech.hashtaglocal_backend.model.QuizRejectSubReason;
-import org.smalltech.hashtaglocal_backend.model.QuizStatus;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectReason;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectSubReason;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizStatus;
 import org.smalltech.hashtaglocal_backend.model.response.QueuedQuizCountData;
 import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
 import org.smalltech.hashtaglocal_backend.repository.UserRepository;
@@ -38,6 +41,13 @@ class QuizReviewServiceTest {
 
   @InjectMocks private QuizReviewService service;
 
+  private final UserEntity admin = UserEntity.builder().id(ADMIN_ID).build();
+
+  @BeforeEach
+  void adminIsKnown() {
+    lenient().when(userRepository.getReferenceById(ADMIN_ID)).thenReturn(admin);
+  }
+
   private final Locality portBlair =
       Locality.builder().id(5L).hashtag("portblair").name("Port Blair").build();
   private final Locality kargil =
@@ -53,7 +63,7 @@ class QuizReviewServiceTest {
 
     assertEquals(1, approved.size());
     assertEquals(QuizStatus.QUEUED, pending.getStatus());
-    assertEquals(ADMIN_ID, pending.getReviewedBy());
+    assertEquals(ADMIN_ID, pending.getReviewedBy().getId());
     assertEquals(QuizStatus.REJECTED, rejected.getStatus());
   }
 
@@ -68,7 +78,7 @@ class QuizReviewServiceTest {
     assertEquals(QuizStatus.REJECTED, pending.getStatus());
     assertEquals(QuizRejectReason.INACCURATE, pending.getRejectionReason());
     assertEquals("Check the river", pending.getRejectionNote());
-    assertEquals(ADMIN_ID, pending.getReviewedBy());
+    assertEquals(ADMIN_ID, pending.getReviewedBy().getId());
     assertEquals(QuizStatus.REJECTED, rejected.getStatus());
     // A replacement is generated for the same locality.
     verify(quizGenerationService).generatePendingQuiz(portBlair);

@@ -1,4 +1,4 @@
-package org.smalltech.hashtaglocal_backend.model;
+package org.smalltech.hashtaglocal_backend.model.enums;
 
 /** What a row in {@code quiz_prompts} is used for. */
 public enum QuizPromptType {

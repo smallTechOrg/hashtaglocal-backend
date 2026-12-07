@@ -2,13 +2,16 @@ package org.smalltech.hashtaglocal_backend.entity;
 
 import com.vladmihalcea.hibernate.type.json.JsonType;
 import jakarta.persistence.*;
+import java.time.LocalDateTime;
 import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.Type;
-import org.smalltech.hashtaglocal_backend.model.QuizPromptType;
+import org.hibernate.annotations.UpdateTimestamp;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizPromptType;
 
 /**
  * One version of a quiz prompt. Rows that share a {@code key} are versions of the same prompt;
@@ -32,7 +35,12 @@ public class QuizPromptEntity {
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
 
-  /** Stays the same across the versions of one prompt, e.g. "A" or "evaluation". */
+  /**
+   * Stays the same across the versions of one prompt, e.g. "A" or "evaluation". At most one version
+   * of a key is active: the unique index {@code uq_quiz_prompts_active_key} on {@code key} where
+   * {@code is_active} (migration V7). It is partial on purpose: a plain unique on {@code (key,
+   * is_active)} would also allow only one inactive version, so a prompt could be edited once.
+   */
   @Column(name = "key", nullable = false, length = 30)
   private String key;
 
@@ -62,6 +70,20 @@ public class QuizPromptEntity {
   @Builder.Default
   private boolean active = true;
 
-  @Column(name = "created_by")
-  private Long createdBy;
+  /** The admin who saved this version. */
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "created_by")
+  private UserEntity createdBy;
+
+  @CreationTimestamp
+  @Column(
+      name = "created_at",
+      nullable = false,
+      updatable = false,
+      columnDefinition = "timestamp default now()")
+  private LocalDateTime createdAt;
+
+  @UpdateTimestamp
+  @Column(name = "updated_at", nullable = false, columnDefinition = "timestamp default now()")
+  private LocalDateTime updatedAt;
 }

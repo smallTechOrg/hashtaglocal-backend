@@ -7,8 +7,9 @@
 -- 2. quizzes.quiz_prompt_id: which prompt version wrote the quiz. The evaluator's rejections are
 --    saved as REJECTED with no reviewed_by, which is how they are told apart from admin rejections.
 -- 3. quizzes.rejection_sub_reason: the detail an admin picks behind a rejection reason.
--- 4. rejection_reason also allows NOT_RELEVANT and GUESSABLE, which the evaluator sets.
--- 5. The starting prompts.
+-- 4. The evaluator rejects as INACCURATE or LOW_QUALITY (relevance and guessability are quality).
+-- 5. created_at and updated_at on quiz_prompts, and updated_at on quizzes.
+-- 6. The starting prompts.
 --
 -- Safe to re-run; Hibernate (ddl-auto: update) creates the same table and columns where Flyway is
 -- off, but not the seed rows, indexes or check constraints below. Backwards compatible: the
@@ -24,8 +25,14 @@ CREATE TABLE IF NOT EXISTS quiz_prompts (
     prompt_text TEXT        NOT NULL,
     topics      JSONB,
     is_active   BOOLEAN     NOT NULL DEFAULT TRUE,
-    created_by  BIGINT
+    created_by  BIGINT,
+    created_at  TIMESTAMP   NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMP   NOT NULL DEFAULT now()
 );
+
+-- For a table Hibernate created before these columns existed.
+ALTER TABLE quiz_prompts ADD COLUMN IF NOT EXISTS created_at TIMESTAMP NOT NULL DEFAULT now();
+ALTER TABLE quiz_prompts ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP NOT NULL DEFAULT now();
 
 ALTER TABLE quiz_prompts DROP CONSTRAINT IF EXISTS quiz_prompts_key_version_key;
 ALTER TABLE quiz_prompts ADD CONSTRAINT quiz_prompts_key_version_key UNIQUE (key, version);
@@ -40,14 +47,23 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_quiz_prompts_active_key ON quiz_prompts (ke
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS quiz_prompt_id BIGINT REFERENCES quiz_prompts (id);
 ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS rejection_sub_reason VARCHAR(40);
 
+-- An existing quiz starts with its last review time, or its creation time.
+ALTER TABLE quizzes ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP;
+UPDATE quizzes SET updated_at = COALESCE(reviewed_at, created_at, now()) WHERE updated_at IS NULL;
+ALTER TABLE quizzes ALTER COLUMN updated_at SET DEFAULT now();
+ALTER TABLE quizzes ALTER COLUMN updated_at SET NOT NULL;
+
 CREATE INDEX IF NOT EXISTS idx_quizzes_quiz_prompt ON quizzes (quiz_prompt_id);
 CREATE INDEX IF NOT EXISTS idx_quizzes_locality_created ON quizzes (locality_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_quizzes_status ON quizzes (status);
 
+UPDATE quizzes SET rejection_reason = 'LOW_QUALITY'
+WHERE rejection_reason IN ('NOT_RELEVANT', 'GUESSABLE');
+
 ALTER TABLE quizzes DROP CONSTRAINT IF EXISTS quizzes_rejection_reason_check;
 ALTER TABLE quizzes ADD CONSTRAINT quizzes_rejection_reason_check
     CHECK (rejection_reason IS NULL OR rejection_reason IN
-        ('INACCURATE', 'NOT_LOCAL', 'LOW_QUALITY', 'DUPLICATE', 'OTHER', 'NOT_RELEVANT', 'GUESSABLE'));
+        ('INACCURATE', 'NOT_LOCAL', 'LOW_QUALITY', 'DUPLICATE', 'OTHER'));
 
 ALTER TABLE quizzes DROP CONSTRAINT IF EXISTS quizzes_rejection_sub_reason_check;
 ALTER TABLE quizzes ADD CONSTRAINT quizzes_rejection_sub_reason_check
@@ -166,6 +182,7 @@ This is the quiz:
 
 Reply with ONLY a JSON object, no other text, in this shape:
 {"is_evaluation_passed": true, "rejection_reason": null}
-When it fails, rejection_reason is one of: INACCURATE, NOT_RELEVANT, LOW_QUALITY, GUESSABLE.
+When it fails, rejection_reason is INACCURATE, or LOW_QUALITY for anything else (not relevant,
+not interesting, or guessable).
 $prompt$, NULL)
 ON CONFLICT (key, version) DO NOTHING;

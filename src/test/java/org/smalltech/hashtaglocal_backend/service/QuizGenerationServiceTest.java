@@ -30,9 +30,9 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.smalltech.hashtaglocal_backend.entity.Locality;
 import org.smalltech.hashtaglocal_backend.entity.QuizEntity;
 import org.smalltech.hashtaglocal_backend.entity.QuizPromptEntity;
-import org.smalltech.hashtaglocal_backend.model.QuizPromptType;
-import org.smalltech.hashtaglocal_backend.model.QuizRejectReason;
-import org.smalltech.hashtaglocal_backend.model.QuizStatus;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizPromptType;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectReason;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizStatus;
 import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
 import org.smalltech.hashtaglocal_backend.service.ai.AiClient;
 import org.smalltech.hashtaglocal_backend.service.ai.AiClient.AiCompletion;
@@ -199,6 +199,23 @@ class QuizGenerationServiceTest {
   }
 
   @Test
+  void relevanceAndGuessabilityAreSavedAsLowQuality() {
+    when(aiClient.complete(startsWith(GEN), anyInt())).thenReturn(reply(GOOD_REPLY));
+    when(aiClient.complete(startsWith(EVAL), anyInt()))
+        .thenReturn(
+            reply("{\"is_evaluation_passed\": false, \"rejection_reason\": \"GUESSABLE\"}"),
+            reply("{\"is_evaluation_passed\": false, \"rejection_reason\": \"NOT_RELEVANT\"}"),
+            reply(BAD_VERDICT));
+
+    service.generatePendingQuiz(portBlair);
+
+    List<QuizEntity> saved = savedQuizzes(QuizGenerationService.MAX_ATTEMPTS);
+    assertEquals(QuizRejectReason.LOW_QUALITY, saved.get(0).getRejectionReason());
+    assertEquals(QuizRejectReason.LOW_QUALITY, saved.get(1).getRejectionReason());
+    assertEquals(null, saved.get(0).getRejectionNote());
+  }
+
+  @Test
   void quizzesAreStampedWithThePromptThatWroteThem() {
     QuizPromptEntity prompt = generatorPrompt(7L, "Write for {locality}.\n{existingQuizzes}");
     when(quizPromptService.pickGenerator()).thenReturn(Optional.of(prompt));
@@ -208,7 +225,7 @@ class QuizGenerationServiceTest {
 
     QuizEntity saved = service.generatePendingQuiz(portBlair).orElseThrow();
 
-    assertEquals(7L, saved.getQuizPromptId());
+    assertEquals(7L, saved.getQuizPrompt().getId());
     assertEquals(QuizStatus.PENDING, saved.getStatus());
   }
 
@@ -226,8 +243,8 @@ class QuizGenerationServiceTest {
 
     QuizEntity saved = service.generatePendingQuiz(portBlair).orElseThrow();
 
-    assertEquals(2L, saved.getQuizPromptId());
-    assertEquals(1L, savedQuizzes(2).get(0).getQuizPromptId());
+    assertEquals(2L, saved.getQuizPrompt().getId());
+    assertEquals(1L, savedQuizzes(2).get(0).getQuizPrompt().getId());
   }
 
   @Test
@@ -392,7 +409,7 @@ class QuizGenerationServiceTest {
     assertTrue(prompt.contains("related to the locality Port Blair"));
     assertTrue(prompt.contains("Accuracy."));
     assertTrue(prompt.contains("Not guessable."));
-    assertTrue(prompt.contains("GUESSABLE"));
+    assertTrue(prompt.contains("LOW_QUALITY"));
     assertTrue(prompt.contains("Question: Which river flows through Port Blair?"));
     assertTrue(prompt.contains("4. None of these"));
     assertFalse(prompt.contains("Non-Duplicate"));

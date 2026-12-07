@@ -12,9 +12,9 @@ import org.smalltech.hashtaglocal_backend.entity.Locality;
 import org.smalltech.hashtaglocal_backend.entity.QuizEntity;
 import org.smalltech.hashtaglocal_backend.exception.DownstreamServiceException;
 import org.smalltech.hashtaglocal_backend.mapper.BulletinViewMapper;
-import org.smalltech.hashtaglocal_backend.model.QuizRejectReason;
-import org.smalltech.hashtaglocal_backend.model.QuizRejectSubReason;
-import org.smalltech.hashtaglocal_backend.model.QuizStatus;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectReason;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectSubReason;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizStatus;
 import org.smalltech.hashtaglocal_backend.model.response.AdminQuizData;
 import org.smalltech.hashtaglocal_backend.model.response.QueuedQuizCountData;
 import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
@@ -194,8 +194,8 @@ public class QuizReviewService {
     return toData(quiz);
   }
 
-  private static void review(QuizEntity quiz, Long adminUserId, LocalDateTime at) {
-    quiz.setReviewedBy(adminUserId);
+  private void review(QuizEntity quiz, Long adminUserId, LocalDateTime at) {
+    quiz.setReviewedBy(userRepository.getReferenceById(adminUserId));
     quiz.setReviewedAt(at);
   }
 
@@ -215,7 +215,7 @@ public class QuizReviewService {
         .rejectionReason(quiz.getRejectionReason())
         .rejectionSubReason(quiz.getRejectionSubReason())
         .rejectionNote(quiz.getRejectionNote())
-        .reviewedBy(quiz.getReviewedBy())
+        .reviewedBy(quiz.getReviewedBy() == null ? null : quiz.getReviewedBy().getId())
         .reviewedAt(quiz.getReviewedAt())
         .build();
   }
