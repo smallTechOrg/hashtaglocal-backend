@@ -22,6 +22,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.smalltech.hashtaglocal_backend.dto.LinkComplaintRequestDTO;
 import org.smalltech.hashtaglocal_backend.dto.ReportComplaintRequestDTO;
 import org.smalltech.hashtaglocal_backend.dto.ReportComplaintResponseDTO;
 import org.smalltech.hashtaglocal_backend.entity.GovPortalEntity;
@@ -460,6 +461,50 @@ class PortalComplaintReportingServiceTest {
             "Debris Removal \\/ Construction Material ",
             ReportComplaintRequestDTO.Auth.builder().username("u").password("p").build()));
     server.verify();
+  }
+
+  @Test
+  void aComplaintFiledByHandIsStoredWithoutCallingThePortal() {
+    ReportComplaintResponseDTO response = service.linkComplaint(42L, 1L, link(" 21319804 "));
+
+    assertThat(response.getTrackingId()).isEqualTo(21319804L);
+    ArgumentCaptor<GovPortalEntity> saved = ArgumentCaptor.forClass(GovPortalEntity.class);
+    verify(govPortalRepository).save(saved.capture());
+    assertThat(saved.getValue().getIssueEntity()).isSameAs(issue);
+    assertThat(saved.getValue().getTrackingId()).isEqualTo("21319804");
+    assertThat(saved.getValue().getPortal()).isEqualTo(PortalEnum.SMARTONEBLR);
+    assertThat(saved.getValue().getStatus()).isEqualTo("OPEN");
+    server.verify();
+  }
+
+  @Test
+  void linkingAComplaintTheIssueHasChangesNothing() {
+    when(govPortalRepository.findByIssueEntityId(42L))
+        .thenReturn(List.of(GovPortalEntity.builder().trackingId("21319804").build()));
+
+    assertThat(service.linkComplaint(42L, 1L, link("21319804")).getTrackingId())
+        .isEqualTo(21319804L);
+    verify(govPortalRepository, never()).save(any());
+  }
+
+  @Test
+  void aLinkNeedsAnIssueThatExistsAndAKnownPortal() {
+    assertThatThrownBy(() -> service.linkComplaint(99L, 1L, link("21319804")))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("Issue not found");
+    assertThatThrownBy(
+            () ->
+                service.linkComplaint(
+                    42L,
+                    1L,
+                    LinkComplaintRequestDTO.builder().portal("NOPE").trackingId("1").build()))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("Unsupported portal");
+    verify(govPortalRepository, never()).save(any());
+  }
+
+  private static LinkComplaintRequestDTO link(String trackingId) {
+    return LinkComplaintRequestDTO.builder().portal("SMARTONEBLR").trackingId(trackingId).build();
   }
 
   @Test

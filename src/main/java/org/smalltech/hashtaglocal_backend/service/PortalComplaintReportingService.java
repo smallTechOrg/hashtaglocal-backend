@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.locationtech.jts.geom.Point;
+import org.smalltech.hashtaglocal_backend.dto.LinkComplaintRequestDTO;
 import org.smalltech.hashtaglocal_backend.dto.ReportComplaintRequestDTO;
 import org.smalltech.hashtaglocal_backend.dto.ReportComplaintResponseDTO;
 import org.smalltech.hashtaglocal_backend.entity.GovPortalEntity;
@@ -174,8 +175,28 @@ public class PortalComplaintReportingService {
       log.info("Complaint for issue {} was already filed: tracking id {}", issueId, trackingId);
     }
 
-    persistPortalIssue(issueId, adminUserId, request, trackingId);
+    persistPortalIssue(
+        issueId, adminUserId, resolvePortal(request.getContext().getPortal()), trackingId);
 
+    return ReportComplaintResponseDTO.builder().trackingId(trackingId).build();
+  }
+
+  /**
+   * Stores a complaint that was filed by hand on the portal (not through this API) against an
+   * issue. Nothing is sent to the portal: the tracking job reads its status like any other. Linking
+   * a complaint the issue already has changes nothing.
+   */
+  public ReportComplaintResponseDTO linkComplaint(
+      Long issueId, Long adminUserId, LinkComplaintRequestDTO request) {
+    if (issueId == null) {
+      throw new IllegalArgumentException("Query parameter issue_id is required");
+    }
+    if (adminUserId == null) {
+      throw new IllegalArgumentException("Authenticated admin user is required");
+    }
+    Long trackingId = Long.parseLong(request.getTrackingId().trim());
+    persistPortalIssue(issueId, adminUserId, resolvePortal(request.getPortal()), trackingId);
+    log.info("Admin {} linked complaint {} to issue {}", adminUserId, trackingId, issueId);
     return ReportComplaintResponseDTO.builder().trackingId(trackingId).build();
   }
 
@@ -305,7 +326,7 @@ public class PortalComplaintReportingService {
 
   @Transactional
   private void persistPortalIssue(
-      Long issueId, Long adminUserId, ReportComplaintRequestDTO request, Long trackingId) {
+      Long issueId, Long adminUserId, PortalEnum portal, Long trackingId) {
     userRepository
         .findById(adminUserId)
         .orElseThrow(() -> new IllegalArgumentException("Admin user not found: " + adminUserId));
@@ -328,7 +349,7 @@ public class PortalComplaintReportingService {
         GovPortalEntity.builder()
             .issueEntity(issue)
             .trackingId(tracking)
-            .portal(resolvePortal(request.getContext().getPortal()))
+            .portal(portal)
             .url(resolvePortalUrl())
             .status(INITIAL_PORTAL_STATUS)
             .build();
