@@ -111,7 +111,8 @@ variables (`NAME`, with `NAME_STAGING` / `NAME_PRODUCTION` overrides); see [infr
 - **One-click BBMP reports** (Ops Review page, Bengaluru only): `GET /admin/portal/report_issue/draft` has the AI
   (router0) pick the category and sub-category from the issue's photos and write a description, and the report
   files with the #local portal login stored on the server (`BBMP_USERNAME`, and `BBMP_PASSWORD` from Secret
-  Manager; see [BBMP login](infra/cloud-run.md#bbmp-login)). A login typed in the Ops form wins over it.
+  Manager; see [BBMP login](infra/cloud-run.md#bbmp-login)). A login in the request's `context.auth` wins over
+  it; the Ops page sends none. The draft's shape is in [report_complaint.md](report_complaint.md).
 - **Migrations** use Flyway (`src/main/resources/db/migration`, enabled with `FLYWAY_ENABLED=true`, which the
   deploy sets). See the [migration rules](src/main/resources/db/migration/README.md).
 - The older VM-based deployment is described in [infra/deployment.md](infra/deployment.md).

@@ -4,7 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
-import org.smalltech.hashtaglocal_backend.dto.BbmpReportDraftDTO;
+import org.smalltech.hashtaglocal_backend.dto.PortalReportDraftDTO;
 import org.smalltech.hashtaglocal_backend.model.NewAPIResponse;
 import org.smalltech.hashtaglocal_backend.service.bbmp.BbmpReportDraftService;
 import org.springframework.http.ResponseEntity;
@@ -30,16 +30,19 @@ public class GovPortalAdminController {
 
   @GetMapping("/report_issue/draft")
   @Operation(
-      summary = "Draft a BBMP complaint for an issue",
+      summary = "Draft a gov portal complaint for an issue",
       description =
-          "The AI (router0) picks the portal category and sub-category from the issue's photos"
-              + " and text, and writes a description when the issue has none the portal accepts"
-              + " (letters and spaces only). Nothing is filed. When the AI is off or its pick is"
-              + " not on the portal, category and sub_category are null and ai_error says why."
-              + " login_configured tells whether a BBMP login is stored on the server.")
-  public ResponseEntity<NewAPIResponse<BbmpReportDraftDTO>> draft(
+          "portal names the portal the issue goes to, and so the shape of draft: each portal has"
+              + " its own form. Today it is always SMARTONEBLR, whose draft has category,"
+              + " sub_category and description. The AI (router0) picks the category and"
+              + " sub-category from the issue's photos and text, and writes a description when"
+              + " the issue has none the portal accepts (letters and spaces only). Nothing is"
+              + " filed. The draft fails with the usual error body when the AI is off (503"
+              + " AI_UNAVAILABLE), or fails, gives no usable answer, or picks a category or"
+              + " sub-category that is not on the portal's list (502 AI_PROVIDER_ERROR).")
+  public ResponseEntity<NewAPIResponse<PortalReportDraftDTO>> draft(
       @RequestParam("issue_id") Long issueId) {
     return ResponseEntity.ok(
-        NewAPIResponse.<BbmpReportDraftDTO>builder().data(draftService.draft(issueId)).build());
+        NewAPIResponse.<PortalReportDraftDTO>builder().data(draftService.draft(issueId)).build());
   }
 }

@@ -55,7 +55,7 @@ public class PortalComplaintReportingService {
       "The complaint may have been filed; check the portal before retrying. If it filed nothing,"
           + " retry with force";
   static final String MSG_NO_LOGIN =
-      "No BBMP login is stored on the server (BBMP_USERNAME, BBMP_PASSWORD); enter one under Edit";
+      "No BBMP login is stored on the server: set BBMP_USERNAME and BBMP_PASSWORD";
   static final String MSG_HALF_LOGIN =
       "Enter both the BBMP username and password, or neither to use the stored login";
 

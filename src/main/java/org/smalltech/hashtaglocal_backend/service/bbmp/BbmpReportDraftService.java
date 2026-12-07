@@ -8,10 +8,12 @@ import java.util.List;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.dto.BbmpReportDraftDTO;
+import org.smalltech.hashtaglocal_backend.dto.PortalReportDraftDTO;
 import org.smalltech.hashtaglocal_backend.entity.IssueActionEntity;
 import org.smalltech.hashtaglocal_backend.entity.IssueEntity;
 import org.smalltech.hashtaglocal_backend.model.IssueActionApprovalStatus;
 import org.smalltech.hashtaglocal_backend.model.MediaTypeModel;
+import org.smalltech.hashtaglocal_backend.model.PortalEnum;
 import org.smalltech.hashtaglocal_backend.repository.IssueActionRepository;
 import org.smalltech.hashtaglocal_backend.repository.IssueRepository;
 import org.smalltech.hashtaglocal_backend.service.GCSService;
@@ -31,8 +33,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * picks the category and sub-category from the issue's photos and text, and writes a description.
  * The issue's own description is used when it has one the portal accepts; the AI's otherwise.
  *
- * <p>Never fails on the AI: when it is off or its answer is unusable, the draft comes back without
- * a category and with {@code ai_error}, and the reviewer picks one by hand.
+ * <p>The draft fails ({@link AiProviderException}: 503 when the AI is off, else 502) when the AI
+ * fails, gives no usable answer, or picks a category or sub-category that is not on the portal's
+ * list.
  */
 @Service
 @Slf4j
@@ -80,7 +83,6 @@ public class BbmpReportDraftService {
   private final GCSService gcsService;
   private final AiClient ai;
   private final BbmpCategories categories;
-  private final BbmpLoginProperties storedLogin;
   private final ObjectMapper objectMapper;
   private final TransactionOperations transactions;
 
@@ -91,7 +93,6 @@ public class BbmpReportDraftService {
       GCSService gcsService,
       AiClient ai,
       BbmpCategories categories,
-      BbmpLoginProperties storedLogin,
       ObjectMapper objectMapper,
       PlatformTransactionManager transactionManager) {
     this(
@@ -100,7 +101,6 @@ public class BbmpReportDraftService {
         gcsService,
         ai,
         categories,
-        storedLogin,
         objectMapper,
         readOnly(transactionManager));
   }
@@ -111,7 +111,6 @@ public class BbmpReportDraftService {
       GCSService gcsService,
       AiClient ai,
       BbmpCategories categories,
-      BbmpLoginProperties storedLogin,
       ObjectMapper objectMapper,
       TransactionOperations transactions) {
     this.issueRepository = issueRepository;
@@ -119,7 +118,6 @@ public class BbmpReportDraftService {
     this.gcsService = gcsService;
     this.ai = ai;
     this.categories = categories;
-    this.storedLogin = storedLogin;
     this.objectMapper = objectMapper;
     this.transactions = transactions;
   }
@@ -131,60 +129,62 @@ public class BbmpReportDraftService {
   }
 
   /** What the AI answered, before it is checked against the category list. */
-  record AiAnswer(String category, String subCategory, String description, String generatedBy) {}
+  record AiAnswer(String category, String subCategory, String description) {}
 
   /** What the draft is made from, read from the database before the AI is asked. */
   record IssueFacts(String description, AiRequest request) {}
 
-  public BbmpReportDraftDTO draft(Long issueId) {
+  public PortalReportDraftDTO draft(Long issueId) {
     if (issueId == null) {
       throw new IllegalArgumentException("Query parameter issue_id is required");
     }
     // A short read; the AI call (up to a minute, twice) then holds no database connection.
     IssueFacts facts = transactions.execute(status -> facts(issueId));
-
     String issueDescription = facts.description();
-    BbmpReportDraftDTO.BbmpReportDraftDTOBuilder draft =
-        BbmpReportDraftDTO.builder()
-            .description(issueDescription)
-            .descriptionSource(issueDescription == null ? null : BbmpReportDraftDTO.FROM_ISSUE)
-            .loginConfigured(storedLogin.isConfigured());
 
     AiAnswer answer;
     try {
-      answer = ask(facts.request()).orElse(null);
+      answer =
+          ask(facts.request())
+              .orElseThrow(
+                  () ->
+                      new AiProviderException(
+                          "The AI gave no usable answer; pick the category by hand",
+                          AiFailure.INVALID_RESPONSE));
     } catch (AiProviderException e) {
       log.warn("BBMP draft for issue {}: AI failed: {}", issueId, e.getMessage());
-      return draft.aiError(e.getMessage()).build();
-    }
-    if (answer == null) {
-      return draft.aiError("The AI gave no usable answer; pick the category by hand").build();
+      throw e;
     }
 
-    draft.generatedBy(answer.generatedBy());
-    if (issueDescription == null) {
-      String aiDescription =
-          PortalComplaintReportingService.portalDescription(answer.description());
-      draft
-          .description(aiDescription)
-          .descriptionSource(aiDescription == null ? null : BbmpReportDraftDTO.FROM_AI);
-    }
+    String description =
+        issueDescription != null
+            ? issueDescription
+            : PortalComplaintReportingService.portalDescription(answer.description());
 
+    // The pick must be on the portal's list; if the portal still refuses it, the report fails
     Optional<BbmpCategories.Pick> pick = categories.find(answer.category(), answer.subCategory());
-    if (pick.isEmpty()) {
-      log.info(
-          "BBMP draft for issue {}: AI category '{}' is not in the list",
-          issueId,
-          answer.category());
-      return draft
-          .aiError("The AI picked a category that is not on the portal; pick one by hand")
-          .build();
+    if (pick.isEmpty() || pick.get().subCategory() == null) {
+      String message =
+          String.format(
+              "The AI picked '%s > %s', which is not on the portal; pick one by hand",
+              answer.category(), answer.subCategory());
+      log.warn("BBMP draft for issue {}: {}", issueId, message);
+      throw new AiProviderException(message, AiFailure.INVALID_RESPONSE);
     }
-    draft.category(pick.get().category()).subCategory(pick.get().subCategory());
-    if (pick.get().subCategory() == null) {
-      draft.aiError("The AI picked a sub-category that is not on the portal; pick one by hand");
-    }
-    return draft.build();
+    return result(pick.get().category(), pick.get().subCategory(), description);
+  }
+
+  private static PortalReportDraftDTO result(
+      String category, String subCategory, String description) {
+    return PortalReportDraftDTO.builder()
+        .portal(PortalEnum.SMARTONEBLR)
+        .draft(
+            BbmpReportDraftDTO.builder()
+                .category(category)
+                .subCategory(subCategory)
+                .description(description)
+                .build())
+        .build();
   }
 
   private IssueFacts facts(Long issueId) {
@@ -233,8 +233,7 @@ public class BbmpReportDraftService {
           new AiAnswer(
               textOrNull(json, "category"),
               textOrNull(json, "sub_category"),
-              textOrNull(json, "description"),
-              reply.generatedBy()));
+              textOrNull(json, "description")));
     } catch (Exception e) {
       return Optional.empty();
     }

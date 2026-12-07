@@ -17,11 +17,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.smalltech.hashtaglocal_backend.dto.BbmpReportDraftDTO;
+import org.smalltech.hashtaglocal_backend.dto.PortalReportDraftDTO;
 import org.smalltech.hashtaglocal_backend.entity.IssueActionEntity;
 import org.smalltech.hashtaglocal_backend.entity.IssueEntity;
 import org.smalltech.hashtaglocal_backend.entity.MediaEntity;
 import org.smalltech.hashtaglocal_backend.model.IssueTypeModel;
 import org.smalltech.hashtaglocal_backend.model.MediaTypeModel;
+import org.smalltech.hashtaglocal_backend.model.PortalEnum;
 import org.smalltech.hashtaglocal_backend.repository.IssueActionRepository;
 import org.smalltech.hashtaglocal_backend.repository.IssueRepository;
 import org.smalltech.hashtaglocal_backend.service.GCSService;
@@ -39,7 +41,6 @@ class BbmpReportDraftServiceTest {
   private IssueRepository issues;
   private IssueActionRepository actions;
   private AiClient ai;
-  private BbmpLoginProperties storedLogin;
   private BbmpReportDraftService service;
   private IssueEntity issue;
 
@@ -49,7 +50,6 @@ class BbmpReportDraftServiceTest {
     actions = mock(IssueActionRepository.class);
     GCSService gcs = mock(GCSService.class);
     ai = mock(AiClient.class);
-    storedLogin = new BbmpLoginProperties();
     when(gcs.generateOptimisedUrl(any())).thenAnswer(i -> "https://signed/" + i.getArgument(0));
 
     issue =
@@ -74,7 +74,6 @@ class BbmpReportDraftServiceTest {
             gcs,
             ai,
             new BbmpCategories(),
-            storedLogin,
             new ObjectMapper(),
             TransactionOperations.withoutTransaction());
   }
@@ -102,19 +101,15 @@ class BbmpReportDraftServiceTest {
     aiAnswers(
         "{\"category\": \"road maintenance(engg)\", \"sub_category\": \"Potholes\","
             + " \"description\": \"A deep pothole on the road\"}");
-    storedLogin.setUsername("u");
-    storedLogin.setPassword("p");
 
-    BbmpReportDraftDTO draft = service.draft(7L);
+    PortalReportDraftDTO result = service.draft(7L);
 
+    assertThat(result.getPortal()).isEqualTo(PortalEnum.SMARTONEBLR);
+    BbmpReportDraftDTO draft = result.getDraft();
     assertThat(draft.getCategory()).isEqualTo("Road Maintenance(Engg)");
     assertThat(draft.getSubCategory()).isEqualTo("Potholes");
     // The reporter's own words, cleaned for the portal; the AI's description is not needed.
     assertThat(draft.getDescription()).isEqualTo("Huge pothole near bus stop");
-    assertThat(draft.getDescriptionSource()).isEqualTo(BbmpReportDraftDTO.FROM_ISSUE);
-    assertThat(draft.getGeneratedBy()).isEqualTo(MODEL);
-    assertThat(draft.getAiError()).isNull();
-    assertThat(draft.isLoginConfigured()).isTrue();
   }
 
   @Test
@@ -140,57 +135,46 @@ class BbmpReportDraftServiceTest {
         "{\"category\": \"Solid Waste (Garbage) Related\", \"sub_category\": \"Garbage dump\","
             + " \"description\": \"Garbage dumped on the footpath, 2 bags.\"}");
 
-    BbmpReportDraftDTO draft = service.draft(7L);
+    BbmpReportDraftDTO draft = service.draft(7L).getDraft();
 
     assertThat(draft.getCategory()).isEqualTo("Solid Waste (Garbage) Related");
     assertThat(draft.getSubCategory()).isEqualTo("Garbage dump");
     assertThat(draft.getDescription()).isEqualTo("Garbage dumped on the footpath bags");
-    assertThat(draft.getDescriptionSource()).isEqualTo(BbmpReportDraftDTO.FROM_AI);
   }
 
   @Test
-  void aCategoryNotOnThePortalIsLeftForTheReviewer() {
+  void aCategoryNotOnThePortalFailsTheDraft() {
     aiAnswers("{\"category\": \"Roads\", \"sub_category\": \"Potholes\"}");
 
-    BbmpReportDraftDTO draft = service.draft(7L);
-
-    assertThat(draft.getCategory()).isNull();
-    assertThat(draft.getSubCategory()).isNull();
-    assertThat(draft.getAiError()).contains("not on the portal");
-    assertThat(draft.getDescription()).isEqualTo("Huge pothole near bus stop");
+    assertThatThrownBy(() -> service.draft(7L))
+        .isInstanceOf(AiProviderException.class)
+        .hasMessageContaining("'Roads > Potholes', which is not on the portal");
   }
 
   @Test
-  void aSubCategoryNotOnThePortalKeepsTheCategory() {
+  void aSubCategoryNotOnThePortalFailsTheDraft() {
     aiAnswers("{\"category\": \"Electrical\", \"sub_category\": \"Broken bench\"}");
 
-    BbmpReportDraftDTO draft = service.draft(7L);
-
-    assertThat(draft.getCategory()).isEqualTo("Electrical");
-    assertThat(draft.getSubCategory()).isNull();
-    assertThat(draft.getAiError()).contains("sub-category");
+    assertThatThrownBy(() -> service.draft(7L))
+        .isInstanceOf(AiProviderException.class)
+        .hasMessageContaining("'Electrical > Broken bench', which is not on the portal");
   }
 
   @Test
-  void anUnreadableAnswerIsLeftForTheReviewer() {
+  void anUnreadableAnswerFailsTheDraft() {
     aiAnswers("I think it is a pothole.");
 
-    BbmpReportDraftDTO draft = service.draft(7L);
-
-    assertThat(draft.getCategory()).isNull();
-    assertThat(draft.getAiError()).contains("no usable answer");
+    assertThatThrownBy(() -> service.draft(7L))
+        .isInstanceOf(AiProviderException.class)
+        .hasMessageContaining("no usable answer");
   }
 
   @Test
-  void whenAiIsOffTheDraftSaysSo() {
-    when(ai.complete(any(AiRequest.class))).thenThrow(AiProviderException.notConfigured());
+  void whenAiIsOffTheDraftFails() {
+    AiProviderException off = AiProviderException.notConfigured();
+    when(ai.complete(any(AiRequest.class))).thenThrow(off);
 
-    BbmpReportDraftDTO draft = service.draft(7L);
-
-    assertThat(draft.getCategory()).isNull();
-    assertThat(draft.getAiError()).isNotBlank();
-    assertThat(draft.getDescription()).isEqualTo("Huge pothole near bus stop");
-    assertThat(draft.isLoginConfigured()).isFalse();
+    assertThatThrownBy(() -> service.draft(7L)).isSameAs(off);
   }
 
   @Test
@@ -203,9 +187,7 @@ class BbmpReportDraftServiceTest {
                     "{\"category\": \"Road Maintenance(Engg)\", \"sub_category\": \"Potholes\"}",
                     MODEL)));
 
-    BbmpReportDraftDTO draft = service.draft(7L);
-
-    assertThat(draft.getCategory()).isEqualTo("Road Maintenance(Engg)");
+    assertThat(service.draft(7L).getDraft().getCategory()).isEqualTo("Road Maintenance(Engg)");
     ArgumentCaptor<AiRequest> requests = ArgumentCaptor.forClass(AiRequest.class);
     verify(ai, times(2)).complete(requests.capture());
     assertThat(requests.getAllValues().get(0).hasImages()).isTrue();

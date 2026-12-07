@@ -1,5 +1,6 @@
 package org.smalltech.hashtaglocal_backend.controller;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -14,11 +15,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.smalltech.hashtaglocal_backend.config.SecurityConfig;
 import org.smalltech.hashtaglocal_backend.dto.BbmpReportDraftDTO;
+import org.smalltech.hashtaglocal_backend.dto.PortalReportDraftDTO;
 import org.smalltech.hashtaglocal_backend.entity.UserAuthSessionEntity;
 import org.smalltech.hashtaglocal_backend.entity.UserEntity;
+import org.smalltech.hashtaglocal_backend.model.PortalEnum;
 import org.smalltech.hashtaglocal_backend.model.UserRole;
 import org.smalltech.hashtaglocal_backend.repository.UserAuthSessionRepository;
 import org.smalltech.hashtaglocal_backend.security.AccessTokenAuthFilter;
+import org.smalltech.hashtaglocal_backend.service.ai.AiProviderException;
 import org.smalltech.hashtaglocal_backend.service.bbmp.BbmpReportDraftService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -26,10 +30,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
-/**
- * The BBMP draft calls the AI, so only admins may ask for one; the response never carries the
- * stored portal login, only whether there is one.
- */
+/** The gov portal draft calls the AI, so only admins may ask for one. */
 @WebMvcTest(GovPortalAdminController.class)
 @Import({SecurityConfig.class, AccessTokenAuthFilter.class})
 class GovPortalAdminControllerSecurityTest {
@@ -46,12 +47,14 @@ class GovPortalAdminControllerSecurityTest {
     session("user-token", 2L, UserRole.USER);
     when(service.draft(7L))
         .thenReturn(
-            BbmpReportDraftDTO.builder()
-                .category("Road Maintenance(Engg)")
-                .subCategory("Potholes")
-                .description("Huge pothole")
-                .descriptionSource(BbmpReportDraftDTO.FROM_ISSUE)
-                .loginConfigured(true)
+            PortalReportDraftDTO.builder()
+                .portal(PortalEnum.SMARTONEBLR)
+                .draft(
+                    BbmpReportDraftDTO.builder()
+                        .category("Road Maintenance(Engg)")
+                        .subCategory("Potholes")
+                        .description("Huge pothole")
+                        .build())
                 .build());
   }
 
@@ -72,12 +75,22 @@ class GovPortalAdminControllerSecurityTest {
   void adminsGetTheDraftInSnakeCase() throws Exception {
     mvc.perform(get(DRAFT).header("Authorization", "Bearer admin-token"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$.data.category").value("Road Maintenance(Engg)"))
-        .andExpect(jsonPath("$.data.sub_category").value("Potholes"))
-        .andExpect(jsonPath("$.data.description_source").value("ISSUE"))
-        .andExpect(jsonPath("$.data.login_configured").value(true))
-        .andExpect(jsonPath("$.data.username").doesNotExist())
-        .andExpect(jsonPath("$.data.password").doesNotExist());
+        .andExpect(jsonPath("$.data.portal").value("SMARTONEBLR"))
+        .andExpect(jsonPath("$.data.draft.category").value("Road Maintenance(Engg)"))
+        .andExpect(jsonPath("$.data.draft.sub_category").value("Potholes"))
+        .andExpect(jsonPath("$.data.draft.description").value("Huge pothole"))
+        .andExpect(jsonPath("$.error").doesNotExist());
+  }
+
+  @Test
+  void aFailedDraftIsAnErrorWithoutData() throws Exception {
+    when(service.draft(7L)).thenThrow(AiProviderException.notConfigured());
+
+    mvc.perform(get(DRAFT).header("Authorization", "Bearer admin-token"))
+        .andExpect(status().isServiceUnavailable())
+        .andExpect(jsonPath("$.error.message").value(containsString("router0")))
+        .andExpect(jsonPath("$.error.errors[0].type").value("AI_UNAVAILABLE"))
+        .andExpect(jsonPath("$.data").doesNotExist());
   }
 
   private void session(String token, Long userId, UserRole role) {

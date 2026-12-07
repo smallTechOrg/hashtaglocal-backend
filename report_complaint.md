@@ -60,8 +60,28 @@ Implement and document a bastion API that accepts complaint payloads from fronte
 An issue that already has complaints can be reported again with the same request: it files the
 issue's next complaint.
 
-The Ops Review page first asks `GET /admin/portal/report_issue/draft?issue_id=` for an AI draft
-(category, sub-category, and a description when the issue has none) and files it with one click.
+The Ops Review page first asks `GET /admin/portal/report_issue/draft?issue_id=` (admins only) for
+an AI draft, and files it with one click:
+
+```json
+{
+  "data": {
+    "portal": "SMARTONEBLR",
+    "draft": { "category": "string | null", "sub_category": "string | null", "description": "string | null" }
+  }
+}
+```
+
+`portal` names the portal the issue goes to, as `context.portal` names it, and so how to read
+`draft`: each portal has its own form. Today it is always `SMARTONEBLR`. The description is the
+issue's own when the portal accepts it, else the AI's. The AI's category and sub-category are
+checked against the portal's list (`src/main/resources/bbmp/categories.json`). When the draft fails
+it answers with the usual error body (`{"error": {"message", "errors": [{"type", "message"}]}}`) and
+no `data`: 503 `AI_UNAVAILABLE` when the AI is off; 502 `AI_PROVIDER_ERROR` when it fails, gives no
+usable answer, or picks a category or sub-category that is not on the list; 400 for an unknown or
+missing `issue_id`. A pick that passes the check but that BBMP still refuses fails the report
+(422), not the draft. The Ops page sends no
+`context.auth`: the report uses the login stored on the server.
 The Ops History page shows an issue's complaints and can report it again.
 
 ## Downstream Forwarding
