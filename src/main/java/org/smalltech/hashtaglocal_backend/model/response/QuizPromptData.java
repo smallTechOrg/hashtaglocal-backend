@@ -1,6 +1,5 @@
 package org.smalltech.hashtaglocal_backend.model.response;
 
-import java.util.List;
 import lombok.Builder;
 import lombok.Data;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizPromptType;
@@ -21,7 +20,7 @@ public class QuizPromptData {
   private String promptText;
 
   /** The topics a prompt with {topicBank} picks from; empty when it does not use them. */
-  private List<String> topics;
+  private String topics;
 
   /** Generators: in the rotation. Evaluator: the version in use. */
   private boolean active;

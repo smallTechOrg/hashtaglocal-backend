@@ -68,8 +68,8 @@ public class QuizEntity {
    * Which AI wrote the quiz, as provider/model (e.g. "claude/claude-sonnet-5-5"), so admins can
    * compare quality. Null for hand-entered quizzes.
    */
-  @Column(name = "generated_by", length = 100)
-  private String generatedBy;
+  @Column(name = "generated_by_model", length = 100)
+  private String generatedByModel;
 
   /**
    * Review lifecycle. The column default backfills existing hand-entered quizzes as PUBLISHED,
@@ -99,7 +99,7 @@ public class QuizEntity {
 
   /** The admin user who approved or rejected the quiz; null while pending, or for the evaluator. */
   @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(name = "reviewed_by")
+  @JoinColumn(name = "reviewed_by", foreignKey = @ForeignKey(name = "fk_quizzes_reviewed_by"))
   private UserEntity reviewedBy;
 
   /** When the admin approved or rejected the quiz. */

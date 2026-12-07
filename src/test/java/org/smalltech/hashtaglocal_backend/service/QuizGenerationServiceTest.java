@@ -101,7 +101,7 @@ class QuizGenerationServiceTest {
     assertEquals(4, quiz.getAnswerOptionIndex());
     assertEquals("None of these", quiz.getOption4().get("text"));
     assertEquals(portBlair, quiz.getLocality());
-    assertEquals(GENERATED_BY, quiz.getGeneratedBy());
+    assertEquals(GENERATED_BY, quiz.getGeneratedByModel());
   }
 
   @Test
@@ -283,15 +283,14 @@ class QuizGenerationServiceTest {
   @Test
   void aPromptUsesItsOwnTopicsWhenItHasThem() {
     String prompt =
-        service.buildPrompt(
-            "{locality}: {topicBank}", portBlair, List.of(), List.of("Rivers", "Forts"));
+        service.buildPrompt("{locality}: {topicBank}", portBlair, List.of(), "Rivers, Forts");
 
     assertEquals("Port Blair: Rivers, Forts", prompt);
   }
 
   @Test
   void aPromptWithNoTopicsOfItsOwnUsesTheDefaultList() {
-    String prompt = service.buildPrompt("{topicBank}", portBlair, List.of(), List.of());
+    String prompt = service.buildPrompt("{topicBank}", portBlair, List.of(), "");
 
     assertTrue(prompt.startsWith("History, Geography"));
   }

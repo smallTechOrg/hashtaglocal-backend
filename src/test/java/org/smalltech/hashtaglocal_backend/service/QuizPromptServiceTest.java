@@ -166,10 +166,10 @@ class QuizPromptServiceTest {
     when(promptRepository.save(any(QuizPromptEntity.class))).thenAnswer(i -> i.getArgument(0));
     when(quizRepository.promptResults()).thenReturn(List.of());
 
-    QuizPromptData edited = service.update("v1", null, null, List.of("Rivers", "Forts"), ADMIN_ID);
+    QuizPromptData edited = service.update("v1", null, null, "Rivers, Forts", ADMIN_ID);
 
     assertEquals(1, edited.getVersion());
-    assertEquals(List.of("Rivers", "Forts"), edited.getTopics());
+    assertEquals("Rivers, Forts", edited.getTopics());
     verify(promptRepository, never()).saveAndFlush(any());
   }
 
@@ -206,15 +206,12 @@ class QuizPromptServiceTest {
 
     QuizPromptData created =
         service.create(
-            "Promptv1 + UUID",
-            "Write for {locality}",
-            List.of(" History ", "", "Food", "History"),
-            ADMIN_ID);
+            "Promptv1 + UUID", "Write for {locality}", " History ,, Food,History", ADMIN_ID);
 
     assertEquals("promptv1-uuid-2", created.getKey());
     assertEquals(1, created.getVersion());
     assertTrue(created.isActive());
-    assertEquals(List.of("History", "Food"), created.getTopics()); // trimmed, no blanks or repeats
+    assertEquals("History, Food", created.getTopics()); // trimmed, no blanks or repeats
     assertEquals(QuizPromptType.GENERATOR, created.getType());
   }
 

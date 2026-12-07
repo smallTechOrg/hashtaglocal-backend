@@ -1,15 +1,12 @@
 package org.smalltech.hashtaglocal_backend.entity;
 
-import com.vladmihalcea.hibernate.type.json.JsonType;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
-import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.Type;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizPromptType;
 
@@ -58,12 +55,12 @@ public class QuizPromptEntity {
   private String promptText;
 
   /**
-   * The topics a prompt with {topicBank} picks from. Empty for prompts that do not use it. Editing
-   * the list does not add a version; editing the text does.
+   * The topics a prompt with {topicBank} picks from, as one comma-separated list, e.g. "History,
+   * Food". Empty for prompts that do not use it. Editing the list does not add a version; editing
+   * the text does.
    */
-  @Type(JsonType.class)
-  @Column(columnDefinition = "jsonb")
-  private List<String> topics;
+  @Column(columnDefinition = "text")
+  private String topics;
 
   /** For generators: in the rotation. For the evaluator: the version in use. */
   @Column(name = "is_active", nullable = false)
@@ -72,7 +69,7 @@ public class QuizPromptEntity {
 
   /** The admin who saved this version. */
   @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(name = "created_by")
+  @JoinColumn(name = "created_by", foreignKey = @ForeignKey(name = "fk_quiz_prompts_created_by"))
   private UserEntity createdBy;
 
   @CreationTimestamp

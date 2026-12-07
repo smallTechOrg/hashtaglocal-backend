@@ -2,7 +2,6 @@ package org.smalltech.hashtaglocal_backend.model.request;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
-import java.util.List;
 import lombok.Data;
 
 /** A new generator prompt, which joins the rotation straight away. */
@@ -15,6 +14,7 @@ public class CreateQuizPromptRequest {
 
   @NotBlank private String promptText;
 
-  /** Only used by prompts with {topicBank}. */
-  private List<@NotBlank @Size(max = 40) String> topics;
+  /** Comma-separated, e.g. "History, Food". Only used by prompts with {topicBank}. */
+  @Size(max = 1000)
+  private String topics;
 }

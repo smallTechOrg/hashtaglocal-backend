@@ -1,8 +1,6 @@
 package org.smalltech.hashtaglocal_backend.model.request;
 
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
-import java.util.List;
 import lombok.Data;
 
 /**
@@ -18,6 +16,7 @@ public class UpdateQuizPromptRequest {
 
   private String promptText;
 
-  /** A new list is saved on the current version, without adding one. */
-  private List<@NotBlank @Size(max = 40) String> topics;
+  /** Comma-separated. A new list is saved on the current version, without adding one. */
+  @Size(max = 1000)
+  private String topics;
 }

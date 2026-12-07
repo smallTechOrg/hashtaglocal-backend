@@ -28,7 +28,7 @@ public class AdminQuizData {
   private String explanation;
 
   /** Which AI wrote the quiz, as provider/model; null for hand-entered quizzes. */
-  private String generatedBy;
+  private String generatedByModel;
 
   /** Review state: PENDING, QUEUED, REJECTED or PUBLISHED. */
   private QuizStatus status;

@@ -210,7 +210,7 @@ public class QuizReviewService {
         .options(BulletinViewMapper.optionTexts(quiz))
         .answerOptionIndex(quiz.getAnswerOptionIndex())
         .explanation(quiz.getExplanation())
-        .generatedBy(quiz.getGeneratedBy())
+        .generatedByModel(quiz.getGeneratedByModel())
         .status(quiz.getStatus())
         .rejectionReason(quiz.getRejectionReason())
         .rejectionSubReason(quiz.getRejectionSubReason())

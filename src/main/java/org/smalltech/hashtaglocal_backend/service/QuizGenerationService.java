@@ -146,7 +146,7 @@ public class QuizGenerationService {
       Optional<QuizPromptEntity> chosen = quizPromptService.pickGenerator();
       String template = chosen.map(QuizPromptEntity::getPromptText).orElse(PROMPT_TEMPLATE);
       QuizPromptEntity prompt = chosen.orElse(null);
-      List<String> topics = chosen.map(QuizPromptEntity::getTopics).orElse(null);
+      String topics = chosen.map(QuizPromptEntity::getTopics).orElse(null);
       Optional<GeneratedQuiz> quiz =
           aiClient
               .complete(buildPrompt(template, locality, avoid, topics), MAX_TOKENS)
@@ -342,7 +342,7 @@ public class QuizGenerationService {
    * is used.
    */
   String buildPrompt(
-      String template, Locality locality, List<String> avoidQuestions, List<String> topics) {
+      String template, Locality locality, List<String> avoidQuestions, String topics) {
     String existing =
         avoidQuestions.isEmpty()
             ? ""
@@ -360,8 +360,7 @@ public class QuizGenerationService {
                 "rejectedQuizzes",
                 rejected,
                 "topicBank",
-                String.join(
-                    ", ", topics == null || topics.isEmpty() ? QuizPromptService.TOPICS : topics),
+                topics == null || topics.isBlank() ? QuizPromptService.TOPICS : topics,
                 "requestId",
                 UUID.randomUUID().toString()))
         .replaceAll("\n{3,}", "\n\n");
@@ -418,7 +417,7 @@ public class QuizGenerationService {
         .option4(option(o.get(3)))
         .answerOptionIndex(quiz.answerOptionIndex())
         .explanation(quiz.explanation())
-        .generatedBy(quiz.generatedBy())
+        .generatedByModel(quiz.generatedBy())
         .quizPrompt(quiz.prompt())
         .status(QuizStatus.PENDING)
         .build();

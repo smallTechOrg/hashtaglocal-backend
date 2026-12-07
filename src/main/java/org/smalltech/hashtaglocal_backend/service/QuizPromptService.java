@@ -2,12 +2,14 @@ package org.smalltech.hashtaglocal_backend.service;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.smalltech.hashtaglocal_backend.entity.QuizPromptEntity;
 import org.smalltech.hashtaglocal_backend.exception.DownstreamServiceException;
@@ -38,9 +40,8 @@ public class QuizPromptService {
   static final int MIN_DECISIONS_FOR_BEST = 20;
 
   /** The topics a prompt with {topicBank} uses until it has a list of its own. */
-  public static final List<String> TOPICS =
-      List.of(
-          "History", "Geography", "Food", "Festivals", "Landmarks", "Civic life", "Famous people");
+  public static final String TOPICS =
+      "History, Geography, Food, Festivals, Landmarks, Civic life, Famous people";
 
   private static final int MAX_KEY_LENGTH = 30;
 
@@ -136,7 +137,7 @@ public class QuizPromptService {
 
   /** Adds a generator prompt (version 1) to the rotation. */
   @Transactional
-  public QuizPromptData create(String name, String text, List<String> topics, Long adminUserId) {
+  public QuizPromptData create(String name, String text, String topics, Long adminUserId) {
     validate(QuizPromptType.GENERATOR, text);
     QuizPromptEntity saved =
         promptRepository.save(
@@ -159,11 +160,11 @@ public class QuizPromptService {
    */
   @Transactional
   public QuizPromptData update(
-      String key, String name, String text, List<String> topics, Long adminUserId) {
+      String key, String name, String text, String topics, Long adminUserId) {
     QuizPromptEntity latest =
         promptRepository.findFirstByKeyOrderByVersionDesc(key).orElseThrow(() -> notFound(key));
     String newName = name == null || name.isBlank() ? latest.getName() : name.trim();
-    List<String> newTopics = topics == null ? latest.getTopics() : cleanTopics(topics);
+    String newTopics = topics == null ? latest.getTopics() : cleanTopics(topics);
     boolean textChanged = text != null && !text.trim().equals(latest.getPromptText());
 
     if (!textChanged) {
@@ -298,7 +299,7 @@ public class QuizPromptService {
         .name(p.getName())
         .type(p.getType())
         .promptText(p.getPromptText())
-        .topics(p.getTopics() == null ? List.of() : p.getTopics())
+        .topics(p.getTopics() == null ? "" : p.getTopics())
         .active(p.isActive())
         .createdBy(p.getCreatedBy() == null ? null : p.getCreatedBy().getId())
         .stats(p.getType() == QuizPromptType.GENERATOR && stats == null ? emptyStats() : stats)
@@ -309,12 +310,16 @@ public class QuizPromptService {
     return value == null ? 0 : ((Number) value).longValue();
   }
 
-  /** Trimmed topics without blanks or repeats, in the order given. */
-  private static List<String> cleanTopics(List<String> topics) {
+  /** A comma-separated list with each topic trimmed, no blanks or repeats, in the order given. */
+  private static String cleanTopics(String topics) {
     if (topics == null) {
-      return List.of();
+      return "";
     }
-    return topics.stream().map(String::trim).filter(t -> !t.isEmpty()).distinct().toList();
+    return Arrays.stream(topics.split(","))
+        .map(String::trim)
+        .filter(t -> !t.isEmpty())
+        .distinct()
+        .collect(Collectors.joining(", "));
   }
 
   private static DownstreamServiceException badRequest(String message) {
