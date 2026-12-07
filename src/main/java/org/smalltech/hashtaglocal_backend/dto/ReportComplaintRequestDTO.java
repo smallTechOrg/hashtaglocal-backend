@@ -39,8 +39,7 @@ public class ReportComplaintRequestDTO {
     @NotNull(message = "context.action is required")
     Action action;
 
-    @Valid
-    @NotNull(message = "context.auth is required")
+    /** The portal login; null (or both fields blank) to use the one stored on the server. */
     Auth auth;
   }
 
@@ -54,6 +53,13 @@ public class ReportComplaintRequestDTO {
     @Valid
     @NotNull(message = "context.action.data is required")
     Data data;
+
+    /**
+     * The operator checked the portal after an "outcome unknown" answer and nothing was filed: file
+     * it again. Used only while scraper0 still reports that outcome as unknown, so it never files a
+     * complaint that went through a second time.
+     */
+    Boolean force;
 
     @AssertTrue(message = "context.action.type must be REPORT_ISSUE")
     private boolean isActionTypeValid() {
@@ -81,10 +87,8 @@ public class ReportComplaintRequestDTO {
   @Builder
   @Jacksonized
   public static class Auth {
-    @NotBlank(message = "context.auth.username is required")
     String username;
 
-    @NotBlank(message = "context.auth.password is required")
     String password;
   }
 }

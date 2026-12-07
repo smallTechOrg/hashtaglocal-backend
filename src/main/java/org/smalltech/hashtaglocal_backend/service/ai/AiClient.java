@@ -10,8 +10,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * Sends a prompt to the AI. Every AI feature goes through here: quiz generation and review, the
- * bulletin weather summary and quiz explanation ({@code BulletinAiClient}), and feed moderation
- * ({@code AiFeedModerationClient}).
+ * bulletin weather summary and quiz explanation ({@code BulletinAiClient}), feed moderation ({@code
+ * AiFeedModerationClient}), and the BBMP complaint draft ({@code BbmpReportDraftService}, the only
+ * one that sends images).
  *
  * <p>Every call goes to <b>router0</b> ({@link Router0Properties}), through {@link
  * OpenAiCompatibleClient}. There is no other provider and no fallback. With no {@code

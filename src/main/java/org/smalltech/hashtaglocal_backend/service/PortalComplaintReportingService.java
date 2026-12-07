@@ -17,6 +17,8 @@ import org.smalltech.hashtaglocal_backend.repository.GovPortalRepository;
 import org.smalltech.hashtaglocal_backend.repository.IssueRepository;
 import org.smalltech.hashtaglocal_backend.repository.LocalityRepository;
 import org.smalltech.hashtaglocal_backend.repository.UserRepository;
+import org.smalltech.hashtaglocal_backend.service.bbmp.BbmpCategories;
+import org.smalltech.hashtaglocal_backend.service.bbmp.BbmpLoginProperties;
 import org.smalltech.hashtaglocal_backend.service.scraper0.Scraper0Client;
 import org.smalltech.hashtaglocal_backend.service.scraper0.Scraper0Exception;
 import org.smalltech.hashtaglocal_backend.service.scraper0.Scraper0Models.WriteResult;
@@ -50,30 +52,46 @@ public class PortalComplaintReportingService {
       "The complaint is still being filed on the portal; try again shortly (retrying this issue"
           + " returns the same job)";
   static final String MSG_OUTCOME_UNKNOWN =
-      "The complaint may have been filed; check the portal before retrying";
+      "The complaint may have been filed; check the portal before retrying. If it filed nothing,"
+          + " retry with force";
+  static final String MSG_NO_LOGIN =
+      "No BBMP login is stored on the server: set BBMP_USERNAME and BBMP_PASSWORD";
+  static final String MSG_HALF_LOGIN =
+      "Enter both the BBMP username and password, or neither to use the stored login";
 
   private final Scraper0Client scraper0Client;
   private final UserRepository userRepository;
   private final IssueRepository issueRepository;
   private final LocalityRepository localityRepository;
   private final GovPortalRepository govPortalRepository;
+  private final BbmpLoginProperties storedLogin;
 
   public PortalComplaintReportingService(
       Scraper0Client scraper0Client,
       UserRepository userRepository,
       IssueRepository issueRepository,
       LocalityRepository localityRepository,
-      GovPortalRepository govPortalRepository) {
+      GovPortalRepository govPortalRepository,
+      BbmpLoginProperties storedLogin) {
     this.scraper0Client = scraper0Client;
     this.userRepository = userRepository;
     this.issueRepository = issueRepository;
     this.localityRepository = localityRepository;
     this.govPortalRepository = govPortalRepository;
+    this.storedLogin = storedLogin;
   }
 
-  /** The scraper0 {@code Idempotency-Key} of an issue's complaint: one complaint per issue. */
+  /** The scraper0 {@code Idempotency-Key} of an issue's first complaint. */
   static String idempotencyKey(Long issueId) {
     return "hashtaglocal-issue-" + issueId;
+  }
+
+  /**
+   * The key of an issue's {@code n}-th complaint ({@code n} > 1: it was reported before): retrying
+   * it returns the same complaint, and reporting it once more gets the next key.
+   */
+  static String idempotencyKey(Long issueId, int n) {
+    return n <= 1 ? idempotencyKey(issueId) : idempotencyKey(issueId) + "-r" + n;
   }
 
   /**
@@ -81,9 +99,16 @@ public class PortalComplaintReportingService {
    * report_issue/write}, {@code Idempotency-Key: hashtaglocal-issue-{issueId}}) and stores the
    * tracking id.
    *
+   * <p>The portal login is the request's, else the one stored on the server ({@link
+   * BbmpLoginProperties}).
+   *
+   * <p>An issue that already has complaints is reported again: the request files its next
+   * complaint, under that complaint's own key ({@link #idempotencyKey(Long, int)}).
+   *
    * <p>200 returns the tracking id. 202 (still running) is a 503 and 409 {@code outcome_unknown} a
    * 409, each with a message for the operator; 422 {@code action_failed} is a 422 with the portal's
-   * message; any other scraper0 error is a 502.
+   * message; any other scraper0 error is a 502. After a 409 {@code outcome_unknown}, {@code force}
+   * files it again (the operator checked that nothing was filed).
    */
   public ReportComplaintResponseDTO reportComplaint(
       String type, Long issueId, Long adminUserId, ReportComplaintRequestDTO request) {
@@ -105,20 +130,31 @@ public class PortalComplaintReportingService {
     }
 
     validateBengaluruCoordinates(request);
+    Map<String, Object> auth = auth(request.getContext().getAuth());
+    ReportComplaintRequestDTO.Action action = request.getContext().getAction();
+    // The complaint after the ones stored: an issue reported before gets a new key
+    String key =
+        idempotencyKey(issueId, govPortalRepository.findByIssueEntityId(issueId).size() + 1);
+    Map<String, Object> input = reportInput(action.getData());
 
     WriteResult result;
     try {
-      result =
-          scraper0Client.write(
-              SITE_ID,
-              REPORT_ACTION,
-              reportInput(request.getContext().getAction().getData()),
-              auth(request.getContext().getAuth()),
-              idempotencyKey(issueId),
-              false,
-              REPORT_TIMEOUT_S);
+      result = write(input, auth, key, false);
     } catch (Scraper0Exception e) {
-      throw toDownstream(e);
+      if (!Boolean.TRUE.equals(action.getForce()) || !isOutcomeUnknown(e)) {
+        throw toDownstream(e);
+      }
+      // Only now: scraper0 still says "outcome unknown" for this key, so a complaint that went
+      // through is never filed twice.
+      log.warn(
+          "Filing the complaint for issue {} again (key {}): the operator found nothing filed",
+          issueId,
+          key);
+      try {
+        result = write(input, auth, key, true);
+      } catch (Scraper0Exception retried) {
+        throw toDownstream(retried);
+      }
     }
 
     if (!result.succeeded()) {
@@ -143,10 +179,19 @@ public class PortalComplaintReportingService {
     return ReportComplaintResponseDTO.builder().trackingId(trackingId).build();
   }
 
+  private WriteResult write(
+      Map<String, Object> input, Map<String, Object> auth, String key, boolean force) {
+    return scraper0Client.write(SITE_ID, REPORT_ACTION, input, auth, key, force, REPORT_TIMEOUT_S);
+  }
+
+  private static boolean isOutcomeUnknown(Scraper0Exception e) {
+    return Scraper0Exception.OUTCOME_UNKNOWN.equals(e.getCode()) || e.getHttpStatus() == 409;
+  }
+
   private static Map<String, Object> reportInput(ReportComplaintRequestDTO.Data data) {
     Map<String, Object> input = new LinkedHashMap<>();
-    input.put("category", data.getCategory());
-    input.put("sub_category", data.getSubCategory());
+    input.put("category", BbmpCategories.portalLabel(data.getCategory()));
+    input.put("sub_category", BbmpCategories.portalLabel(data.getSubCategory()));
     putIfPresent(input, "description", portalDescription(data.getDescription()));
     putIfPresent(input, "media_url", data.getMediaUrl());
     putIfPresent(input, "latitude", data.getLatitude());
@@ -159,7 +204,7 @@ public class PortalComplaintReportingService {
    * punctuation, line breaks) makes it show "Special Characters/Numbers Are Not Allowed", whose
    * alert then blocks the rest of the form. Null when nothing is left.
    */
-  static String portalDescription(String description) {
+  public static String portalDescription(String description) {
     if (description == null) {
       return null;
     }
@@ -167,11 +212,36 @@ public class PortalComplaintReportingService {
     return cleaned.isEmpty() ? null : cleaned;
   }
 
-  private static Map<String, Object> auth(ReportComplaintRequestDTO.Auth auth) {
+  /**
+   * The login sent to the portal: the request's when it has one, else the stored one. Half a login
+   * (only a username or only a password) is refused rather than mixed with the stored one.
+   */
+  private Map<String, Object> auth(ReportComplaintRequestDTO.Auth requested) {
+    boolean hasUsername = requested != null && isNotBlank(requested.getUsername());
+    boolean hasPassword = requested != null && isNotBlank(requested.getPassword());
+    if (hasUsername != hasPassword) {
+      throw new IllegalArgumentException(MSG_HALF_LOGIN);
+    }
+    String username;
+    String password;
+    if (hasUsername) {
+      username = requested.getUsername().trim();
+      password = requested.getPassword();
+    } else if (storedLogin.isConfigured()) {
+      username = storedLogin.getUsername().trim();
+      password = storedLogin.getPassword();
+    } else {
+      throw new DownstreamServiceException(
+          HttpStatus.INTERNAL_SERVER_ERROR, "CONFIGURATION", MSG_NO_LOGIN);
+    }
     Map<String, Object> map = new LinkedHashMap<>();
-    map.put("username", auth.getUsername());
-    map.put("password", auth.getPassword());
+    map.put("username", username);
+    map.put("password", password);
     return map;
+  }
+
+  private static boolean isNotBlank(String value) {
+    return value != null && !value.isBlank();
   }
 
   private static void putIfPresent(Map<String, Object> map, String key, String value) {
@@ -196,9 +266,9 @@ public class PortalComplaintReportingService {
   }
 
   private static DownstreamServiceException toDownstream(Scraper0Exception e) {
-    if (Scraper0Exception.OUTCOME_UNKNOWN.equals(e.getCode()) || e.getHttpStatus() == 409) {
+    if (isOutcomeUnknown(e)) {
       return new DownstreamServiceException(
-          HttpStatus.CONFLICT, "OUTCOME_UNKNOWN", MSG_OUTCOME_UNKNOWN);
+          HttpStatus.CONFLICT, "OUTCOME_UNKNOWN", MSG_OUTCOME_UNKNOWN + scraper0Detail(e));
     }
     if (e.getHttpStatus() == 422) {
       return new DownstreamServiceException(
@@ -210,6 +280,20 @@ public class PortalComplaintReportingService {
           HttpStatus.GATEWAY_TIMEOUT, "PORTAL_TIMEOUT", MSG_RUNNING);
     }
     return new DownstreamServiceException(HttpStatus.BAD_GATEWAY, "DOWNSTREAM_ERROR", e.describe());
+  }
+
+  /**
+   * What scraper0 said about an unknown outcome (the step that failed, and what the page showed),
+   * without its advice to API callers.
+   */
+  private static String scraper0Detail(Scraper0Exception e) {
+    String message = e.getMessage();
+    if (message == null || message.isBlank()) {
+      return "";
+    }
+    String detail =
+        message.replaceFirst("\\s*\u2014\\s*check the site; retry only with.*$", "").trim();
+    return detail.isEmpty() ? "" : ". scraper0: " + detail;
   }
 
   private void validateType(String type) {

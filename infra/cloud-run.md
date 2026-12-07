@@ -139,6 +139,35 @@ gcloud secrets add-iam-policy-binding hashtaglocal-router0-api-key --project ai-
 (staging: `hashtaglocal-staging-router0-api-key` and `hashtaglocal-deploy-staging@`), then deploy.
 The Ops Dashboard's **AI Provider** page shows *configured* and has a **Test** button.
 
+## BBMP login
+
+The Ops Review page reports Bengaluru issues to the BBMP portal (SmartOne, through scraper0) with one
+click, using the #local account on the portal. Its username is the GitHub Environment secret
+`BBMP_USERNAME`; its password is in Secret Manager, mounted as `BBMP_PASSWORD`:
+
+| Environment | Secret | Readable by (`roles/secretmanager.secretAccessor`) |
+|---|---|---|
+| production | `hashtaglocal-bbmp-password` | `hashtaglocal-backend-run@` |
+| staging | `hashtaglocal-staging-bbmp-password` | `hashtaglocal-backend-run@` |
+
+As with the router0 key, the deploy mounts it only when the secret has an enabled version. Without
+it (or without `BBMP_USERNAME`) the Ops page asks the reviewer for a login under **Edit**, as before.
+A login typed there always wins over the stored one.
+
+```sh
+gcloud secrets create hashtaglocal-bbmp-password --project ai-agent-boilerplate0 --replication-policy automatic
+printf '%s' "$BBMP_PASSWORD" | gcloud secrets versions add hashtaglocal-bbmp-password --data-file=- --project ai-agent-boilerplate0
+gcloud secrets add-iam-policy-binding hashtaglocal-bbmp-password --project ai-agent-boilerplate0 \
+  --member serviceAccount:hashtaglocal-backend-run@ai-agent-boilerplate0.iam.gserviceaccount.com \
+  --role roles/secretmanager.secretAccessor
+gcloud secrets add-iam-policy-binding hashtaglocal-bbmp-password --project ai-agent-boilerplate0 \
+  --member serviceAccount:hashtaglocal-deploy-prod@ai-agent-boilerplate0.iam.gserviceaccount.com \
+  --role roles/secretmanager.viewer
+```
+
+(staging: `hashtaglocal-staging-bbmp-password` and `hashtaglocal-deploy-staging@`), then set
+`BBMP_USERNAME` in the GitHub Environment and deploy. A `BBMP_PASSWORD` set in GitHub is ignored.
+
 ## Things that differ from the VM
 
 - **Background jobs** run from Cloud Scheduler, not from the app's own timer (see
@@ -190,7 +219,8 @@ The Ops Dashboard's **AI Provider** page shows *configured* and has a **Test** b
    Optional GitHub credential (the app default is empty or off): `SPRING_MAIL_PASSWORD`.
    BBMP complaints go through scraper0 too (`SCRAPER0_BASE_URL`, the scraper0 **API** service, not its
    dashboard), so the old-scraper settings `PORTALISSUE_SCRAPE_URL`, `PORTALISSUE_REPORT_SCRAPE_URL` and
-   `PORTALISSUE_AUTH_*` are retired and ignored.
+   `PORTALISSUE_AUTH_*` are retired and ignored. Optional: `BBMP_USERNAME`, the portal account the Ops
+   Review page files with; its password is a Secret Manager secret (see [BBMP login](#bbmp-login)).
    All AI (quizzes, bulletin texts, feed moderation) goes through router0. Its key is **not** a GitHub
    setting: it is in Secret Manager (see [router0 key](#router0-key)); a `ROUTER0_API_KEY` set in GitHub
    is ignored, as are the retired `GROQ_*`, `GEMINI_*`, `QUIZ_*`, `OPENAI_*`, `OPENROUTER_*`,
