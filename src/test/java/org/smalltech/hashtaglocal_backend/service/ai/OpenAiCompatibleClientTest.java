@@ -123,6 +123,33 @@ class OpenAiCompatibleClientTest {
   }
 
   @Test
+  void sendsImagesAsImageUrlPartsAfterTheText() {
+    FakeServer server = new FakeServer();
+
+    AiResult result =
+        server.call(
+            "https://api.example.com/v1",
+            "m",
+            "key-12345678",
+            new AiRequest(
+                "rules", "issue", 300, 0.0, List.of("https://img/a.jpg", "https://img/b.jpg")));
+
+    assertTrue(result.isSuccess());
+    assertEquals(
+        List.of(
+            Map.of("role", "system", "content", "rules"),
+            Map.of(
+                "role",
+                "user",
+                "content",
+                List.of(
+                    Map.of("type", "text", "text", "issue"),
+                    Map.of("type", "image_url", "image_url", Map.of("url", "https://img/a.jpg")),
+                    Map.of("type", "image_url", "image_url", Map.of("url", "https://img/b.jpg"))))),
+        server.bodies.get(0).get("messages"));
+  }
+
+  @Test
   void retriesWithoutTemperatureWhenTheModelRejectsIt() {
     FakeServer server = new FakeServer();
     server.rejectTemperature = true; // some models reject it

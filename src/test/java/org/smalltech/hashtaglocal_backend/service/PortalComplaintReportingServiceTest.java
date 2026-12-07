@@ -16,6 +16,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +34,7 @@ import org.smalltech.hashtaglocal_backend.repository.GovPortalRepository;
 import org.smalltech.hashtaglocal_backend.repository.IssueRepository;
 import org.smalltech.hashtaglocal_backend.repository.LocalityRepository;
 import org.smalltech.hashtaglocal_backend.repository.UserRepository;
+import org.smalltech.hashtaglocal_backend.service.bbmp.BbmpLoginProperties;
 import org.smalltech.hashtaglocal_backend.service.scraper0.Scraper0Client;
 import org.smalltech.hashtaglocal_backend.service.scraper0.Scraper0Properties;
 import org.springframework.http.HttpMethod;
@@ -42,7 +44,10 @@ import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.test.web.client.ResponseActions;
 import org.springframework.web.client.RestTemplate;
 
-/** BBMP report through scraper0 v2: idempotency key, and the 200/202/409/422 mapping. */
+/**
+ * BBMP report through scraper0 v2: idempotency key, the 200/202/409/422 mapping, which login is
+ * sent, re-reports and the force retry after an unknown outcome.
+ */
 class PortalComplaintReportingServiceTest {
 
   private static final String WRITE_URL =
@@ -51,6 +56,7 @@ class PortalComplaintReportingServiceTest {
   private Scraper0Properties properties;
   private MockRestServiceServer server;
   private GovPortalRepository govPortalRepository;
+  private BbmpLoginProperties storedLogin;
   private PortalComplaintReportingService service;
   private final IssueEntity issue = IssueEntity.builder().id(42L).build();
 
@@ -74,11 +80,29 @@ class PortalComplaintReportingServiceTest {
         .thenReturn(Optional.of(Locality.builder().name("Bengaluru").build()));
     when(govPortalRepository.findByIssueEntityId(42L)).thenReturn(List.of());
 
+    storedLogin = new BbmpLoginProperties();
     service =
-        new PortalComplaintReportingService(client, users, issues, localities, govPortalRepository);
+        new PortalComplaintReportingService(
+            client, users, issues, localities, govPortalRepository, storedLogin);
   }
 
   private static ReportComplaintRequestDTO request() {
+    return request(
+        "Road Engineering",
+        "Potholes",
+        ReportComplaintRequestDTO.Auth.builder()
+            .username("portal_user")
+            .password("portal_pass")
+            .build());
+  }
+
+  private static ReportComplaintRequestDTO request(
+      String category, String subCategory, ReportComplaintRequestDTO.Auth auth) {
+    return request(category, subCategory, auth, null);
+  }
+
+  private static ReportComplaintRequestDTO request(
+      String category, String subCategory, ReportComplaintRequestDTO.Auth auth, Boolean force) {
     return ReportComplaintRequestDTO.builder()
         .source("GOV_ISSUE_PORTAL")
         .context(
@@ -87,36 +111,74 @@ class PortalComplaintReportingServiceTest {
                 .action(
                     ReportComplaintRequestDTO.Action.builder()
                         .type("REPORT_ISSUE")
+                        .force(force)
                         .data(
                             ReportComplaintRequestDTO.Data.builder()
-                                .category("Road Engineering")
-                                .subCategory("Potholes")
+                                .category(category)
+                                .subCategory(subCategory)
                                 .description("Broken road near signal")
                                 .mediaUrl("https://example.com/image.jpg")
                                 .latitude("12.9716")
                                 .longitude("77.5946")
                                 .build())
                         .build())
-                .auth(
-                    ReportComplaintRequestDTO.Auth.builder()
-                        .username("portal_user")
-                        .password("portal_pass")
-                        .build())
+                .auth(auth)
                 .build())
         .build();
   }
 
   private ReportComplaintResponseDTO report() {
-    return service.reportComplaint("report_issue", 42L, 1L, request());
+    return report(request());
+  }
+
+  private ReportComplaintResponseDTO report(ReportComplaintRequestDTO request) {
+    return service.reportComplaint("report_issue", 42L, 1L, request);
+  }
+
+  private static final String SUCCEEDED =
+      "{\"data\":{\"status\":\"succeeded\",\"output\":{\"tracking_id\":21025835}}}";
+
+  private void storeLogin() {
+    storedLogin.setUsername("stored_user");
+    storedLogin.setPassword("stored_pass");
   }
 
   private ResponseActions expectWrite() {
+    return expectWrite("hashtaglocal-issue-42");
+  }
+
+  private ResponseActions expectWrite(String key) {
     return server
         .expect(requestTo(WRITE_URL))
         .andExpect(method(HttpMethod.POST))
-        .andExpect(header("Idempotency-Key", "hashtaglocal-issue-42"))
+        .andExpect(header("Idempotency-Key", key))
         .andExpect(header("X-API-Key", "s0-key"));
   }
+
+  /** The default request with force: the operator found nothing filed after an unknown outcome. */
+  private static ReportComplaintRequestDTO forced() {
+    return request(
+        "Road Engineering",
+        "Potholes",
+        ReportComplaintRequestDTO.Auth.builder()
+            .username("portal_user")
+            .password("portal_pass")
+            .build(),
+        true);
+  }
+
+  private void storedComplaints(String... trackingIds) {
+    when(govPortalRepository.findByIssueEntityId(42L))
+        .thenReturn(
+            Arrays.stream(trackingIds)
+                .map(id -> GovPortalEntity.builder().trackingId(id).build())
+                .toList());
+  }
+
+  private static final String OUTCOME_UNKNOWN_BODY =
+      "{\"error\":{\"code\":\"outcome_unknown\",\"message\":\"step ack: Could not extract"
+          + " Complaint ID \u2014 the page shows: \\\"Sorry\\\" \u2014 check the site; retry only"
+          + " with force: true or a new Idempotency-Key\",\"job_id\":\"j3\"}}";
 
   @Test
   void successSendsTheIdempotencyKeyAndStoresTheTrackingId() {
@@ -150,8 +212,9 @@ class PortalComplaintReportingServiceTest {
 
   @Test
   void aReplayedWriteDoesNotStoreTheTrackingIdTwice() {
+    // Not stored when the request came in; stored by the time it finished (a concurrent request)
     when(govPortalRepository.findByIssueEntityId(42L))
-        .thenReturn(List.of(GovPortalEntity.builder().trackingId("21025835").build()));
+        .thenReturn(List.of(), List.of(GovPortalEntity.builder().trackingId("21025835").build()));
     expectWrite()
         .andRespond(
             withSuccess(
@@ -183,14 +246,13 @@ class PortalComplaintReportingServiceTest {
   }
 
   @Test
-  void outcomeUnknownAsksToCheckThePortal() {
+  void outcomeUnknownAsksToCheckThePortalAndSaysWhatScraper0Saw() {
     expectWrite()
+        .andExpect(jsonPath("$.force").value(false))
         .andRespond(
             withStatus(HttpStatus.CONFLICT)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(
-                    "{\"error\":{\"code\":\"outcome_unknown\",\"message\":\"may have been"
-                        + " submitted\",\"job_id\":\"j3\"}}"));
+                .body(OUTCOME_UNKNOWN_BODY));
 
     assertThatThrownBy(this::report)
         .isInstanceOfSatisfying(
@@ -199,9 +261,58 @@ class PortalComplaintReportingServiceTest {
               assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT);
               assertThat(e.getType()).isEqualTo("OUTCOME_UNKNOWN");
               assertThat(e.getMessage())
-                  .isEqualTo("The complaint may have been filed; check the portal before retrying");
+                  .isEqualTo(
+                      "The complaint may have been filed; check the portal before retrying. If it"
+                          + " filed nothing, retry with force. scraper0: step ack: Could not extract"
+                          + " Complaint ID \u2014 the page shows: \"Sorry\"");
             });
+    server.verify();
     verify(govPortalRepository, never()).save(any());
+  }
+
+  @Test
+  void forceFilesAgainOnlyWhileTheOutcomeIsUnknown() {
+    expectWrite()
+        .andExpect(jsonPath("$.force").value(false))
+        .andRespond(
+            withStatus(HttpStatus.CONFLICT)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(OUTCOME_UNKNOWN_BODY));
+    expectWrite()
+        .andExpect(jsonPath("$.force").value(true))
+        .andRespond(withSuccess(SUCCEEDED, MediaType.APPLICATION_JSON));
+
+    assertThat(report(forced()).getTrackingId()).isEqualTo(21025835L);
+    server.verify();
+    verify(govPortalRepository).save(any());
+  }
+
+  @Test
+  void forceNeverFilesAgainAComplaintThatWentThrough() {
+    // The first attempt did file it: the replay answers, and nothing is sent with force
+    expectWrite()
+        .andExpect(jsonPath("$.force").value(false))
+        .andRespond(
+            withSuccess(
+                "{\"data\":{\"status\":\"succeeded\",\"output\":{\"tracking_id\":21025835},"
+                    + "\"replayed\":true}}",
+                MediaType.APPLICATION_JSON));
+
+    assertThat(report(forced()).getTrackingId()).isEqualTo(21025835L);
+    server.verify();
+  }
+
+  @Test
+  void anIssueReportedBeforeGetsItsNextComplaintUnderItsOwnKey() {
+    storedComplaints("21246071", "21246083");
+    expectWrite("hashtaglocal-issue-42-r3")
+        .andRespond(withSuccess(SUCCEEDED, MediaType.APPLICATION_JSON));
+
+    assertThat(report().getTrackingId()).isEqualTo(21025835L);
+    server.verify();
+    ArgumentCaptor<GovPortalEntity> saved = ArgumentCaptor.forClass(GovPortalEntity.class);
+    verify(govPortalRepository).save(saved.capture());
+    assertThat(saved.getValue().getTrackingId()).isEqualTo("21025835");
   }
 
   @Test
@@ -268,9 +379,97 @@ class PortalComplaintReportingServiceTest {
   }
 
   @Test
-  void theKeyIsPerIssue() {
+  void withoutALoginInTheRequestTheStoredOneIsSent() {
+    storeLogin();
+    expectWrite()
+        .andExpect(jsonPath("$.auth.username").value("stored_user"))
+        .andExpect(jsonPath("$.auth.password").value("stored_pass"))
+        .andRespond(withSuccess(SUCCEEDED, MediaType.APPLICATION_JSON));
+
+    assertThat(report(request("Road Engineering", "Potholes", null)).getTrackingId())
+        .isEqualTo(21025835L);
+    server.verify();
+  }
+
+  @Test
+  void aBlankLoginInTheRequestAlsoUsesTheStoredOne() {
+    storeLogin();
+    expectWrite()
+        .andExpect(jsonPath("$.auth.username").value("stored_user"))
+        .andRespond(withSuccess(SUCCEEDED, MediaType.APPLICATION_JSON));
+
+    report(
+        request(
+            "Road Engineering",
+            "Potholes",
+            ReportComplaintRequestDTO.Auth.builder().username(" ").password("").build()));
+    server.verify();
+  }
+
+  @Test
+  void aLoginInTheRequestWinsOverTheStoredOne() {
+    storeLogin();
+    expectWrite()
+        .andExpect(jsonPath("$.auth.username").value("portal_user"))
+        .andExpect(jsonPath("$.auth.password").value("portal_pass"))
+        .andRespond(withSuccess(SUCCEEDED, MediaType.APPLICATION_JSON));
+
+    report();
+    server.verify();
+  }
+
+  @Test
+  void halfALoginIsRefusedBeforeAnythingIsSent() {
+    storeLogin();
+
+    assertThatThrownBy(
+            () ->
+                report(
+                    request(
+                        "Road Engineering",
+                        "Potholes",
+                        ReportComplaintRequestDTO.Auth.builder().username("someone").build())))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("both the BBMP username and password");
+    server.verify();
+  }
+
+  @Test
+  void noLoginAnywhereIsAConfigurationError() {
+    assertThatThrownBy(() -> report(request("Road Engineering", "Potholes", null)))
+        .isInstanceOfSatisfying(
+            DownstreamServiceException.class,
+            e -> {
+              assertThat(e.getType()).isEqualTo("CONFIGURATION");
+              assertThat(e.getMessage()).contains("BBMP_USERNAME");
+            });
+    server.verify();
+  }
+
+  @Test
+  void categoryLabelsAreSentAsThePortalShowsThem() {
+    // The Ops list had scraping leftovers: an escaped slash and doubled spaces.
+    expectWrite()
+        .andExpect(jsonPath("$.input.category").value("Storm Water Drain(SWD)"))
+        .andExpect(jsonPath("$.input.sub_category").value("Debris Removal / Construction Material"))
+        .andRespond(withSuccess(SUCCEEDED, MediaType.APPLICATION_JSON));
+
+    report(
+        request(
+            "Storm  Water Drain(SWD)",
+            "Debris Removal \\/ Construction Material ",
+            ReportComplaintRequestDTO.Auth.builder().username("u").password("p").build()));
+    server.verify();
+  }
+
+  @Test
+  void theKeyIsPerIssueAndComplaint() {
     assertThat(PortalComplaintReportingService.idempotencyKey(1234L))
         .isEqualTo("hashtaglocal-issue-1234");
+    assertThat(PortalComplaintReportingService.idempotencyKey(1234L, 1))
+        .isEqualTo("hashtaglocal-issue-1234");
+    assertThat(PortalComplaintReportingService.idempotencyKey(1234L, 3))
+        .isEqualTo("hashtaglocal-issue-1234-r3");
   }
 
   @Test

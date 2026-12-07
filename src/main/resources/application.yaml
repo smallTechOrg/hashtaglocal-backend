@@ -229,7 +229,14 @@ ai:
     model: ${ROUTER0_MODEL:claude-sonnet-5-5}
 
 # BBMP complaints: report and track go through scraper0 v2 (site smartoneblr-com, see scraper0 above).
-# Reporting uses the portal login the Ops form sends; tracking reads the public status page.
+# Reporting uses the login stored here, or one the Ops form sends; tracking reads the public status page.
 portalissue:
   enabled: ${PORTALISSUE_ENABLED:true}
   cron: ${PORTALISSUE_CRON:0 0 1 * * *}
+  # The #local account on the BBMP portal (SmartOne) that files complaints from the Ops Review page.
+  # BBMP_USERNAME is a GitHub Environment secret. BBMP_PASSWORD is a credential: on Cloud Run it is
+  # mounted from Secret Manager (hashtaglocal-bbmp-password, staging hashtaglocal-staging-bbmp-password),
+  # never set as a plain env var. Empty: the reviewer enters a login in the Ops form.
+  bbmp:
+    username: ${BBMP_USERNAME:}
+    password: ${BBMP_PASSWORD:}
