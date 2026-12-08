@@ -81,7 +81,8 @@ public class EventService {
 
     return eventRepository.findAllById(approvalMap.keySet()).stream()
         // Shown publicly only when active, geocoded and with a picture. Events imported without an
-        // image wait in the Ops review with a "No image" flag and are never listed here.
+        // image are rejected at import (older ones may still wait in the Ops review with a "No
+        // image" flag) and are never listed here.
         .filter(e -> e.isActive() && e.getLocation() != null && e.getMedia() != null)
         .map(
             e -> {

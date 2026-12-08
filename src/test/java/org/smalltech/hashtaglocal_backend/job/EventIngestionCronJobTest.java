@@ -245,6 +245,6 @@ class EventIngestionCronJobTest {
 
     org.mockito.ArgumentCaptor<String> note = org.mockito.ArgumentCaptor.forClass(String.class);
     verify(eventSourceService).recordRun(eq(1L), eq("ok"), note.capture(), eq(3), eq(1));
-    assertThat(note.getValue()).contains("2 events imported without a picture");
+    assertThat(note.getValue()).contains("2 events rejected without a picture");
   }
 }

@@ -12,6 +12,8 @@ import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -129,7 +131,7 @@ class EventImportServiceItemsTest {
   }
 
   @Test
-  @DisplayName("Every imported event gets a PENDING approval row")
+  @DisplayName("Every imported event with a picture gets a PENDING approval row")
   @SuppressWarnings("unchecked")
   void createsPendingApprovals() {
     eventImportService.importItems("karmana-in", List.of(item("itm_1"), item("itm_2")));
@@ -242,6 +244,53 @@ class EventImportServiceItemsTest {
 
     assertThat(result).isEqualTo(new ImportResult(1, 1));
     assertThat(saved()).singleElement().satisfies(e -> assertThat(e.getMedia()).isNull());
+  }
+
+  @Test
+  @DisplayName("Events without a picture are REJECTED at import, so they never reach the Ops queue")
+  @SuppressWarnings("unchecked")
+  void eventsWithoutPictureAreRejected() {
+    when(eventImageService.downloadAndStore("https://img/itm_blocked")).thenReturn(null);
+
+    eventImportService.importItems(
+        "mybharat-gov-in",
+        List.of(
+            item("itm_ok"),
+            item("itm_blocked"),
+            item("itm_none", data("No image", START, null, "OTHER"))));
+
+    ArgumentCaptor<List<EventApprovalEntity>> captor = ArgumentCaptor.forClass(List.class);
+    verify(eventApprovalRepository).saveAll(captor.capture());
+    Map<Long, EventApprovalEntity> byEvent =
+        captor.getValue().stream()
+            .collect(Collectors.toMap(EventApprovalEntity::getEventId, a -> a));
+    Map<String, EventApprovalStatus> statusByItem =
+        saved().stream()
+            .collect(
+                Collectors.toMap(
+                    EventEntity::getExternalId, e -> byEvent.get(e.getId()).getStatus()));
+
+    assertThat(statusByItem)
+        .containsExactlyInAnyOrderEntriesOf(
+            Map.of(
+                "itm_ok", EventApprovalStatus.PENDING,
+                "itm_blocked", EventApprovalStatus.REJECTED,
+                "itm_none", EventApprovalStatus.REJECTED));
+    assertThat(captor.getValue())
+        .filteredOn(a -> a.getStatus() == EventApprovalStatus.REJECTED)
+        .allMatch(a -> a.getReviewedAt() != null);
+  }
+
+  @Test
+  @DisplayName("A rejected imageless item is skipped on the next read, with no image download")
+  void rejectedItemIsNotDownloadedAgain() {
+    when(eventRepository.existsByExternalId("itm_blocked")).thenReturn(true);
+
+    ImportResult result =
+        eventImportService.importItems("mybharat-gov-in", List.of(item("itm_blocked")));
+
+    assertThat(result).isEqualTo(new ImportResult(0, 0));
+    verify(eventImageService, never()).downloadAndStore(any());
   }
 
   @Test

@@ -240,4 +240,39 @@ class EventImageServiceTest {
     verify(restTemplate).getForObject(uri.capture(), eq(byte[].class));
     assertEquals(imageUrl, uri.getValue().toString());
   }
+
+  @Test
+  @DisplayName("A link with a space is encoded and fetched instead of being rejected")
+  void linkWithSpaceIsEncoded() {
+    // A real incredibleindia-gov-in link: URI.create rejects the raw spaces.
+    String imageUrl = "https://s7ap1.scene7.com/is/image/incredibleindia/Left side image KC?qlt=82";
+    java.net.URI encoded =
+        java.net.URI.create(
+            "https://s7ap1.scene7.com/is/image/incredibleindia/Left%20side%20image%20KC?qlt=82");
+    when(restTemplate.getForObject(encoded, byte[].class)).thenReturn(VALID_BYTES);
+    when(fileNamingPolicy.generate("jpg")).thenReturn("2026-12-08-10-00-00-000.jpg");
+    when(gcsService.uploadObject(anyString(), eq(VALID_BYTES), eq("image/jpeg")))
+        .thenReturn(GCS_PATH);
+    when(mediaRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+    assertNotNull(eventImageService.downloadAndStore(imageUrl));
+    verify(restTemplate).getForObject(encoded, byte[].class);
+  }
+
+  @Test
+  @DisplayName("toUri encodes only what a URI can't hold")
+  void toUriEncodesOnlyIllegalCharacters() {
+    assertEquals(
+        "https://a.example/x%20y.png?w=1&h=2#f",
+        EventImageService.toUri("https://a.example/x y.png?w=1&h=2#f").toString());
+    assertEquals(
+        "https://a.example/a%20b%2Fc.jpg",
+        EventImageService.toUri("https://a.example/a%20b%2Fc.jpg").toString());
+    assertEquals(
+        "https://a.example/caf%C3%A9.jpg",
+        EventImageService.toUri(" https://a.example/café.jpg ").toString());
+    assertEquals(
+        "https://a.example/%5Ex%7Cy%22.jpg",
+        EventImageService.toUri("https://a.example/^x|y\".jpg").toString());
+  }
 }
