@@ -75,6 +75,13 @@ public class QuizPromptEntity {
   @Builder.Default
   private boolean usedInCycle = false;
 
+  /**
+   * When an admin deleted the prompt; set on every version. A deleted prompt is out of the rotation
+   * and hidden from the dashboard, but its rows stay so its quizzes keep their prompt.
+   */
+  @Column(name = "deleted_at")
+  private LocalDateTime deletedAt;
+
   /** The admin who saved this version. */
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "created_by", foreignKey = @ForeignKey(name = "fk_quiz_prompts_created_by"))

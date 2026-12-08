@@ -16,6 +16,7 @@ import org.smalltech.hashtaglocal_backend.model.response.QuizRejectionReasonData
 import org.smalltech.hashtaglocal_backend.service.QuizPromptService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -91,6 +92,17 @@ public class QuizPromptAdminController {
   public ResponseEntity<NewAPIResponse<QuizPromptData>> rotation(
       @PathVariable String key, @Valid @RequestBody QuizPromptRotationRequest request) {
     return ok(quizPromptService.setRotation(key, request.getActive()));
+  }
+
+  @DeleteMapping("/{key}")
+  @Operation(
+      summary = "Delete a generator prompt",
+      description =
+          "Takes every version out of the rotation and off the dashboard. Its quizzes are kept and"
+              + " still show which prompt wrote them.")
+  public ResponseEntity<NewAPIResponse<Void>> delete(@PathVariable String key) {
+    quizPromptService.delete(key);
+    return ok(null);
   }
 
   private static <T> ResponseEntity<NewAPIResponse<T>> ok(T data) {

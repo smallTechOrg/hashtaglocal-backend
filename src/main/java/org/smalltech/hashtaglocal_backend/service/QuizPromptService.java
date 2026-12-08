@@ -28,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The quiz prompts: which one writes the next quiz, which one checks it, how each one has done, and
- * the ops-portal edits (create, new version, in or out of the rotation).
+ * the ops-portal edits (create, new version, in or out of the rotation, delete).
  */
 @Service
 @RequiredArgsConstructor
@@ -175,8 +175,7 @@ public class QuizPromptService {
   @Transactional
   public QuizPromptData update(
       String key, String name, String text, String topics, Long adminUserId) {
-    QuizPromptEntity latest =
-        promptRepository.findFirstByKeyOrderByVersionDesc(key).orElseThrow(() -> notFound(key));
+    QuizPromptEntity latest = latest(key);
     String newName = name == null || name.isBlank() ? latest.getName() : name.trim();
     String newTopics = topics == null ? latest.getTopics() : cleanTopics(topics);
     boolean textChanged = text != null && !text.trim().equals(latest.getPromptText());
@@ -213,8 +212,7 @@ public class QuizPromptService {
   /** Adds a generator prompt to the rotation or removes it. */
   @Transactional
   public QuizPromptData setRotation(String key, boolean active) {
-    QuizPromptEntity latest =
-        promptRepository.findFirstByKeyOrderByVersionDesc(key).orElseThrow(() -> notFound(key));
+    QuizPromptEntity latest = latest(key);
     if (latest.getType() != QuizPromptType.GENERATOR) {
       throw new DownstreamServiceException(
           HttpStatus.BAD_REQUEST,
@@ -226,7 +224,28 @@ public class QuizPromptService {
     return toData(saved, statsOf(saved));
   }
 
+  /**
+   * Deletes a generator prompt: every version leaves the rotation and the dashboard. Its rows stay,
+   * because its quizzes point at them; its quizzes, pending ones included, are not touched. The
+   * evaluator cannot be deleted, since every quiz is checked by it.
+   */
+  @Transactional
+  public void delete(String key) {
+    if (latest(key).getType() != QuizPromptType.GENERATOR) {
+      throw badRequest("Only generator prompts can be deleted.");
+    }
+    promptRepository.markDeleted(key);
+  }
+
   // -------------------------------------------------------------- helpers
+
+  /** The newest version of a prompt that has not been deleted. */
+  private QuizPromptEntity latest(String key) {
+    return promptRepository
+        .findFirstByKeyOrderByVersionDesc(key)
+        .filter(p -> p.getDeletedAt() == null)
+        .orElseThrow(() -> notFound(key));
+  }
 
   /** A generator needs {locality}; the evaluator also needs {quiz}, or it judges nothing. */
   private static void validate(QuizPromptType type, String text) {

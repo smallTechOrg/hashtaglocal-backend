@@ -16,6 +16,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -278,6 +279,43 @@ class QuizPromptServiceTest {
 
     assertFalse(data.isActive());
     assertEquals(2, data.getVersion());
+  }
+
+  @Test
+  void deletingAPromptMarksEveryVersion() {
+    when(promptRepository.findFirstByKeyOrderByVersionDesc("test"))
+        .thenReturn(Optional.of(prompt(7L, "test", 2, true)));
+
+    service.delete("test");
+
+    verify(promptRepository).markDeleted("test");
+  }
+
+  @Test
+  void theEvaluatorCannotBeDeleted() {
+    QuizPromptEntity evaluator = prompt(9L, "evaluation", 1, true);
+    evaluator.setType(QuizPromptType.EVALUATOR);
+    when(promptRepository.findFirstByKeyOrderByVersionDesc("evaluation"))
+        .thenReturn(Optional.of(evaluator));
+
+    assertThrows(DownstreamServiceException.class, () -> service.delete("evaluation"));
+    verify(promptRepository, never()).markDeleted(anyString());
+  }
+
+  @Test
+  void aDeletedPromptCannotBeEditedOrDeletedAgain() {
+    QuizPromptEntity deleted = prompt(7L, "test", 1, false);
+    deleted.setDeletedAt(LocalDateTime.now());
+    when(promptRepository.findFirstByKeyOrderByVersionDesc("test"))
+        .thenReturn(Optional.of(deleted));
+
+    assertThrows(DownstreamServiceException.class, () -> service.delete("test"));
+    assertThrows(DownstreamServiceException.class, () -> service.setRotation("test", true));
+    assertThrows(
+        DownstreamServiceException.class,
+        () -> service.update("test", "New name", null, null, ADMIN_ID));
+    verify(promptRepository, never()).markDeleted(anyString());
+    verify(promptRepository, never()).save(any(QuizPromptEntity.class));
   }
 
   @Test

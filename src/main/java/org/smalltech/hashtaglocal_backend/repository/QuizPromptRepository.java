@@ -18,10 +18,10 @@ public interface QuizPromptRepository extends JpaRepository<QuizPromptEntity, Lo
 
   Optional<QuizPromptEntity> findFirstByKeyOrderByVersionDesc(String key);
 
-  /** The newest version of every prompt of one type, oldest prompt first. */
+  /** The newest version of every prompt of one type that has not been deleted. */
   @Query(
       value =
-          "SELECT DISTINCT ON (key) * FROM quiz_prompts WHERE type = :type"
+          "SELECT DISTINCT ON (key) * FROM quiz_prompts WHERE type = :type AND deleted_at IS NULL"
               + " ORDER BY key, version DESC",
       nativeQuery = true)
   List<QuizPromptEntity> findLatestOfType(@Param("type") String type);
@@ -39,9 +39,19 @@ public interface QuizPromptRepository extends JpaRepository<QuizPromptEntity, Lo
   @Query(
       value =
           "SELECT * FROM quiz_prompts WHERE type = 'GENERATOR' AND is_active"
-              + " ORDER BY id FOR NO KEY UPDATE",
+              + " AND deleted_at IS NULL ORDER BY id FOR NO KEY UPDATE",
       nativeQuery = true)
   List<QuizPromptEntity> lockActiveGenerators();
+
+  /**
+   * Deletes every version of a prompt: switched off and marked, not removed, since quizzes point at
+   * its rows. A bulk update, so it cannot be undone by a save of a copy read earlier.
+   */
+  @Modifying
+  @Query(
+      "UPDATE QuizPromptEntity p SET p.active = false, p.deletedAt = CURRENT_TIMESTAMP,"
+          + " p.updatedAt = CURRENT_TIMESTAMP WHERE p.key = :key")
+  int markDeleted(@Param("key") String key);
 
   /** A bulk update, so taking a turn does not count as editing the prompt (updated_at). */
   @Modifying
