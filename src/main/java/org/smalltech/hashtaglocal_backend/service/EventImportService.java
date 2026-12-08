@@ -34,9 +34,11 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>Events with a blank {@code name} or no {@code startTime} are skipped. The image is
  *       optional: scraper0 returns the site's own image link (never a copy), and a signed link
  *       expires ({@code image_expires_at}), so the image is copied to GCS here, during the import.
- *       An item with no image, or whose image can't be copied, is imported without a picture (no
- *       default image) and counted in {@link ImportResult#withoutImage()}. Every new event gets a
- *       PENDING approval row.
+ *       An item with no image, or whose image can't be copied, is saved without a picture (no
+ *       default image) with a REJECTED approval row, so it never reaches the Ops review queue, and
+ *       is counted in {@link ImportResult#withoutImage()}. Saving it keeps the {@code external_id}
+ *       dedupe: the item comes back on every read, and is then skipped with no image download.
+ *       Every other new event gets a PENDING approval row.
  *   <li>Deduplication: a scraper0 item whose id is already in {@code external_id} is skipped, and
  *       so is an event with the same {@code name} + {@code startTime} as an existing row.
  *   <li>Geocoding (address → lat/lng) is NOT performed here. The {@code location_id} field is left
@@ -70,7 +72,7 @@ public class EventImportService {
   /**
    * Outcome of one import: events saved, and how many of them were saved without a picture (no
    * image link, or one that could not be copied: an expired signed link, a download or upload
-   * failure).
+   * failure). Those are rejected automatically and are not in the Ops review queue.
    */
   public record ImportResult(int imported, int withoutImage) {
     public static final ImportResult NONE = new ImportResult(0, 0);
@@ -208,7 +210,7 @@ public class EventImportService {
         }
 
         // Download the image from the site's link, upload to GCS, and persist a MediaEntity row.
-        // No image, or one that can't be stored: the event is imported without a picture.
+        // No image, or one that can't be stored: saved without a picture, and rejected below.
         MediaEntity media = c.image() == null || c.image().isBlank() ? null : copyImage(c);
         if (media == null) {
           withoutImage++;
@@ -232,21 +234,29 @@ public class EventImportService {
       }
     }
 
-    // Create a PENDING approval row for every newly imported event so it lands in the
-    // admin review queue before appearing on the public site.
+    // A PENDING approval row for every newly imported event with a picture, so it lands in the
+    // admin review queue before appearing on the public site. One without a picture is REJECTED
+    // straight away: it is never shown publicly, so it is kept out of the queue.
+    LocalDateTime rejectedAt = LocalDateTime.now();
     List<EventApprovalEntity> approvals =
         saved.stream()
             .map(
                 e ->
-                    EventApprovalEntity.builder()
-                        .eventId(e.getId())
-                        .status(EventApprovalStatus.PENDING)
-                        .build())
+                    e.getMedia() != null
+                        ? EventApprovalEntity.builder()
+                            .eventId(e.getId())
+                            .status(EventApprovalStatus.PENDING)
+                            .build()
+                        : EventApprovalEntity.builder()
+                            .eventId(e.getId())
+                            .status(EventApprovalStatus.REJECTED)
+                            .reviewedAt(rejectedAt)
+                            .build())
             .toList();
     eventApprovalRepository.saveAll(approvals);
 
     log.info(
-        "Imported {} new events ({} received, {} skipped, {} imported without a picture)",
+        "Imported {} new events ({} received, {} skipped, {} rejected without a picture)",
         toSave.size(),
         received,
         received - toSave.size(),
@@ -265,7 +275,7 @@ public class EventImportService {
     }
     if (media == null) {
       log.warn(
-          "Importing event '{}' ({}) without a picture — image could not be copied: {}",
+          "Rejecting event '{}' ({}): no picture — image could not be copied: {}",
           c.name(),
           c.externalId(),
           reason);
