@@ -25,6 +25,9 @@ public class QuizPromptData {
   /** Generators: in the rotation. Evaluator: the version in use. */
   private boolean active;
 
+  /** Taken out of the rotation automatically because its replies could not be read. */
+  private boolean autoRemoved;
+
   private Long createdBy;
 
   /** Results of this version; null for prompts that do not write quizzes. */

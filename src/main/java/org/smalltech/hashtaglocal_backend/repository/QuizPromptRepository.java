@@ -43,6 +43,30 @@ public interface QuizPromptRepository extends JpaRepository<QuizPromptEntity, Lo
       nativeQuery = true)
   List<QuizPromptEntity> lockActiveGenerators();
 
+  /** Counts a reply that could not be read as a quiz. */
+  @Modifying
+  @Query(
+      "UPDATE QuizPromptEntity p SET p.unreadableReplies = p.unreadableReplies + 1,"
+          + " p.unreadableInARow = p.unreadableInARow + 1 WHERE p.id = :id")
+  void countUnreadableReply(@Param("id") Long id);
+
+  /** A readable reply ends the run of unreadable ones. */
+  @Modifying
+  @Query(
+      "UPDATE QuizPromptEntity p SET p.unreadableInARow = 0"
+          + " WHERE p.id = :id AND p.unreadableInARow > 0")
+  void resetUnreadableInARow(@Param("id") Long id);
+
+  /**
+   * Takes the prompt out of the rotation if it has had {@code limit} unreadable replies in a row.
+   * Returns 1 when it did.
+   */
+  @Modifying
+  @Query(
+      "UPDATE QuizPromptEntity p SET p.active = false, p.autoRemoved = true"
+          + " WHERE p.id = :id AND p.active = true AND p.unreadableInARow >= :limit")
+  int removeIfUnreadable(@Param("id") Long id, @Param("limit") int limit);
+
   /**
    * Deletes every version of a prompt: switched off and marked, not removed, since quizzes point at
    * its rows. A bulk update, so it cannot be undone by a save of a copy read earlier.

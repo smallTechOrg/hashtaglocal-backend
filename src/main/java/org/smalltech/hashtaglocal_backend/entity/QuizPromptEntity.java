@@ -7,6 +7,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizPromptType;
 
@@ -16,6 +17,9 @@ import org.smalltech.hashtaglocal_backend.model.enums.QuizPromptType;
  * quiz ({@code quizzes.quiz_prompt_id}) keeps pointing at the exact text that wrote it.
  */
 @Entity
+// Only changed columns are written, so an admin's save cannot overwrite the counters and turn flag
+// that generation updates at the same time.
+@DynamicUpdate
 @Table(
     name = "quiz_prompts",
     uniqueConstraints =
@@ -74,6 +78,21 @@ public class QuizPromptEntity {
   @Column(name = "used_in_cycle", nullable = false, columnDefinition = "boolean default false")
   @Builder.Default
   private boolean usedInCycle = false;
+
+  /** Replies to this version that could not be read as a quiz. They count as LLM rejections. */
+  @Column(name = "unreadable_replies", nullable = false, columnDefinition = "integer default 0")
+  @Builder.Default
+  private int unreadableReplies = 0;
+
+  /** Unreadable replies since the last readable one; too many takes it out of the rotation. */
+  @Column(name = "unreadable_in_a_row", nullable = false, columnDefinition = "integer default 0")
+  @Builder.Default
+  private int unreadableInARow = 0;
+
+  /** Taken out of the rotation automatically because its replies could not be read. */
+  @Column(name = "auto_removed", nullable = false, columnDefinition = "boolean default false")
+  @Builder.Default
+  private boolean autoRemoved = false;
 
   /**
    * When an admin deleted the prompt; set on every version. A deleted prompt is out of the rotation

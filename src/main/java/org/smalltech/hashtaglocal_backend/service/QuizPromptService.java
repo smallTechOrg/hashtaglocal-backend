@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.entity.QuizPromptEntity;
 import org.smalltech.hashtaglocal_backend.exception.DownstreamServiceException;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizPromptType;
@@ -30,6 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
  * The quiz prompts: which one writes the next quiz, which one checks it, how each one has done, and
  * the ops-portal edits (create, new version, in or out of the rotation, delete).
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class QuizPromptService {
@@ -40,6 +42,9 @@ public class QuizPromptService {
   /** The topics a prompt with {topicBank} uses until it has a list of its own. */
   public static final String TOPICS =
       "History, Geography, Food, Festivals, Landmarks, Civic life, Famous people";
+
+  /** Unreadable replies in a row that take a generator prompt out of the rotation. */
+  static final int MAX_UNREADABLE_IN_A_ROW = 3;
 
   private static final int MAX_KEY_LENGTH = 30;
 
@@ -71,6 +76,28 @@ public class QuizPromptService {
     return Optional.of(chosen);
   }
 
+  /**
+   * Notes whether a generator's reply could be read as a quiz. An unreadable one counts against the
+   * prompt; after {@link #MAX_UNREADABLE_IN_A_ROW} in a row it leaves the rotation, so a broken
+   * prompt stops taking turns. With none left, generation falls back to the built-in prompt. Runs
+   * in its own transaction so the count is kept even if the run fails later.
+   */
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  public void recordReply(QuizPromptEntity prompt, boolean readable) {
+    if (readable) {
+      promptRepository.resetUnreadableInARow(prompt.getId());
+      return;
+    }
+    promptRepository.countUnreadableReply(prompt.getId());
+    if (promptRepository.removeIfUnreadable(prompt.getId(), MAX_UNREADABLE_IN_A_ROW) > 0) {
+      log.warn(
+          "Quiz prompt {} (v{}) left the rotation: {} replies in a row could not be read",
+          prompt.getKey(),
+          prompt.getVersion(),
+          MAX_UNREADABLE_IN_A_ROW);
+    }
+  }
+
   /** The evaluation prompt in use; empty when none has been added. */
   @Transactional(readOnly = true)
   public Optional<QuizPromptEntity> activeEvaluator() {
@@ -83,11 +110,11 @@ public class QuizPromptService {
   /** The Prompts tab: generators with their results (ranked ones first), and the evaluator. */
   @Transactional(readOnly = true)
   public QuizPromptsOverviewData overview() {
-    Map<Long, QuizPromptStatsData> results = results();
+    Map<Long, long[]> counts = quizCounts();
     List<QuizPromptData> prompts =
         new ArrayList<>(
             promptRepository.findLatestOfType(QuizPromptType.GENERATOR.name()).stream()
-                .map(p -> toData(p, results.get(p.getId())))
+                .map(p -> toData(p, statsOf(p, counts)))
                 .toList());
     // Prompts with enough admin decisions to be ranked come first, best first; the rest follow.
     prompts.sort(
@@ -126,11 +153,8 @@ public class QuizPromptService {
     if (versions.isEmpty()) {
       throw notFound(key);
     }
-    Map<Long, QuizPromptStatsData> results = results();
-    return versions.stream()
-        .map(
-            p -> toData(p, p.getType() == QuizPromptType.GENERATOR ? results.get(p.getId()) : null))
-        .toList();
+    Map<Long, long[]> counts = quizCounts();
+    return versions.stream().map(p -> toData(p, statsOf(p, counts))).toList();
   }
 
   /** Why one prompt version's quizzes were rejected, split by the evaluator and by admins. */
@@ -220,6 +244,11 @@ public class QuizPromptService {
           "Only generator prompts can be added to or removed from the rotation.");
     }
     latest.setActive(active);
+    // An admin's choice replaces the automatic one; adding it back gives it a fresh run.
+    latest.setAutoRemoved(false);
+    if (active) {
+      latest.setUnreadableInARow(0);
+    }
     QuizPromptEntity saved = promptRepository.save(latest);
     return toData(saved, statsOf(saved));
   }
@@ -279,23 +308,28 @@ public class QuizPromptService {
     return key;
   }
 
-  /** Results by prompt id, with the rates worked out. */
-  private Map<Long, QuizPromptStatsData> results() {
-    Map<Long, QuizPromptStatsData> results = new HashMap<>();
+  /** Quiz counts by prompt id: generated, LLM rejected, admin approved, admin rejected, pending. */
+  private Map<Long, long[]> quizCounts() {
+    Map<Long, long[]> counts = new HashMap<>();
     for (Object[] row : quizRepository.promptResults()) {
-      results.put(
+      counts.put(
           ((Number) row[0]).longValue(),
-          stats(count(row[1]), count(row[2]), count(row[3]), count(row[4]), count(row[5])));
+          new long[] {count(row[1]), count(row[2]), count(row[3]), count(row[4]), count(row[5])});
     }
-    return results;
+    return counts;
   }
 
-  private QuizPromptStatsData statsOf(QuizPromptEntity prompt) {
+  /** A generator's results with its unreadable replies; null for the evaluator. */
+  private static QuizPromptStatsData statsOf(QuizPromptEntity prompt, Map<Long, long[]> counts) {
     if (prompt.getType() != QuizPromptType.GENERATOR) {
       return null;
     }
-    QuizPromptStatsData found = results().get(prompt.getId());
-    return found != null ? found : emptyStats();
+    long[] c = counts.getOrDefault(prompt.getId(), new long[5]);
+    return stats(c[0], c[1], c[2], c[3], c[4], prompt.getUnreadableReplies());
+  }
+
+  private QuizPromptStatsData statsOf(QuizPromptEntity prompt) {
+    return statsOf(prompt, quizCounts());
   }
 
   private static QuizPromptStatsData emptyStats() {
@@ -304,8 +338,23 @@ public class QuizPromptService {
 
   static QuizPromptStatsData stats(
       long generated, long llmRejected, long adminApproved, long adminRejected, long pending) {
+    return stats(generated, llmRejected, adminApproved, adminRejected, pending, 0);
+  }
+
+  /**
+   * The rates. An unreadable reply is a draft the LLM did not get right, so it lowers the LLM
+   * approve rate like a rejection.
+   */
+  static QuizPromptStatsData stats(
+      long generated,
+      long llmRejected,
+      long adminApproved,
+      long adminRejected,
+      long pending,
+      long unreadable) {
     long llmApproved = generated - llmRejected;
-    Double llmRate = generated == 0 ? null : (double) llmApproved / generated;
+    long drafts = generated + unreadable;
+    Double llmRate = drafts == 0 ? null : (double) llmApproved / drafts;
     long decided = adminApproved + adminRejected;
     Double adminRate = decided == 0 ? null : (double) adminApproved / decided;
     Double overall = llmRate == null || adminRate == null ? null : llmRate * adminRate;
@@ -316,6 +365,7 @@ public class QuizPromptService {
         .adminApproved(adminApproved)
         .adminRejected(adminRejected)
         .pending(pending)
+        .unreadable(unreadable)
         .llmApproveRate(llmRate)
         .adminApproveRate(adminRate)
         .overallRate(overall)
@@ -336,6 +386,7 @@ public class QuizPromptService {
         .promptText(p.getPromptText())
         .topics(p.getTopics() == null ? "" : p.getTopics())
         .active(p.isActive())
+        .autoRemoved(p.isAutoRemoved())
         .createdBy(p.getCreatedBy() == null ? null : p.getCreatedBy().getId())
         .stats(p.getType() == QuizPromptType.GENERATOR && stats == null ? emptyStats() : stats)
         .build();

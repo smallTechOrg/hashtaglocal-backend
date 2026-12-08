@@ -282,6 +282,55 @@ class QuizPromptServiceTest {
   }
 
   @Test
+  void anUnreadableReplyIsCountedAndCanTakeThePromptOutOfTheRotation() {
+    QuizPromptEntity broken = prompt(4L, "broken", 1, true);
+    when(promptRepository.removeIfUnreadable(4L, QuizPromptService.MAX_UNREADABLE_IN_A_ROW))
+        .thenReturn(1);
+
+    service.recordReply(broken, false);
+
+    verify(promptRepository).countUnreadableReply(4L);
+    verify(promptRepository).removeIfUnreadable(4L, QuizPromptService.MAX_UNREADABLE_IN_A_ROW);
+    verify(promptRepository, never()).resetUnreadableInARow(anyLong());
+  }
+
+  @Test
+  void aReadableReplyEndsTheRunOfUnreadableOnes() {
+    service.recordReply(prompt(4L, "ok", 1, true), true);
+
+    verify(promptRepository).resetUnreadableInARow(4L);
+    verify(promptRepository, never()).countUnreadableReply(anyLong());
+  }
+
+  @Test
+  void unreadableRepliesLowerTheLlmApproveRate() {
+    // 8 quizzes, 2 rejected by the LLM, plus 2 replies that were not a quiz: 6 of 10 drafts.
+    QuizPromptStatsData stats = QuizPromptService.stats(8, 2, 0, 0, 6, 2);
+
+    assertEquals(2, stats.getUnreadable());
+    assertEquals(8, stats.getGenerated());
+    assertEquals(0.6, stats.getLlmApproveRate(), 1e-9);
+  }
+
+  @Test
+  void addingAnAutoRemovedPromptBackGivesItAFreshRun() {
+    QuizPromptEntity removed = prompt(5L, "v1", 1, false);
+    removed.setAutoRemoved(true);
+    removed.setUnreadableInARow(3);
+    removed.setUnreadableReplies(3);
+    when(promptRepository.findFirstByKeyOrderByVersionDesc("v1")).thenReturn(Optional.of(removed));
+    when(promptRepository.save(any(QuizPromptEntity.class))).thenAnswer(i -> i.getArgument(0));
+    when(quizRepository.promptResults()).thenReturn(List.of());
+
+    QuizPromptData data = service.setRotation("v1", true);
+
+    assertTrue(data.isActive());
+    assertFalse(data.isAutoRemoved());
+    assertEquals(0, removed.getUnreadableInARow());
+    assertEquals(3, data.getStats().getUnreadable()); // the total is history, it stays
+  }
+
+  @Test
   void deletingAPromptMarksEveryVersion() {
     when(promptRepository.findFirstByKeyOrderByVersionDesc("test"))
         .thenReturn(Optional.of(prompt(7L, "test", 2, true)));

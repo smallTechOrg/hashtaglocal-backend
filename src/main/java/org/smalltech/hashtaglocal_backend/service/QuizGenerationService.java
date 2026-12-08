@@ -25,6 +25,7 @@ import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectReason;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizStatus;
 import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
 import org.smalltech.hashtaglocal_backend.service.ai.AiClient;
+import org.smalltech.hashtaglocal_backend.service.ai.AiClient.AiCompletion;
 import org.smalltech.hashtaglocal_backend.service.ai.AiProviderException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -151,13 +152,16 @@ public class QuizGenerationService {
       String template = chosen.map(QuizPromptEntity::getPromptText).orElse(PROMPT_TEMPLATE);
       QuizPromptEntity prompt = chosen.orElse(null);
       String topics = chosen.map(QuizPromptEntity::getTopics).orElse(null);
+      Optional<AiCompletion> reply =
+          aiClient.complete(buildPrompt(template, locality, avoid, topics), MAX_TOKENS);
       Optional<GeneratedQuiz> quiz =
-          aiClient
-              .complete(buildPrompt(template, locality, avoid, topics), MAX_TOKENS)
-              .flatMap(
-                  reply ->
-                      parse(reply.text())
-                          .map(q -> q.withGeneratedBy(reply.generatedBy()).withPrompt(prompt)));
+          reply.flatMap(
+              r -> parse(r.text()).map(q -> q.withGeneratedBy(r.generatedBy()).withPrompt(prompt)));
+      // A reply that is not a quiz counts against the prompt that asked for it, so a broken prompt
+      // shows up on the dashboard and leaves the rotation. No reply at all is the provider's fault.
+      if (prompt != null && reply.isPresent()) {
+        quizPromptService.recordReply(prompt, quiz.isPresent());
+      }
       if (quiz.isEmpty()) {
         log.info("Attempt {} for {}: no valid quiz", attempt, hashtag);
         continue;
