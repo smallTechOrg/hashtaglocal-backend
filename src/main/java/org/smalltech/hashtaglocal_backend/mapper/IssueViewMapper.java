@@ -2,6 +2,7 @@ package org.smalltech.hashtaglocal_backend.mapper;
 
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.smalltech.hashtaglocal_backend.entity.GovPortalEntity;
 import org.smalltech.hashtaglocal_backend.entity.IssueActionEntity;
 import org.smalltech.hashtaglocal_backend.entity.IssueEntity;
 import org.smalltech.hashtaglocal_backend.entity.MediaEntity;
@@ -181,17 +182,7 @@ public class IssueViewMapper {
 
     List<GovPortalData> govPortalData =
         govPortalRepository.findByIssueEntityId(entity.getId()).stream()
-            .map(
-                portal ->
-                    GovPortalData.builder()
-                        .trackingId(portal.getTrackingId())
-                        .status(portal.getStatus())
-                        .portalName(portal.getPortal().name())
-                        .portalTrackLink(portal.getUrl())
-                        .metaData(portal.getMetaData())
-                        .createdAt(portal.getCreatedAt())
-                        .updatedAt(portal.getUpdatedAt())
-                        .build())
+            .map(IssueViewMapper::toGovPortalData)
             .toList();
 
     int verifyCount =
@@ -223,5 +214,18 @@ public class IssueViewMapper {
   private boolean isCurrentUserAdmin() {
     Authentication auth = SecurityContextHolder.getContext().getAuthentication();
     return auth != null && auth.getAuthorities().contains(new SimpleGrantedAuthority("ROLE_ADMIN"));
+  }
+
+  /** A complaint filed on a gov portal, as the portal's tracking last saw it. */
+  public static GovPortalData toGovPortalData(GovPortalEntity portal) {
+    return GovPortalData.builder()
+        .trackingId(portal.getTrackingId())
+        .status(portal.getStatus())
+        .portalName(portal.getPortal().name())
+        .portalTrackLink(portal.getUrl())
+        .metaData(portal.getMetaData())
+        .createdAt(portal.getCreatedAt())
+        .updatedAt(portal.getUpdatedAt())
+        .build();
   }
 }

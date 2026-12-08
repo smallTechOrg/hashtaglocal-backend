@@ -1,5 +1,7 @@
 package org.smalltech.hashtaglocal_backend.service;
 
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -40,7 +42,7 @@ public class EventImageService {
     try {
       // A URI, not a String: RestTemplate treats a String as a URI template and encodes it again,
       // turning an already-encoded link's %20 into %2520 (404 on the image host).
-      byte[] bytes = restTemplate.getForObject(java.net.URI.create(imageUrl), byte[].class);
+      byte[] bytes = restTemplate.getForObject(toUri(imageUrl), byte[].class);
       if (bytes == null || bytes.length == 0) {
         log.warn("Image download returned empty bytes for '{}'", imageUrl);
         return null;
@@ -68,6 +70,33 @@ public class EventImageService {
       return null;
     }
   }
+
+  /**
+   * The link as a {@link URI}, with any character a URI can't hold (a space, a non-ASCII letter)
+   * percent-encoded as UTF-8. Sites publish links like {@code .../Left side image KC?qlt=82}, which
+   * {@link URI#create} rejects. Everything else is kept as it is, including existing {@code %xx}
+   * escapes, so an already-encoded link is not encoded twice.
+   */
+  static URI toUri(String url) {
+    String link = url.strip();
+    StringBuilder out = new StringBuilder(link.length() + 16);
+    for (int i = 0; i < link.length(); ) {
+      int cp = link.codePointAt(i);
+      if (cp < 0x80 && ALLOWED_IN_URI.indexOf(cp) >= 0) {
+        out.append((char) cp);
+      } else {
+        for (byte b : new String(Character.toChars(cp)).getBytes(StandardCharsets.UTF_8)) {
+          out.append('%').append(String.format("%02X", b & 0xff));
+        }
+      }
+      i += Character.charCount(cp);
+    }
+    return URI.create(out.toString());
+  }
+
+  /** Unreserved and reserved characters (RFC 3986), plus '%' for escapes already in the link. */
+  private static final String ALLOWED_IN_URI =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:/?#[]@!$&'()*+,;=%";
 
   private String detectExtension(String url) {
     String path = url.split("\\?")[0]; // strip query params

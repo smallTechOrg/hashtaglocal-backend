@@ -1,8 +1,10 @@
 package org.smalltech.hashtaglocal_backend.model.response;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import lombok.Builder;
 import lombok.Data;
+import org.smalltech.hashtaglocal_backend.model.GovPortalData;
 import org.smalltech.hashtaglocal_backend.model.Media;
 
 /**
@@ -48,4 +50,10 @@ public class IssueActionAdminResponseData {
    * which aggregates media across all of the issue's actions.
    */
   private Media media;
+
+  /**
+   * The issue's complaints filed on a gov portal, oldest first; empty when it has none. Only the
+   * history endpoint fills it, so the Ops History list can show each issue's BBMP state.
+   */
+  private List<GovPortalData> govPortalData;
 }

@@ -1,14 +1,22 @@
 package org.smalltech.hashtaglocal_backend.service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.smalltech.hashtaglocal_backend.entity.IssueActionEntity;
 import org.smalltech.hashtaglocal_backend.entity.UserEntity;
 import org.smalltech.hashtaglocal_backend.event.IssueStatusChangedEvent;
+import org.smalltech.hashtaglocal_backend.mapper.IssueViewMapper;
+import org.smalltech.hashtaglocal_backend.model.GovPortalData;
 import org.smalltech.hashtaglocal_backend.model.IssueActionApprovalStatus;
 import org.smalltech.hashtaglocal_backend.model.IssueActionModel;
 import org.smalltech.hashtaglocal_backend.model.IssueStatusModel;
+import org.smalltech.hashtaglocal_backend.repository.GovPortalRepository;
 import org.smalltech.hashtaglocal_backend.repository.IssueActionRepository;
 import org.smalltech.hashtaglocal_backend.repository.IssueRepository;
 import org.smalltech.hashtaglocal_backend.repository.UserRepository;
@@ -43,6 +51,10 @@ public class IssueActionAdminService {
   private final UserRepository userRepository;
   private final KarmaService karmaService;
   private final ApplicationEventPublisher eventPublisher;
+  private final GovPortalRepository govPortalRepository;
+
+  /** At most this many issue ids go into one query (JDBC caps a statement's parameters). */
+  static final int ISSUE_IDS_PER_QUERY = 1000;
 
   /**
    * Approves or rejects a pending issue action.
@@ -172,5 +184,29 @@ public class IssueActionAdminService {
   public List<IssueActionEntity> getRecentlyReviewedActions() {
     return issueActionRepository.findByApprovalStatusInOrderByApprovedAtDesc(
         List.of(IssueActionApprovalStatus.APPROVED, IssueActionApprovalStatus.REJECTED));
+  }
+
+  /**
+   * The complaints filed on a gov portal for each of {@code issueIds}, oldest first. An issue with
+   * none is not in the map.
+   */
+  @Transactional(readOnly = true)
+  public Map<Long, List<GovPortalData>> getGovPortalData(Collection<Long> issueIds) {
+    List<Long> ids = issueIds.stream().distinct().toList();
+    Map<Long, List<GovPortalData>> byIssue = new HashMap<>();
+    for (int from = 0; from < ids.size(); from += ISSUE_IDS_PER_QUERY) {
+      List<Long> chunk = ids.subList(from, Math.min(from + ISSUE_IDS_PER_QUERY, ids.size()));
+      govPortalRepository.findByIssueIds(chunk).stream()
+          .sorted(
+              Comparator.comparing(
+                  portal -> portal.getCreatedAt(),
+                  Comparator.nullsFirst(Comparator.naturalOrder())))
+          .forEach(
+              portal ->
+                  byIssue
+                      .computeIfAbsent(portal.getIssueEntity().getId(), id -> new ArrayList<>())
+                      .add(IssueViewMapper.toGovPortalData(portal)));
+    }
+    return byIssue;
   }
 }
