@@ -132,7 +132,7 @@ public class EventIngestionCronJob {
       notes.add(
           withoutImage
               + (withoutImage == 1 ? " event" : " events")
-              + " imported without a picture (no image, or it could not be copied)");
+              + " rejected without a picture (no image, or it could not be copied)");
     }
     if (!result.complete()) {
       notes.add("scraper0 was still refreshing at the timeout");
