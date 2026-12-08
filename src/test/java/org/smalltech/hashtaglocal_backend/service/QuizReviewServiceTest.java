@@ -1,6 +1,7 @@
 package org.smalltech.hashtaglocal_backend.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
@@ -8,6 +9,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -19,11 +21,13 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.smalltech.hashtaglocal_backend.entity.Locality;
 import org.smalltech.hashtaglocal_backend.entity.QuizEntity;
+import org.smalltech.hashtaglocal_backend.entity.QuizPromptEntity;
 import org.smalltech.hashtaglocal_backend.entity.UserEntity;
 import org.smalltech.hashtaglocal_backend.exception.DownstreamServiceException;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectReason;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectSubReason;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizStatus;
+import org.smalltech.hashtaglocal_backend.model.response.AdminQuizData;
 import org.smalltech.hashtaglocal_backend.model.response.QueuedQuizCountData;
 import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
 import org.smalltech.hashtaglocal_backend.repository.UserRepository;
@@ -52,6 +56,28 @@ class QuizReviewServiceTest {
       Locality.builder().id(5L).hashtag("portblair").name("Port Blair").build();
   private final Locality kargil =
       Locality.builder().id(3L).hashtag("kargil").name("Kargil").build();
+
+  @Test
+  void pendingQuizzesShowThePromptThatWroteThem() {
+    QuizEntity generated = quiz(1L, QuizStatus.PENDING);
+    generated.setQuizPrompt(
+        QuizPromptEntity.builder()
+            .id(12L)
+            .key("promptv1-uuid")
+            .name("Promptv1 + UUID")
+            .version(2)
+            .build());
+    QuizEntity handEntered = quiz(2L, QuizStatus.PENDING);
+    when(quizRepository.findByStatusOrderByLocality_HashtagAscCreatedAtAsc(QuizStatus.PENDING))
+        .thenReturn(List.of(generated, handEntered));
+
+    var pending = service.pending();
+
+    assertEquals(12L, pending.get(0).getQuizPromptId());
+    assertEquals("Promptv1 + UUID", pending.get(0).getQuizPromptName());
+    assertEquals(2, pending.get(0).getQuizPromptVersion());
+    assertNull(pending.get(1).getQuizPromptName());
+  }
 
   @Test
   void approveQueuesOnlyTheRequestedPendingQuizzes() {
@@ -97,6 +123,17 @@ class QuizReviewServiceTest {
   }
 
   @Test
+  void otherReasonWithoutNoteIsRejectedAsBadRequest() {
+    DownstreamServiceException error =
+        assertThrows(
+            DownstreamServiceException.class,
+            () -> service.reject(10L, QuizRejectReason.OTHER, null, "   ", ADMIN_ID));
+
+    assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, error.getStatus());
+    verify(quizRepository, never()).findById(any());
+  }
+
+  @Test
   void onlyPendingQuizzesCanBeRejected() {
     when(quizRepository.findById(4L)).thenReturn(Optional.of(quiz(4L, QuizStatus.QUEUED)));
 
@@ -137,14 +174,31 @@ class QuizReviewServiceTest {
     inaccurate.setRejectionReason(QuizRejectReason.INACCURATE);
     QuizEntity lowQuality = quiz(9L, QuizStatus.REJECTED);
     lowQuality.setRejectionReason(QuizRejectReason.LOW_QUALITY);
-    when(quizRepository.findByStatusAndReviewedByIsNotNullOrderByReviewedAtDesc(
-            QuizStatus.REJECTED))
+    when(quizRepository.findByStatus(QuizStatus.REJECTED))
         .thenReturn(List.of(inaccurate, lowQuality));
 
     assertEquals(2, service.rejected(null, null).size());
     assertEquals(2, service.rejected("PortBlair", null).size());
     assertEquals(0, service.rejected("kargil", null).size());
     assertEquals(1, service.rejected(null, QuizRejectReason.INACCURATE).size());
+  }
+
+  @Test
+  void rejectedListHasTheEvaluatorsRejectionsInTimeOrder() {
+    LocalDateTime now = LocalDateTime.now();
+    QuizEntity byAdmin = quiz(8L, QuizStatus.REJECTED);
+    byAdmin.setReviewedBy(UserEntity.builder().id(ADMIN_ID).build());
+    byAdmin.setReviewedAt(now.minusDays(1));
+    QuizEntity byEvaluator = quiz(9L, QuizStatus.REJECTED);
+    byEvaluator.setCreatedAt(now);
+    when(quizRepository.findByStatus(QuizStatus.REJECTED))
+        .thenReturn(List.of(byAdmin, byEvaluator));
+
+    List<AdminQuizData> rejected = service.rejected(null, null);
+
+    assertEquals(9L, rejected.get(0).getId());
+    assertNull(rejected.get(0).getReviewedBy());
+    assertEquals(ADMIN_ID, rejected.get(1).getReviewedBy());
   }
 
   @Test

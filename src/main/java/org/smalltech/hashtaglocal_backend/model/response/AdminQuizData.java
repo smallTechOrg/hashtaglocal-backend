@@ -30,6 +30,12 @@ public class AdminQuizData {
   /** Which AI wrote the quiz, as provider/model; null for hand-entered quizzes. */
   private String generatedByModel;
 
+  /** The prompt version that wrote the quiz; all three null for hand-entered quizzes. */
+  private Long quizPromptId;
+
+  private String quizPromptName;
+  private Integer quizPromptVersion;
+
   /** Review state: PENDING, QUEUED, REJECTED or PUBLISHED. */
   private QuizStatus status;
 
@@ -47,6 +53,9 @@ public class AdminQuizData {
 
   /** When the admin approved or rejected the quiz; null while pending. */
   private LocalDateTime reviewedAt;
+
+  /** When the quiz was written. */
+  private LocalDateTime createdAt;
 
   /** True once any user has attempted — deletion is blocked from then on. */
   private boolean hasAttempts;

@@ -12,7 +12,8 @@ public enum QuizRejectSubReason {
   DUPLICATE_QUIZ(QuizRejectReason.DUPLICATE),
   LOW_QUALITY_GENERIC_FACT(QuizRejectReason.LOW_QUALITY),
   LOW_QUALITY_ANSWER_IN_QUESTION(QuizRejectReason.LOW_QUALITY),
-  LOW_QUALITY_VERY_HARD(QuizRejectReason.LOW_QUALITY);
+  LOW_QUALITY_VERY_HARD(QuizRejectReason.LOW_QUALITY),
+  LOW_QUALITY_INCONSISTENT_OPTIONS(QuizRejectReason.LOW_QUALITY);
 
   private final QuizRejectReason reason;
 

@@ -23,8 +23,7 @@ public interface QuizRepository extends JpaRepository<QuizEntity, Long> {
   /** Quizzes in a review state, oldest first within each hashtag. */
   List<QuizEntity> findByStatusOrderByLocality_HashtagAscCreatedAtAsc(QuizStatus status);
 
-  /** Quizzes an admin rejected (the evaluator's rejections have no reviewer), newest first. */
-  List<QuizEntity> findByStatusAndReviewedByIsNotNullOrderByReviewedAtDesc(QuizStatus status);
+  List<QuizEntity> findByStatus(QuizStatus status);
 
   /**
    * Results of every prompt version that wrote at least one quiz; rows are {quiz_prompt_id,

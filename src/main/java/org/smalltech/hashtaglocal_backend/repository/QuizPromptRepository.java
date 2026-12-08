@@ -1,11 +1,11 @@
 package org.smalltech.hashtaglocal_backend.repository;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.smalltech.hashtaglocal_backend.entity.QuizPromptEntity;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizPromptType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -32,16 +32,19 @@ public interface QuizPromptRepository extends JpaRepository<QuizPromptEntity, Lo
   boolean existsByKey(String key);
 
   /**
-   * The next generator prompt: the active one that wrote the fewest quizzes since {@code since},
-   * ties broken at random. Prompts take turns this way without any "used" flag, and a prompt that
-   * just wrote a rejected quiz is not picked again for the retry.
+   * The generator prompts in the rotation, locked until the transaction ends so that two
+   * generations running together cannot take the same turn. NO KEY UPDATE, not UPDATE: saving a
+   * quiz holds a key-share lock on its prompt row, which this must not wait for.
    */
   @Query(
       value =
-          "SELECT p.* FROM quiz_prompts p"
-              + " LEFT JOIN quizzes q ON q.quiz_prompt_id = p.id AND q.created_at > :since"
-              + " WHERE p.type = 'GENERATOR' AND p.is_active"
-              + " GROUP BY p.id ORDER BY COUNT(q.id), random() LIMIT 1",
+          "SELECT * FROM quiz_prompts WHERE type = 'GENERATOR' AND is_active"
+              + " ORDER BY id FOR NO KEY UPDATE",
       nativeQuery = true)
-  Optional<QuizPromptEntity> pickLeastUsedGenerator(@Param("since") LocalDateTime since);
+  List<QuizPromptEntity> lockActiveGenerators();
+
+  /** A bulk update, so taking a turn does not count as editing the prompt (updated_at). */
+  @Modifying
+  @Query("UPDATE QuizPromptEntity p SET p.usedInCycle = :used WHERE p.id IN :ids")
+  void setUsedInCycle(@Param("ids") List<Long> ids, @Param("used") boolean used);
 }

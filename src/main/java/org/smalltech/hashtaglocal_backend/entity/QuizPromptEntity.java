@@ -67,6 +67,14 @@ public class QuizPromptEntity {
   @Builder.Default
   private boolean active = true;
 
+  /**
+   * Whether this generator has had its turn in the current cycle. Every prompt in the rotation is
+   * picked once, in random order, before any is picked again.
+   */
+  @Column(name = "used_in_cycle", nullable = false, columnDefinition = "boolean default false")
+  @Builder.Default
+  private boolean usedInCycle = false;
+
   /** The admin who saved this version. */
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "created_by", foreignKey = @ForeignKey(name = "fk_quiz_prompts_created_by"))

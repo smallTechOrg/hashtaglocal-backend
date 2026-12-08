@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.entity.Locality;
 import org.smalltech.hashtaglocal_backend.entity.QuizEntity;
+import org.smalltech.hashtaglocal_backend.entity.QuizPromptEntity;
 import org.smalltech.hashtaglocal_backend.exception.DownstreamServiceException;
 import org.smalltech.hashtaglocal_backend.mapper.BulletinViewMapper;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectReason;
@@ -88,6 +89,16 @@ public class QuizReviewService {
         .toList();
   }
 
+  /** The approved quizzes waiting to be published, by hashtag and then oldest first. */
+  @Transactional(readOnly = true)
+  public List<AdminQuizData> queued() {
+    return quizRepository
+        .findByStatusOrderByLocality_HashtagAscCreatedAtAsc(QuizStatus.QUEUED)
+        .stream()
+        .map(this::toData)
+        .toList();
+  }
+
   /** Queued quizzes per saved-user locality, including localities with none queued (0). */
   @Transactional(readOnly = true)
   public List<QueuedQuizCountData> queuedCounts() {
@@ -109,20 +120,21 @@ public class QuizReviewService {
   }
 
   /**
-   * Quizzes an admin rejected, most recently reviewed first. Optionally filtered by hashtag and
-   * reason. Quizzes the evaluator rejected are only counted in the prompt results, not listed.
+   * Quizzes rejected by an admin or by the evaluator (those have no reviewer), most recently
+   * rejected first. Optionally filtered by hashtag and reason.
    */
   @Transactional(readOnly = true)
   public List<AdminQuizData> rejected(String hashtag, QuizRejectReason reason) {
-    return quizRepository
-        .findByStatusAndReviewedByIsNotNullOrderByReviewedAtDesc(QuizStatus.REJECTED)
-        .stream()
+    return quizRepository.findByStatus(QuizStatus.REJECTED).stream()
         .filter(
             quiz ->
                 hashtag == null
                     || hashtag.isBlank()
                     || hashtag.equalsIgnoreCase(quiz.getLocality().getHashtag()))
         .filter(quiz -> reason == null || reason == quiz.getRejectionReason())
+        .sorted(
+            Comparator.comparing(
+                QuizReviewService::rejectedAt, Comparator.nullsLast(Comparator.reverseOrder())))
         .map(this::toData)
         .toList();
   }
@@ -143,8 +155,8 @@ public class QuizReviewService {
   }
 
   /**
-   * Rejects a pending quiz. The note is optional, and a sub-reason, if given, must belong to the
-   * reason.
+   * Rejects a pending quiz. A note is required when the reason is OTHER, and a sub-reason, if
+   * given, must belong to the reason.
    */
   @Transactional
   public AdminQuizData reject(
@@ -154,6 +166,12 @@ public class QuizReviewService {
       String note,
       Long adminUserId) {
     String cleanNote = note == null || note.isBlank() ? null : note.trim();
+    if (reason == QuizRejectReason.OTHER && cleanNote == null) {
+      throw new DownstreamServiceException(
+          HttpStatus.BAD_REQUEST,
+          "VALIDATION_ERROR",
+          "A note is required when the reason is Other.");
+    }
     if (subReason != null && subReason.reason() != reason) {
       throw new DownstreamServiceException(
           HttpStatus.BAD_REQUEST,
@@ -193,8 +211,14 @@ public class QuizReviewService {
     quiz.setReviewedAt(at);
   }
 
+  /** The evaluator rejects a quiz as it is written, so it has no review time. */
+  private static LocalDateTime rejectedAt(QuizEntity quiz) {
+    return quiz.getReviewedAt() != null ? quiz.getReviewedAt() : quiz.getCreatedAt();
+  }
+
   /** Pending and queued quizzes have no bulletin date yet, so the date is left empty. */
   private AdminQuizData toData(QuizEntity quiz) {
+    QuizPromptEntity prompt = quiz.getQuizPrompt();
     return AdminQuizData.builder()
         .id(quiz.getId())
         .localityId(quiz.getLocality().getId())
@@ -205,12 +229,16 @@ public class QuizReviewService {
         .answerOptionIndex(quiz.getAnswerOptionIndex())
         .explanation(quiz.getExplanation())
         .generatedByModel(quiz.getGeneratedByModel())
+        .quizPromptId(prompt == null ? null : prompt.getId())
+        .quizPromptName(prompt == null ? null : prompt.getName())
+        .quizPromptVersion(prompt == null ? null : prompt.getVersion())
         .status(quiz.getStatus())
         .rejectionReason(quiz.getRejectionReason())
         .rejectionSubReason(quiz.getRejectionSubReason())
         .rejectionNote(quiz.getRejectionNote())
         .reviewedBy(quiz.getReviewedBy() == null ? null : quiz.getReviewedBy().getId())
         .reviewedAt(quiz.getReviewedAt())
+        .createdAt(quiz.getCreatedAt())
         .build();
   }
 }

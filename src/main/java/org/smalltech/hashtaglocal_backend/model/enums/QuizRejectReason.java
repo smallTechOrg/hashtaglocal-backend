@@ -13,5 +13,7 @@ public enum QuizRejectReason {
    */
   LOW_QUALITY,
   /** Repeats or closely paraphrases an earlier question. */
-  DUPLICATE
+  DUPLICATE,
+  /** Anything else; an admin must add a note. */
+  OTHER
 }

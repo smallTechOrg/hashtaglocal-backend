@@ -1,6 +1,5 @@
 package org.smalltech.hashtaglocal_backend.service;
 
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -9,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.smalltech.hashtaglocal_backend.entity.QuizPromptEntity;
@@ -23,6 +23,7 @@ import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
 import org.smalltech.hashtaglocal_backend.repository.UserRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -32,9 +33,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class QuizPromptService {
-
-  /** Generators take turns over this many days: the least used one goes next. */
-  static final int ROTATION_DAYS = 7;
 
   /** A prompt is only called the best after this many admin approve or reject decisions. */
   static final int MIN_DECISIONS_FOR_BEST = 20;
@@ -51,10 +49,26 @@ public class QuizPromptService {
 
   // ------------------------------------------------------------ generation
 
-  /** The generator prompt for the next try; empty when none is in the rotation. */
-  @Transactional(readOnly = true)
+  /**
+   * The generator prompt for the next try; empty when none is in the rotation. Picks at random
+   * among the prompts not yet used in this cycle, and starts a new cycle once all have been used.
+   * Runs in its own transaction so the turn is saved at once, not after the AI calls.
+   */
+  @Transactional(propagation = Propagation.REQUIRES_NEW)
   public Optional<QuizPromptEntity> pickGenerator() {
-    return promptRepository.pickLeastUsedGenerator(LocalDateTime.now().minusDays(ROTATION_DAYS));
+    List<QuizPromptEntity> rotation = promptRepository.lockActiveGenerators();
+    if (rotation.isEmpty()) {
+      return Optional.empty();
+    }
+    List<QuizPromptEntity> waiting = rotation.stream().filter(p -> !p.isUsedInCycle()).toList();
+    if (waiting.isEmpty()) {
+      promptRepository.setUsedInCycle(
+          rotation.stream().map(QuizPromptEntity::getId).toList(), false);
+      waiting = rotation;
+    }
+    QuizPromptEntity chosen = waiting.get(ThreadLocalRandom.current().nextInt(waiting.size()));
+    promptRepository.setUsedInCycle(List.of(chosen.getId()), true);
+    return Optional.of(chosen);
   }
 
   /** The evaluation prompt in use; empty when none has been added. */
@@ -189,6 +203,8 @@ public class QuizPromptService {
                 .promptText(text.trim())
                 .topics(newTopics)
                 .active(wasActive || latest.getType() == QuizPromptType.EVALUATOR)
+                // An edit does not give the prompt a second turn in the current cycle.
+                .usedInCycle(latest.isUsedInCycle())
                 .createdBy(userRepository.getReferenceById(adminUserId))
                 .build());
     return toData(saved, emptyStats());

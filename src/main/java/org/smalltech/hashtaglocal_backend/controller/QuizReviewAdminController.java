@@ -60,7 +60,8 @@ public class QuizReviewAdminController {
       summary = "Reject a pending quiz",
       description =
           "Marks it REJECTED with a reason, an optional sub-reason of that reason and an optional"
-              + " note, then generates a replacement for the same hashtag.")
+              + " note (required when the reason is OTHER), then generates a replacement for the"
+              + " same hashtag.")
   public ResponseEntity<NewAPIResponse<AdminQuizData>> reject(
       @PathVariable Long quizId,
       @Valid @RequestBody RejectQuizRequest request,
@@ -83,6 +84,12 @@ public class QuizReviewAdminController {
     return ok(quizReviewService.pending());
   }
 
+  @GetMapping("/queued")
+  @Operation(summary = "List the approved quizzes waiting to be published")
+  public ResponseEntity<NewAPIResponse<List<AdminQuizData>>> queued() {
+    return ok(quizReviewService.queued());
+  }
+
   @GetMapping("/queued-counts")
   @Operation(
       summary = "Queued quizzes per hashtag",
@@ -95,7 +102,8 @@ public class QuizReviewAdminController {
   @Operation(
       summary = "List rejected quizzes with their reasons",
       description =
-          "Most recently reviewed first. Optionally filtered by hashtag and/or rejection reason.")
+          "Rejected by an admin or by the evaluator (no reviewed_by), most recent first."
+              + " Optionally filtered by hashtag and/or rejection reason.")
   public ResponseEntity<NewAPIResponse<List<AdminQuizData>>> rejected(
       @RequestParam(required = false) String hashtag,
       @RequestParam(required = false) QuizRejectReason reason) {

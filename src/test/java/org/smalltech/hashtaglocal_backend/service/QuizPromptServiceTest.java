@@ -6,15 +6,20 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -50,6 +55,43 @@ class QuizPromptServiceTest {
     lenient()
         .when(userRepository.getReferenceById(ADMIN_ID))
         .thenReturn(UserEntity.builder().id(ADMIN_ID).build());
+  }
+
+  @Test
+  void everyPromptHasOneTurnBeforeAnyHasASecond() {
+    List<QuizPromptEntity> rotation = List.of(generator(1L), generator(2L), generator(3L));
+    when(promptRepository.lockActiveGenerators()).thenReturn(rotation);
+    doAnswer(
+            call -> {
+              List<Long> ids = call.getArgument(0);
+              boolean used = call.getArgument(1);
+              rotation.stream()
+                  .filter(p -> ids.contains(p.getId()))
+                  .forEach(p -> p.setUsedInCycle(used));
+              return null;
+            })
+        .when(promptRepository)
+        .setUsedInCycle(anyList(), anyBoolean());
+
+    for (int cycle = 0; cycle < 20; cycle++) {
+      Set<Long> picked = new HashSet<>();
+      for (int turn = 0; turn < rotation.size(); turn++) {
+        picked.add(service.pickGenerator().orElseThrow().getId());
+      }
+      assertEquals(Set.of(1L, 2L, 3L), picked);
+    }
+  }
+
+  @Test
+  void nothingIsPickedWhenTheRotationIsEmpty() {
+    when(promptRepository.lockActiveGenerators()).thenReturn(List.of());
+
+    assertTrue(service.pickGenerator().isEmpty());
+    verify(promptRepository, never()).setUsedInCycle(anyList(), anyBoolean());
+  }
+
+  private static QuizPromptEntity generator(Long id) {
+    return QuizPromptEntity.builder().id(id).type(QuizPromptType.GENERATOR).build();
   }
 
   @Test
