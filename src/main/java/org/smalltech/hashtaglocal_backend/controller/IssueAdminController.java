@@ -4,9 +4,12 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.smalltech.hashtaglocal_backend.entity.IssueActionEntity;
 import org.smalltech.hashtaglocal_backend.entity.MediaEntity;
+import org.smalltech.hashtaglocal_backend.model.GovPortalData;
 import org.smalltech.hashtaglocal_backend.model.IssueActionApprovalStatus;
 import org.smalltech.hashtaglocal_backend.model.Media;
 import org.smalltech.hashtaglocal_backend.model.NewAPIResponse;
@@ -166,10 +169,19 @@ public class IssueAdminController {
   @Operation(
       summary = "List recently reviewed issue actions",
       description =
-          "Returns all APPROVED and REJECTED actions ordered by review time (newest first).")
+          "Returns all APPROVED and REJECTED actions ordered by review time (newest first),"
+              + " each with its issue's gov portal complaints (gov_portal_data, oldest first).")
   public ResponseEntity<NewAPIResponse<List<IssueActionAdminResponseData>>> getRecentActions() {
+    List<IssueActionEntity> actions = issueActionAdminService.getRecentlyReviewedActions();
+    Map<Long, List<GovPortalData>> govPortalData =
+        issueActionAdminService.getGovPortalData(
+            actions.stream()
+                .map(IssueActionEntity::getIssueEntity)
+                .filter(Objects::nonNull)
+                .map(issue -> issue.getId())
+                .toList());
     List<IssueActionAdminResponseData> items =
-        issueActionAdminService.getRecentlyReviewedActions().stream()
+        actions.stream()
             .map(
                 action ->
                     IssueActionAdminResponseData.builder()
@@ -193,6 +205,11 @@ public class IssueAdminController {
                                 ? action.getApprovedByUser().getUsername()
                                 : null)
                         .media(toActionMedia(action))
+                        .govPortalData(
+                            action.getIssueEntity() != null
+                                ? govPortalData.getOrDefault(
+                                    action.getIssueEntity().getId(), List.of())
+                                : List.of())
                         .build())
             .toList();
 
