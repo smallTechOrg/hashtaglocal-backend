@@ -27,7 +27,7 @@ public interface UserAuthSessionRepository extends JpaRepository<UserAuthSession
 
   /** Returns non-null notification tokens for all active sessions belonging to this user. */
   @Query(
-      "SELECT s.notificationToken FROM UserAuthSessionEntity s "
+      "SELECT DISTINCT s.notificationToken FROM UserAuthSessionEntity s "
           + "WHERE s.user.id = :userId AND s.isActive = true AND s.notificationToken IS NOT NULL")
   List<String> findActiveNotificationTokensByUserId(@Param("userId") Long userId);
 
@@ -77,6 +77,20 @@ public interface UserAuthSessionRepository extends JpaRepository<UserAuthSession
           + "WHERE s.notificationToken = :token AND s.id <> :keepSessionId")
   int clearNotificationTokenFromOtherSessions(
       @Param("token") String token, @Param("keepSessionId") Long keepSessionId);
+
+  /**
+   * Clears the notification token on this user's other sessions from the same device, which hold
+   * an older token after a reinstall or a token rotation (sessions remain active). Other devices
+   * have a different device id, so they keep their tokens.
+   */
+  @Modifying
+  @Query(
+      "UPDATE UserAuthSessionEntity s SET s.notificationToken = NULL "
+          + "WHERE s.user.id = :userId AND s.deviceId = :deviceId AND s.id <> :keepSessionId")
+  int clearNotificationTokenFromSameDeviceSessions(
+      @Param("userId") Long userId,
+      @Param("deviceId") String deviceId,
+      @Param("keepSessionId") Long keepSessionId);
 
   // ---- Metrics ----
 

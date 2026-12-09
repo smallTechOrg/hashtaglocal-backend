@@ -28,6 +28,12 @@ public class DeviceTokenService {
     if (notificationToken != null) {
       userAuthSessionRepository.clearNotificationTokenFromOtherSessions(
           notificationToken, session.getId());
+      // The same device may still have an older session holding an older token (after a reinstall
+      // or a token rotation): clear it too. Sessions without a device id are left alone.
+      if (session.getDeviceId() != null) {
+        userAuthSessionRepository.clearNotificationTokenFromSameDeviceSessions(
+            session.getUser().getId(), session.getDeviceId(), session.getId());
+      }
     }
 
     session.setNotificationToken(notificationToken);

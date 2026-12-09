@@ -45,10 +45,36 @@ class DeviceTokenServiceTest {
   }
 
   @Test
+  void registerWithoutDeviceIdSkipsSameDeviceClear() {
+    service.register("access", "phone-2-token", Platform.ANDROID);
+
+    verify(sessionRepository, never())
+        .clearNotificationTokenFromSameDeviceSessions(anyLong(), anyString(), anyLong());
+  }
+
+  @Test
+  void registerClearsOlderTokenOnSameDeviceSessions() {
+    session.setDeviceId("phone-1");
+
+    service.register("access", "phone-1-new-token", Platform.IOS);
+
+    // The same phone's older session (old token after a reinstall) is cleared; other phones have
+    // a different device id and are not touched.
+    verify(sessionRepository).clearNotificationTokenFromOtherSessions("phone-1-new-token", 42L);
+    verify(sessionRepository).clearNotificationTokenFromSameDeviceSessions(7L, "phone-1", 42L);
+    assertEquals("phone-1-new-token", session.getNotificationToken());
+    verify(sessionRepository).save(session);
+  }
+
+  @Test
   void registerWithNoTokenClearsNothing() {
+    session.setDeviceId("phone-1");
+
     service.register("access", null, Platform.IOS);
 
     verify(sessionRepository, never()).clearNotificationTokenFromOtherSessions(anyString(), anyLong());
+    verify(sessionRepository, never())
+        .clearNotificationTokenFromSameDeviceSessions(anyLong(), anyString(), anyLong());
     verify(sessionRepository).save(any());
   }
 }
