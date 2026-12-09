@@ -14,8 +14,10 @@ import org.smalltech.hashtaglocal_backend.entity.BulletinEntity;
 import org.smalltech.hashtaglocal_backend.entity.FeedPostEntity;
 import org.smalltech.hashtaglocal_backend.entity.Locality;
 import org.smalltech.hashtaglocal_backend.entity.QuizEntity;
+import org.smalltech.hashtaglocal_backend.entity.QuizPromptEntity;
 import org.smalltech.hashtaglocal_backend.exception.DownstreamServiceException;
 import org.smalltech.hashtaglocal_backend.mapper.BulletinViewMapper;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizPromptType;
 import org.smalltech.hashtaglocal_backend.model.request.CreateQuizRequest;
 import org.smalltech.hashtaglocal_backend.model.request.UpdateQuizRequest;
 import org.smalltech.hashtaglocal_backend.model.response.AdminBulletinData;
@@ -25,6 +27,7 @@ import org.smalltech.hashtaglocal_backend.repository.BulletinRepository;
 import org.smalltech.hashtaglocal_backend.repository.FeedPostRepository;
 import org.smalltech.hashtaglocal_backend.repository.LocalityRepository;
 import org.smalltech.hashtaglocal_backend.repository.QuizAttemptRepository;
+import org.smalltech.hashtaglocal_backend.repository.QuizPromptRepository;
 import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
 import org.smalltech.hashtaglocal_backend.repository.UserRepository;
 import org.springframework.data.domain.Sort;
@@ -49,6 +52,7 @@ public class QuizAdminService {
   private final UserRepository userRepository;
   private final FeedPostRepository feedPostRepository;
   private final BulletinAiClient bulletinAiClient;
+  private final QuizPromptRepository promptRepository;
 
   // ---------------------------------------------------------------- quizzes
 
@@ -96,7 +100,8 @@ public class QuizAdminService {
     bulletin.setQuiz(quiz);
     bulletinRepository.save(bulletin);
 
-    return toQuizData(quiz, req.getDate(), false);
+    // Entered by hand, so no prompt wrote it.
+    return toQuizData(quiz, req.getDate(), false, Map.of());
   }
 
   @Transactional
@@ -128,7 +133,7 @@ public class QuizAdminService {
     quiz = quizRepository.save(quiz);
     LocalDate date =
         bulletinRepository.findByQuizId(quizId).map(BulletinEntity::getDate).orElse(null);
-    return toQuizData(quiz, date, quizAttemptRepository.existsByQuizId(quizId));
+    return toQuizData(quiz, date, quizAttemptRepository.existsByQuizId(quizId), promptNames());
   }
 
   @Transactional
@@ -150,6 +155,7 @@ public class QuizAdminService {
   /** Quizzes joined with their bulletin dates, optionally filtered by locality and/or date. */
   @Transactional(readOnly = true)
   public List<AdminQuizData> listQuizzes(Long localityId, LocalDate date) {
+    Map<String, String> names = promptNames();
     return bulletinsFor(localityId, date).stream()
         .filter(b -> b.getQuiz() != null)
         .map(
@@ -157,8 +163,18 @@ public class QuizAdminService {
                 toQuizData(
                     b.getQuiz(),
                     b.getDate(),
-                    quizAttemptRepository.existsByQuizId(b.getQuiz().getId())))
+                    quizAttemptRepository.existsByQuizId(b.getQuiz().getId()),
+                    names))
         .collect(Collectors.toList());
+  }
+
+  /** The name of every generator prompt, by key: one lookup for a whole list of quizzes. */
+  private Map<String, String> promptNames() {
+    Map<String, String> names = new HashMap<>();
+    for (QuizPromptEntity p : promptRepository.findLatestOfType(QuizPromptType.GENERATOR.name())) {
+      names.put(p.getKey(), p.getName());
+    }
+    return names;
   }
 
   // -------------------------------------------------------------- bulletins
@@ -267,7 +283,9 @@ public class QuizAdminService {
     return option;
   }
 
-  private AdminQuizData toQuizData(QuizEntity quiz, LocalDate date, boolean hasAttempts) {
+  private AdminQuizData toQuizData(
+      QuizEntity quiz, LocalDate date, boolean hasAttempts, Map<String, String> promptNames) {
+    String promptKey = quiz.getQuizPromptKey();
     return AdminQuizData.builder()
         .id(quiz.getId())
         .localityId(quiz.getLocality().getId())
@@ -280,6 +298,8 @@ public class QuizAdminService {
         .explanation(quiz.getExplanation())
         .status(quiz.getStatus())
         .rejectionReason(quiz.getRejectionReason())
+        .quizPromptKey(promptKey)
+        .quizPromptName(promptKey == null ? null : promptNames.get(promptKey))
         .hasAttempts(hasAttempts)
         .build();
   }

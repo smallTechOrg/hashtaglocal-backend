@@ -36,9 +36,6 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class QuizPromptService {
 
-  /** A prompt is only called the best after this many admin approve or reject decisions. */
-  static final int MIN_DECISIONS_FOR_BEST = 20;
-
   /** The topics a prompt with {topicBank} uses until it has a list of its own. */
   public static final String TOPICS =
       "History, Geography, Food, Festivals, Landmarks, Civic life, Famous people";
@@ -94,18 +91,15 @@ public class QuizPromptService {
             promptRepository.findLatestOfType(QuizPromptType.GENERATOR.name()).stream()
                 .map(p -> toData(p, results.get(p.getKey())))
                 .toList());
-    // Prompts with enough admin decisions to be ranked come first, best first; the rest follow.
+    // Best overall rate first, on whatever data there is; prompts with no rate yet go last.
     prompts.sort(
         Comparator.comparing(
-                (QuizPromptData p) -> decisions(p.getStats()) >= MIN_DECISIONS_FOR_BEST ? 0 : 1)
-            .thenComparing(
                 (QuizPromptData p) -> p.getStats().getOverallRate(),
                 Comparator.nullsLast(Comparator.reverseOrder()))
             .thenComparing(QuizPromptData::getName));
 
     String best =
         prompts.stream()
-            .filter(p -> decisions(p.getStats()) >= MIN_DECISIONS_FOR_BEST)
             .filter(p -> p.getStats().getOverallRate() != null)
             .max(Comparator.comparing(p -> p.getStats().getOverallRate()))
             .map(QuizPromptData::getKey)
@@ -119,7 +113,6 @@ public class QuizPromptService {
     return QuizPromptsOverviewData.builder()
         .prompts(prompts)
         .bestPromptKey(best)
-        .minDecisionsForBest(MIN_DECISIONS_FOR_BEST)
         .evaluator(evaluator)
         .build();
   }
@@ -310,10 +303,6 @@ public class QuizPromptService {
         .adminApproveRate(adminRate)
         .overallRate(overall)
         .build();
-  }
-
-  private static long decisions(QuizPromptStatsData stats) {
-    return stats.getAdminApproved() + stats.getAdminRejected();
   }
 
   private static QuizPromptData toData(QuizPromptEntity p, QuizPromptStatsData stats) {

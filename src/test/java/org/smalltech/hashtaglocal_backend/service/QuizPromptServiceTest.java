@@ -161,7 +161,7 @@ class QuizPromptServiceTest {
   }
 
   @Test
-  void promptsWithEnoughDecisionsAreRankedAheadOfTheRest() {
+  void promptsAreRankedByOverallRateHoweverFewDecisionsTheyHave() {
     QuizPromptEntity topicBank = prompt(1L, "topic-bank", 1, true);
     QuizPromptEntity small = prompt(2L, "v1-1", 1, true);
     QuizPromptEntity plain = prompt(3L, "v1", 1, true);
@@ -172,16 +172,14 @@ class QuizPromptServiceTest {
         .thenReturn(
             List.of(
                 row("topic-bank", 119, 28, 70, 14, 7), // 64% overall, 84 decisions
-                row(
-                    "v1-1", 14, 1, 6, 1,
-                    6), // higher rate, but only 7 decisions: listed after the ranked ones
-                row("v1", 120, 40, 40, 30, 10)));
+                row("v1-1", 14, 1, 6, 1, 6), // 80% overall from only 7 decisions: still the best
+                row("v1", 120, 40, 40, 30, 10))); // 38% overall
 
     QuizPromptsOverviewData overview = service.overview();
 
-    assertEquals("topic-bank", overview.getBestPromptKey());
+    assertEquals("v1-1", overview.getBestPromptKey());
     assertEquals(
-        List.of("topic-bank", "v1", "v1-1"),
+        List.of("v1-1", "topic-bank", "v1"),
         overview.getPrompts().stream().map(QuizPromptData::getKey).toList());
     assertNull(overview.getEvaluator());
   }
