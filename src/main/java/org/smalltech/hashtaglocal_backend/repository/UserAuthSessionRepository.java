@@ -4,7 +4,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.smalltech.hashtaglocal_backend.entity.UserAuthSessionEntity;
-import org.smalltech.hashtaglocal_backend.model.Platform;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -67,13 +66,17 @@ public interface UserAuthSessionRepository extends JpaRepository<UserAuthSession
           + "WHERE s.notificationToken = :token")
   int clearNotificationToken(@Param("token") String token);
 
-  /** Clears notification token on all sessions for a user+platform (sessions remain active). */
+  /**
+   * Clears this notification token from every session but the given one, whoever's they are, so
+   * that one device is reached through one session only (sessions remain active). Each device has
+   * its own token, so the user's other devices keep theirs.
+   */
   @Modifying
   @Query(
       "UPDATE UserAuthSessionEntity s SET s.notificationToken = NULL "
-          + "WHERE s.user.id = :userId AND s.platform = :platform")
-  int clearNotificationTokenByUserIdAndPlatform(
-      @Param("userId") Long userId, @Param("platform") Platform platform);
+          + "WHERE s.notificationToken = :token AND s.id <> :keepSessionId")
+  int clearNotificationTokenFromOtherSessions(
+      @Param("token") String token, @Param("keepSessionId") Long keepSessionId);
 
   // ---- Metrics ----
 
