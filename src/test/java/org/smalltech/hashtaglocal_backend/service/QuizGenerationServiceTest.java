@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.AdditionalMatchers.and;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -234,47 +233,20 @@ class QuizGenerationServiceTest {
   @Test
   void quizzesAreStampedWithThePromptThatWroteThem() {
     QuizPromptEntity prompt = generatorPrompt(7L, "Write for {locality}.\n{existingQuizzes}");
-    when(quizPromptService.pickGenerator()).thenReturn(Optional.of(prompt));
+    when(quizPromptService.pickGenerator(anyLong())).thenReturn(Optional.of(prompt));
     when(aiClient.complete(startsWith("Write for"), anyInt())).thenReturn(reply(GOOD_REPLY));
     when(aiClient.complete(startsWith(EVAL), anyInt())).thenReturn(reply(GOOD_VERDICT));
     when(quizRepository.save(any(QuizEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
     QuizEntity saved = service.generatePendingQuiz(portBlair).orElseThrow();
 
-    assertEquals(7L, saved.getQuizPrompt().getId());
+    assertEquals("k7", saved.getQuizPromptKey());
     assertEquals(QuizStatus.PENDING, saved.getStatus());
   }
 
   @Test
-  void aReplyThatIsNotAQuizCountsAgainstItsPromptAndTheRetryMovesOn() {
-    QuizPromptEntity broken = generatorPrompt(1L, "Broken {locality}");
-    QuizPromptEntity working = generatorPrompt(2L, "Working {locality}");
-    when(quizPromptService.pickGenerator()).thenReturn(Optional.of(broken), Optional.of(working));
-    when(aiClient.complete(startsWith("Broken"), anyInt())).thenReturn(reply("Sure! Here you go."));
-    when(aiClient.complete(startsWith("Working"), anyInt())).thenReturn(reply(GOOD_REPLY));
-    when(aiClient.complete(startsWith(EVAL), anyInt())).thenReturn(reply(GOOD_VERDICT));
-    when(quizRepository.save(any(QuizEntity.class))).thenAnswer(inv -> inv.getArgument(0));
-
-    QuizEntity saved = service.generatePendingQuiz(portBlair).orElseThrow();
-
-    assertEquals(2L, saved.getQuizPrompt().getId());
-    verify(quizPromptService).recordReply(broken, false);
-    verify(quizPromptService).recordReply(working, true);
-  }
-
-  @Test
-  void noReplyAtAllDoesNotCountAgainstThePrompt() {
-    QuizPromptEntity prompt = generatorPrompt(1L, "Write for {locality}");
-    when(quizPromptService.pickGenerator()).thenReturn(Optional.of(prompt));
-    when(aiClient.complete(startsWith("Write for"), anyInt())).thenReturn(Optional.empty());
-
-    assertTrue(service.generatePendingQuiz(portBlair).isEmpty());
-    verify(quizPromptService, never()).recordReply(any(), anyBoolean());
-  }
-
-  @Test
   void aRetryAsksForThePromptAgainSoItCanMoveOn() {
-    when(quizPromptService.pickGenerator())
+    when(quizPromptService.pickGenerator(anyLong()))
         .thenReturn(
             Optional.of(generatorPrompt(1L, "First {locality}")),
             Optional.of(generatorPrompt(2L, "Second {locality}")));
@@ -286,8 +258,8 @@ class QuizGenerationServiceTest {
 
     QuizEntity saved = service.generatePendingQuiz(portBlair).orElseThrow();
 
-    assertEquals(2L, saved.getQuizPrompt().getId());
-    assertEquals(1L, savedQuizzes(2).get(0).getQuizPrompt().getId());
+    assertEquals("k2", saved.getQuizPromptKey());
+    assertEquals("k1", savedQuizzes(2).get(0).getQuizPromptKey());
   }
 
   @Test

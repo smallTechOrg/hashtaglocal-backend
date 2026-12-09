@@ -6,17 +6,16 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doAnswer;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -39,11 +38,13 @@ import org.smalltech.hashtaglocal_backend.model.response.QuizRejectionReasonData
 import org.smalltech.hashtaglocal_backend.repository.QuizPromptRepository;
 import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
 import org.smalltech.hashtaglocal_backend.repository.UserRepository;
+import org.springframework.data.domain.Pageable;
 
 @ExtendWith(MockitoExtension.class)
 class QuizPromptServiceTest {
 
   private static final long ADMIN_ID = 3L;
+  private static final long LOCALITY = 5L;
 
   @Mock private QuizPromptRepository promptRepository;
   @Mock private QuizRepository quizRepository;
@@ -59,40 +60,79 @@ class QuizPromptServiceTest {
   }
 
   @Test
-  void everyPromptHasOneTurnBeforeAnyHasASecond() {
-    List<QuizPromptEntity> rotation = List.of(generator(1L), generator(2L), generator(3L));
-    when(promptRepository.lockActiveGenerators()).thenReturn(rotation);
-    doAnswer(
-            call -> {
-              List<Long> ids = call.getArgument(0);
-              boolean used = call.getArgument(1);
-              rotation.stream()
-                  .filter(p -> ids.contains(p.getId()))
-                  .forEach(p -> p.setUsedInCycle(used));
-              return null;
-            })
-        .when(promptRepository)
-        .setUsedInCycle(anyList(), anyBoolean());
+  void aPromptUsedInTheLocalitysLastQuizzesIsNotPicked() {
+    when(promptRepository.findByTypeAndActiveTrue(QuizPromptType.GENERATOR))
+        .thenReturn(List.of(generator(1L), generator(2L), generator(3L), generator(4L)));
+    // N = 4 prompts, so the last 3 quizzes are looked at: D, B, A are out, only C is left.
+    when(quizRepository.recentPromptKeys(eq(LOCALITY), any(Pageable.class)))
+        .thenReturn(List.of("p4", "p2", "p1"));
 
-    for (int cycle = 0; cycle < 20; cycle++) {
-      Set<Long> picked = new HashSet<>();
-      for (int turn = 0; turn < rotation.size(); turn++) {
-        picked.add(service.pickGenerator().orElseThrow().getId());
-      }
-      assertEquals(Set.of(1L, 2L, 3L), picked);
+    for (int i = 0; i < 30; i++) {
+      assertEquals(3L, service.pickGenerator(LOCALITY).orElseThrow().getId());
+    }
+    ArgumentCaptor<Pageable> page = ArgumentCaptor.forClass(Pageable.class);
+    verify(quizRepository, org.mockito.Mockito.atLeastOnce())
+        .recentPromptKeys(eq(LOCALITY), page.capture());
+    assertEquals(3, page.getValue().getPageSize());
+  }
+
+  @Test
+  void everyPromptComesUpOncePerRoundForALocality() {
+    when(promptRepository.findByTypeAndActiveTrue(QuizPromptType.GENERATOR))
+        .thenReturn(List.of(generator(1L), generator(2L), generator(3L), generator(4L)));
+    List<String> history = new ArrayList<>(); // newest first, like the query
+    when(quizRepository.recentPromptKeys(eq(LOCALITY), any(Pageable.class)))
+        .thenAnswer(
+            call -> {
+              int size = ((Pageable) call.getArgument(1)).getPageSize();
+              return List.copyOf(history.subList(0, Math.min(size, history.size())));
+            });
+
+    List<String> picked = new ArrayList<>();
+    for (int i = 0; i < 20; i++) {
+      String key = service.pickGenerator(LOCALITY).orElseThrow().getKey();
+      history.add(0, key);
+      picked.add(key);
+    }
+
+    // Any 4 picks in a row are 4 different prompts.
+    for (int i = 0; i + 4 <= picked.size(); i++) {
+      assertEquals(4, new HashSet<>(picked.subList(i, i + 4)).size(), "picks " + picked);
     }
   }
 
   @Test
-  void nothingIsPickedWhenTheRotationIsEmpty() {
-    when(promptRepository.lockActiveGenerators()).thenReturn(List.of());
+  void handEnteredAndMissingQuizzesDoNotRuleAnyPromptOut() {
+    when(promptRepository.findByTypeAndActiveTrue(QuizPromptType.GENERATOR))
+        .thenReturn(List.of(generator(1L), generator(2L), generator(3L)));
+    when(quizRepository.recentPromptKeys(eq(LOCALITY), any(Pageable.class)))
+        .thenReturn(Arrays.asList(null, "p1"));
 
-    assertTrue(service.pickGenerator().isEmpty());
-    verify(promptRepository, never()).setUsedInCycle(anyList(), anyBoolean());
+    Set<Long> picked = new HashSet<>();
+    for (int i = 0; i < 100; i++) {
+      picked.add(service.pickGenerator(LOCALITY).orElseThrow().getId());
+    }
+    assertEquals(Set.of(2L, 3L), picked);
+  }
+
+  @Test
+  void aSinglePromptIsAlwaysPickedWithoutLookingAtTheHistory() {
+    when(promptRepository.findByTypeAndActiveTrue(QuizPromptType.GENERATOR))
+        .thenReturn(List.of(generator(1L)));
+
+    assertEquals(1L, service.pickGenerator(LOCALITY).orElseThrow().getId());
+    verify(quizRepository, never()).recentPromptKeys(anyLong(), any(Pageable.class));
+  }
+
+  @Test
+  void nothingIsPickedWhenTheRotationIsEmpty() {
+    when(promptRepository.findByTypeAndActiveTrue(QuizPromptType.GENERATOR)).thenReturn(List.of());
+
+    assertTrue(service.pickGenerator(LOCALITY).isEmpty());
   }
 
   private static QuizPromptEntity generator(Long id) {
-    return QuizPromptEntity.builder().id(id).type(QuizPromptType.GENERATOR).build();
+    return QuizPromptEntity.builder().id(id).key("p" + id).type(QuizPromptType.GENERATOR).build();
   }
 
   @Test
@@ -131,11 +171,11 @@ class QuizPromptServiceTest {
     when(quizRepository.promptResults())
         .thenReturn(
             List.of(
-                row(1L, 119, 28, 70, 14, 7), // 64% overall, 84 decisions
+                row("topic-bank", 119, 28, 70, 14, 7), // 64% overall, 84 decisions
                 row(
-                    2L, 14, 1, 6, 1,
+                    "v1-1", 14, 1, 6, 1,
                     6), // higher rate, but only 7 decisions: listed after the ranked ones
-                row(3L, 120, 40, 40, 30, 10)));
+                row("v1", 120, 40, 40, 30, 10)));
 
     QuizPromptsOverviewData overview = service.overview();
 
@@ -282,102 +322,16 @@ class QuizPromptServiceTest {
   }
 
   @Test
-  void anUnreadableReplyIsCountedAndCanTakeThePromptOutOfTheRotation() {
-    QuizPromptEntity broken = prompt(4L, "broken", 1, true);
-    when(promptRepository.removeIfUnreadable(4L, QuizPromptService.MAX_UNREADABLE_IN_A_ROW))
-        .thenReturn(1);
-
-    service.recordReply(broken, false);
-
-    verify(promptRepository).countUnreadableReply(4L);
-    verify(promptRepository).removeIfUnreadable(4L, QuizPromptService.MAX_UNREADABLE_IN_A_ROW);
-    verify(promptRepository, never()).resetUnreadableInARow(anyLong());
-  }
-
-  @Test
-  void aReadableReplyEndsTheRunOfUnreadableOnes() {
-    service.recordReply(prompt(4L, "ok", 1, true), true);
-
-    verify(promptRepository).resetUnreadableInARow(4L);
-    verify(promptRepository, never()).countUnreadableReply(anyLong());
-  }
-
-  @Test
-  void unreadableRepliesLowerTheLlmApproveRate() {
-    // 8 quizzes, 2 rejected by the LLM, plus 2 replies that were not a quiz: 6 of 10 drafts.
-    QuizPromptStatsData stats = QuizPromptService.stats(8, 2, 0, 0, 6, 2);
-
-    assertEquals(2, stats.getUnreadable());
-    assertEquals(8, stats.getGenerated());
-    assertEquals(0.6, stats.getLlmApproveRate(), 1e-9);
-  }
-
-  @Test
-  void addingAnAutoRemovedPromptBackGivesItAFreshRun() {
-    QuizPromptEntity removed = prompt(5L, "v1", 1, false);
-    removed.setAutoRemoved(true);
-    removed.setUnreadableInARow(3);
-    removed.setUnreadableReplies(3);
-    when(promptRepository.findFirstByKeyOrderByVersionDesc("v1")).thenReturn(Optional.of(removed));
-    when(promptRepository.save(any(QuizPromptEntity.class))).thenAnswer(i -> i.getArgument(0));
-    when(quizRepository.promptResults()).thenReturn(List.of());
-
-    QuizPromptData data = service.setRotation("v1", true);
-
-    assertTrue(data.isActive());
-    assertFalse(data.isAutoRemoved());
-    assertEquals(0, removed.getUnreadableInARow());
-    assertEquals(3, data.getStats().getUnreadable()); // the total is history, it stays
-  }
-
-  @Test
-  void deletingAPromptMarksEveryVersion() {
-    when(promptRepository.findFirstByKeyOrderByVersionDesc("test"))
-        .thenReturn(Optional.of(prompt(7L, "test", 2, true)));
-
-    service.delete("test");
-
-    verify(promptRepository).markDeleted("test");
-  }
-
-  @Test
-  void theEvaluatorCannotBeDeleted() {
-    QuizPromptEntity evaluator = prompt(9L, "evaluation", 1, true);
-    evaluator.setType(QuizPromptType.EVALUATOR);
-    when(promptRepository.findFirstByKeyOrderByVersionDesc("evaluation"))
-        .thenReturn(Optional.of(evaluator));
-
-    assertThrows(DownstreamServiceException.class, () -> service.delete("evaluation"));
-    verify(promptRepository, never()).markDeleted(anyString());
-  }
-
-  @Test
-  void aDeletedPromptCannotBeEditedOrDeletedAgain() {
-    QuizPromptEntity deleted = prompt(7L, "test", 1, false);
-    deleted.setDeletedAt(LocalDateTime.now());
-    when(promptRepository.findFirstByKeyOrderByVersionDesc("test"))
-        .thenReturn(Optional.of(deleted));
-
-    assertThrows(DownstreamServiceException.class, () -> service.delete("test"));
-    assertThrows(DownstreamServiceException.class, () -> service.setRotation("test", true));
-    assertThrows(
-        DownstreamServiceException.class,
-        () -> service.update("test", "New name", null, null, ADMIN_ID));
-    verify(promptRepository, never()).markDeleted(anyString());
-    verify(promptRepository, never()).save(any(QuizPromptEntity.class));
-  }
-
-  @Test
   void rejectionReasonsAreSplitByWhoRejected() {
-    when(promptRepository.existsById(5L)).thenReturn(true);
-    when(quizRepository.rejectionReasonsForPrompt(5L))
+    when(promptRepository.existsByKey("v1")).thenReturn(true);
+    when(quizRepository.rejectionReasonsForPrompt("v1"))
         .thenReturn(
             List.of(
                 new Object[] {"LLM", "LOW_QUALITY", 11L},
                 new Object[] {"ADMIN", "INACCURATE", 4L},
                 new Object[] {"LLM", null, 1L}));
 
-    List<QuizRejectionReasonData> reasons = service.rejectionReasons(5L);
+    List<QuizRejectionReasonData> reasons = service.rejectionReasons("v1");
 
     assertEquals("LLM", reasons.get(0).getRejectedBy());
     assertEquals(11, reasons.get(0).getCount());
@@ -388,10 +342,10 @@ class QuizPromptServiceTest {
   @Test
   void unknownPromptsAreNotFound() {
     when(promptRepository.findByKeyOrderByVersionDesc(anyString())).thenReturn(List.of());
-    when(promptRepository.existsById(anyLong())).thenReturn(false);
+    when(promptRepository.existsByKey(anyString())).thenReturn(false);
 
     assertThrows(DownstreamServiceException.class, () -> service.versions("nope"));
-    assertThrows(DownstreamServiceException.class, () -> service.rejectionReasons(99L));
+    assertThrows(DownstreamServiceException.class, () -> service.rejectionReasons("nope"));
   }
 
   private static QuizPromptEntity prompt(Long id, String key, int version, boolean active) {
@@ -407,11 +361,11 @@ class QuizPromptServiceTest {
   }
 
   /**
-   * A row of QuizRepository.promptResults(): id, generated, llm rejected, approved, rejected,
+   * A row of QuizRepository.promptResults(): key, generated, llm rejected, approved, rejected,
    * pending.
    */
   private static Object[] row(
-      long id, long generated, long llmRejected, long approved, long rejected, long pending) {
-    return new Object[] {id, generated, llmRejected, approved, rejected, pending};
+      String key, long generated, long llmRejected, long approved, long rejected, long pending) {
+    return new Object[] {key, generated, llmRejected, approved, rejected, pending};
   }
 }

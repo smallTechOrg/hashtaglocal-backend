@@ -29,6 +29,7 @@ import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectSubReason;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizStatus;
 import org.smalltech.hashtaglocal_backend.model.response.AdminQuizData;
 import org.smalltech.hashtaglocal_backend.model.response.QueuedQuizCountData;
+import org.smalltech.hashtaglocal_backend.repository.QuizPromptRepository;
 import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
 import org.smalltech.hashtaglocal_backend.repository.UserRepository;
 import org.smalltech.hashtaglocal_backend.service.ai.AiFailure;
@@ -40,6 +41,7 @@ class QuizReviewServiceTest {
   private static final Long ADMIN_ID = 7L;
 
   @Mock private QuizRepository quizRepository;
+  @Mock private QuizPromptRepository promptRepository;
   @Mock private UserRepository userRepository;
   @Mock private QuizGenerationService quizGenerationService;
 
@@ -60,22 +62,24 @@ class QuizReviewServiceTest {
   @Test
   void pendingQuizzesShowThePromptThatWroteThem() {
     QuizEntity generated = quiz(1L, QuizStatus.PENDING);
-    generated.setQuizPrompt(
-        QuizPromptEntity.builder()
-            .id(12L)
-            .key("promptv1-uuid")
-            .name("Promptv1 + UUID")
-            .version(2)
-            .build());
+    generated.setQuizPromptKey("promptv1-uuid");
+    when(promptRepository.findLatestOfType("GENERATOR"))
+        .thenReturn(
+            List.of(
+                QuizPromptEntity.builder()
+                    .id(12L)
+                    .key("promptv1-uuid")
+                    .name("Promptv1 + UUID")
+                    .version(2)
+                    .build()));
     QuizEntity handEntered = quiz(2L, QuizStatus.PENDING);
     when(quizRepository.findByStatusOrderByLocality_HashtagAscCreatedAtAsc(QuizStatus.PENDING))
         .thenReturn(List.of(generated, handEntered));
 
     var pending = service.pending();
 
-    assertEquals(12L, pending.get(0).getQuizPromptId());
+    assertEquals("promptv1-uuid", pending.get(0).getQuizPromptKey());
     assertEquals("Promptv1 + UUID", pending.get(0).getQuizPromptName());
-    assertEquals(2, pending.get(0).getQuizPromptVersion());
     assertNull(pending.get(1).getQuizPromptName());
   }
 

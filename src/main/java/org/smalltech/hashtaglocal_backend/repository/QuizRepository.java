@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import org.smalltech.hashtaglocal_backend.entity.QuizEntity;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizStatus;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -26,31 +27,40 @@ public interface QuizRepository extends JpaRepository<QuizEntity, Long> {
   List<QuizEntity> findByStatus(QuizStatus status);
 
   /**
-   * Results of every prompt version that wrote at least one quiz; rows are {quiz_prompt_id,
-   * generated, llm_rejected, admin_approved, admin_rejected, pending}. A quiz the evaluator
-   * rejected is saved as REJECTED with no reviewer, which is how it is told apart from an admin
-   * rejection.
+   * The prompt key of a locality's latest quizzes, newest first, as many as the page size. Rejected
+   * quizzes count, and hand-entered ones show as null.
+   */
+  @Query(
+      "SELECT q.quizPromptKey FROM QuizEntity q WHERE q.locality.id = :localityId"
+          + " ORDER BY q.id DESC")
+  List<String> recentPromptKeys(@Param("localityId") Long localityId, Pageable page);
+
+  /**
+   * Results of every prompt that wrote at least one quiz, all its versions together; rows are
+   * {quiz_prompt_key, generated, llm_rejected, admin_approved, admin_rejected, pending}. A quiz the
+   * evaluator rejected is saved as REJECTED with no reviewer, which is how it is told apart from an
+   * admin rejection.
    */
   @Query(
       value =
-          "SELECT quiz_prompt_id, COUNT(*),"
+          "SELECT quiz_prompt_key, COUNT(*),"
               + " COUNT(*) FILTER (WHERE status = 'REJECTED' AND reviewed_by IS NULL),"
               + " COUNT(*) FILTER (WHERE status IN ('QUEUED', 'PUBLISHED')"
               + "                  AND reviewed_by IS NOT NULL),"
               + " COUNT(*) FILTER (WHERE status = 'REJECTED' AND reviewed_by IS NOT NULL),"
               + " COUNT(*) FILTER (WHERE status = 'PENDING')"
-              + " FROM quizzes WHERE quiz_prompt_id IS NOT NULL GROUP BY quiz_prompt_id",
+              + " FROM quizzes WHERE quiz_prompt_key IS NOT NULL GROUP BY quiz_prompt_key",
       nativeQuery = true)
   List<Object[]> promptResults();
 
-  /** Why one prompt version's quizzes were rejected; rows are {rejected_by, reason, count}. */
+  /** Why one prompt's quizzes were rejected; rows are {rejected_by, reason, count}. */
   @Query(
       value =
           "SELECT CASE WHEN reviewed_by IS NULL THEN 'LLM' ELSE 'ADMIN' END, rejection_reason,"
-              + " COUNT(*) FROM quizzes WHERE quiz_prompt_id = :promptId AND status = 'REJECTED'"
+              + " COUNT(*) FROM quizzes WHERE quiz_prompt_key = :key AND status = 'REJECTED'"
               + " GROUP BY 1, 2 ORDER BY 1, 3 DESC",
       nativeQuery = true)
-  List<Object[]> rejectionReasonsForPrompt(@Param("promptId") Long promptId);
+  List<Object[]> rejectionReasonsForPrompt(@Param("key") String key);
 
   /** Each locality id with its number of quizzes in {@code status}; rows are {id, count}. */
   @Query(

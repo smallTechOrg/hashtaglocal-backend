@@ -30,11 +30,10 @@ public class AdminQuizData {
   /** Which AI wrote the quiz, as provider/model; null for hand-entered quizzes. */
   private String generatedByModel;
 
-  /** The prompt version that wrote the quiz; all three null for hand-entered quizzes. */
-  private Long quizPromptId;
+  /** The prompt that wrote the quiz; both null for hand-entered quizzes. */
+  private String quizPromptKey;
 
   private String quizPromptName;
-  private Integer quizPromptVersion;
 
   /** Review state: PENDING, QUEUED, REJECTED or PUBLISHED. */
   private QuizStatus status;

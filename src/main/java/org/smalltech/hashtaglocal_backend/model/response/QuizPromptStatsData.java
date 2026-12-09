@@ -22,9 +22,6 @@ public class QuizPromptStatsData {
   /** Passed the evaluator and are waiting for an admin. */
   private long pending;
 
-  /** Replies that could not be read as a quiz; not in generated. They lower the LLM rate. */
-  private long unreadable;
-
   private Double llmApproveRate;
   private Double adminApproveRate;
 

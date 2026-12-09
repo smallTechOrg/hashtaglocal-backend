@@ -25,7 +25,6 @@ import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectReason;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizStatus;
 import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
 import org.smalltech.hashtaglocal_backend.service.ai.AiClient;
-import org.smalltech.hashtaglocal_backend.service.ai.AiClient.AiCompletion;
 import org.smalltech.hashtaglocal_backend.service.ai.AiProviderException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -147,21 +146,19 @@ public class QuizGenerationService {
     String hashtag = locality.getHashtag();
 
     for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-      // Each try picks again, so a retry moves on to the next prompt in the rotation.
-      Optional<QuizPromptEntity> chosen = quizPromptService.pickGenerator();
+      // Each try picks again. The quizzes rejected so far count, so a retry moves on to another
+      // prompt.
+      Optional<QuizPromptEntity> chosen = quizPromptService.pickGenerator(locality.getId());
       String template = chosen.map(QuizPromptEntity::getPromptText).orElse(PROMPT_TEMPLATE);
       QuizPromptEntity prompt = chosen.orElse(null);
       String topics = chosen.map(QuizPromptEntity::getTopics).orElse(null);
-      Optional<AiCompletion> reply =
-          aiClient.complete(buildPrompt(template, locality, avoid, topics), MAX_TOKENS);
       Optional<GeneratedQuiz> quiz =
-          reply.flatMap(
-              r -> parse(r.text()).map(q -> q.withGeneratedBy(r.generatedBy()).withPrompt(prompt)));
-      // A reply that is not a quiz counts against the prompt that asked for it, so a broken prompt
-      // shows up on the dashboard and leaves the rotation. No reply at all is the provider's fault.
-      if (prompt != null && reply.isPresent()) {
-        quizPromptService.recordReply(prompt, quiz.isPresent());
-      }
+          aiClient
+              .complete(buildPrompt(template, locality, avoid, topics), MAX_TOKENS)
+              .flatMap(
+                  reply ->
+                      parse(reply.text())
+                          .map(q -> q.withGeneratedBy(reply.generatedBy()).withPrompt(prompt)));
       if (quiz.isEmpty()) {
         log.info("Attempt {} for {}: no valid quiz", attempt, hashtag);
         continue;
@@ -440,7 +437,7 @@ public class QuizGenerationService {
         .answerOptionIndex(quiz.answerOptionIndex())
         .explanation(quiz.explanation())
         .generatedByModel(quiz.generatedBy())
-        .quizPrompt(quiz.prompt())
+        .quizPromptKey(quiz.prompt() == null ? null : quiz.prompt().getKey())
         .status(QuizStatus.PENDING)
         .build();
   }

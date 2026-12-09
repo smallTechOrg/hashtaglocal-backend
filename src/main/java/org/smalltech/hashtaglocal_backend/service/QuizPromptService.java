@@ -4,14 +4,15 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.entity.QuizPromptEntity;
 import org.smalltech.hashtaglocal_backend.exception.DownstreamServiceException;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizPromptType;
@@ -22,16 +23,15 @@ import org.smalltech.hashtaglocal_backend.model.response.QuizRejectionReasonData
 import org.smalltech.hashtaglocal_backend.repository.QuizPromptRepository;
 import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
 import org.smalltech.hashtaglocal_backend.repository.UserRepository;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The quiz prompts: which one writes the next quiz, which one checks it, how each one has done, and
- * the ops-portal edits (create, new version, in or out of the rotation, delete).
+ * the ops-portal edits (create, new version, in or out of the rotation).
  */
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class QuizPromptService {
@@ -43,9 +43,6 @@ public class QuizPromptService {
   public static final String TOPICS =
       "History, Geography, Food, Festivals, Landmarks, Civic life, Famous people";
 
-  /** Unreadable replies in a row that take a generator prompt out of the rotation. */
-  static final int MAX_UNREADABLE_IN_A_ROW = 3;
-
   private static final int MAX_KEY_LENGTH = 30;
 
   private final QuizPromptRepository promptRepository;
@@ -55,47 +52,28 @@ public class QuizPromptService {
   // ------------------------------------------------------------ generation
 
   /**
-   * The generator prompt for the next try; empty when none is in the rotation. Picks at random
-   * among the prompts not yet used in this cycle, and starts a new cycle once all have been used.
-   * Runs in its own transaction so the turn is saved at once, not after the AI calls.
+   * The generator prompt for the next quiz of a locality; empty when none is in the rotation. With
+   * N prompts in the rotation, it picks at random among those not used by the locality's last N-1
+   * quizzes. Rejected quizzes count, so a retry moves on to another prompt. Nothing is stored for
+   * this: the quizzes are the history.
    */
-  @Transactional(propagation = Propagation.REQUIRES_NEW)
-  public Optional<QuizPromptEntity> pickGenerator() {
-    List<QuizPromptEntity> rotation = promptRepository.lockActiveGenerators();
+  @Transactional(readOnly = true)
+  public Optional<QuizPromptEntity> pickGenerator(Long localityId) {
+    List<QuizPromptEntity> rotation =
+        promptRepository.findByTypeAndActiveTrue(QuizPromptType.GENERATOR);
     if (rotation.isEmpty()) {
       return Optional.empty();
     }
-    List<QuizPromptEntity> waiting = rotation.stream().filter(p -> !p.isUsedInCycle()).toList();
-    if (waiting.isEmpty()) {
-      promptRepository.setUsedInCycle(
-          rotation.stream().map(QuizPromptEntity::getId).toList(), false);
-      waiting = rotation;
+    if (rotation.size() == 1) {
+      return Optional.of(rotation.get(0));
     }
-    QuizPromptEntity chosen = waiting.get(ThreadLocalRandom.current().nextInt(waiting.size()));
-    promptRepository.setUsedInCycle(List.of(chosen.getId()), true);
-    return Optional.of(chosen);
-  }
-
-  /**
-   * Notes whether a generator's reply could be read as a quiz. An unreadable one counts against the
-   * prompt; after {@link #MAX_UNREADABLE_IN_A_ROW} in a row it leaves the rotation, so a broken
-   * prompt stops taking turns. With none left, generation falls back to the built-in prompt. Runs
-   * in its own transaction so the count is kept even if the run fails later.
-   */
-  @Transactional(propagation = Propagation.REQUIRES_NEW)
-  public void recordReply(QuizPromptEntity prompt, boolean readable) {
-    if (readable) {
-      promptRepository.resetUnreadableInARow(prompt.getId());
-      return;
-    }
-    promptRepository.countUnreadableReply(prompt.getId());
-    if (promptRepository.removeIfUnreadable(prompt.getId(), MAX_UNREADABLE_IN_A_ROW) > 0) {
-      log.warn(
-          "Quiz prompt {} (v{}) left the rotation: {} replies in a row could not be read",
-          prompt.getKey(),
-          prompt.getVersion(),
-          MAX_UNREADABLE_IN_A_ROW);
-    }
+    Set<String> recent =
+        new HashSet<>(
+            quizRepository.recentPromptKeys(localityId, PageRequest.of(0, rotation.size() - 1)));
+    // At most N-1 prompts are recent, so at least one is left.
+    List<QuizPromptEntity> candidates =
+        rotation.stream().filter(p -> !recent.contains(p.getKey())).toList();
+    return Optional.of(candidates.get(ThreadLocalRandom.current().nextInt(candidates.size())));
   }
 
   /** The evaluation prompt in use; empty when none has been added. */
@@ -110,11 +88,11 @@ public class QuizPromptService {
   /** The Prompts tab: generators with their results (ranked ones first), and the evaluator. */
   @Transactional(readOnly = true)
   public QuizPromptsOverviewData overview() {
-    Map<Long, long[]> counts = quizCounts();
+    Map<String, QuizPromptStatsData> results = results();
     List<QuizPromptData> prompts =
         new ArrayList<>(
             promptRepository.findLatestOfType(QuizPromptType.GENERATOR.name()).stream()
-                .map(p -> toData(p, statsOf(p, counts)))
+                .map(p -> toData(p, results.get(p.getKey())))
                 .toList());
     // Prompts with enough admin decisions to be ranked come first, best first; the rest follow.
     prompts.sort(
@@ -146,24 +124,33 @@ public class QuizPromptService {
         .build();
   }
 
-  /** Every version of one prompt, newest first. */
+  /**
+   * Every version of one prompt, newest first. Results are kept for the prompt as a whole, not per
+   * version, so the versions carry none.
+   */
   @Transactional(readOnly = true)
   public List<QuizPromptData> versions(String key) {
     List<QuizPromptEntity> versions = promptRepository.findByKeyOrderByVersionDesc(key);
     if (versions.isEmpty()) {
       throw notFound(key);
     }
-    Map<Long, long[]> counts = quizCounts();
-    return versions.stream().map(p -> toData(p, statsOf(p, counts))).toList();
+    return versions.stream()
+        .map(
+            p -> {
+              QuizPromptData data = toData(p, null);
+              data.setStats(null);
+              return data;
+            })
+        .toList();
   }
 
-  /** Why one prompt version's quizzes were rejected, split by the evaluator and by admins. */
+  /** Why one prompt's quizzes were rejected, split by the evaluator and by admins. */
   @Transactional(readOnly = true)
-  public List<QuizRejectionReasonData> rejectionReasons(Long promptId) {
-    if (!promptRepository.existsById(promptId)) {
-      throw notFound(String.valueOf(promptId));
+  public List<QuizRejectionReasonData> rejectionReasons(String key) {
+    if (!promptRepository.existsByKey(key)) {
+      throw notFound(key);
     }
-    return quizRepository.rejectionReasonsForPrompt(promptId).stream()
+    return quizRepository.rejectionReasonsForPrompt(key).stream()
         .map(
             row ->
                 new QuizRejectionReasonData(
@@ -194,12 +181,13 @@ public class QuizPromptService {
 
   /**
    * Edits a prompt. New text adds the next version, which keeps the rotation setting of the one it
-   * replaces and starts with no results. A new name or topic list alone is saved in place.
+   * replaces. Results stay with the prompt. A new name or topic list alone is saved in place.
    */
   @Transactional
   public QuizPromptData update(
       String key, String name, String text, String topics, Long adminUserId) {
-    QuizPromptEntity latest = latest(key);
+    QuizPromptEntity latest =
+        promptRepository.findFirstByKeyOrderByVersionDesc(key).orElseThrow(() -> notFound(key));
     String newName = name == null || name.isBlank() ? latest.getName() : name.trim();
     String newTopics = topics == null ? latest.getTopics() : cleanTopics(topics);
     boolean textChanged = text != null && !text.trim().equals(latest.getPromptText());
@@ -226,17 +214,16 @@ public class QuizPromptService {
                 .promptText(text.trim())
                 .topics(newTopics)
                 .active(wasActive || latest.getType() == QuizPromptType.EVALUATOR)
-                // An edit does not give the prompt a second turn in the current cycle.
-                .usedInCycle(latest.isUsedInCycle())
                 .createdBy(userRepository.getReferenceById(adminUserId))
                 .build());
-    return toData(saved, emptyStats());
+    return toData(saved, statsOf(saved));
   }
 
   /** Adds a generator prompt to the rotation or removes it. */
   @Transactional
   public QuizPromptData setRotation(String key, boolean active) {
-    QuizPromptEntity latest = latest(key);
+    QuizPromptEntity latest =
+        promptRepository.findFirstByKeyOrderByVersionDesc(key).orElseThrow(() -> notFound(key));
     if (latest.getType() != QuizPromptType.GENERATOR) {
       throw new DownstreamServiceException(
           HttpStatus.BAD_REQUEST,
@@ -244,37 +231,11 @@ public class QuizPromptService {
           "Only generator prompts can be added to or removed from the rotation.");
     }
     latest.setActive(active);
-    // An admin's choice replaces the automatic one; adding it back gives it a fresh run.
-    latest.setAutoRemoved(false);
-    if (active) {
-      latest.setUnreadableInARow(0);
-    }
     QuizPromptEntity saved = promptRepository.save(latest);
     return toData(saved, statsOf(saved));
   }
 
-  /**
-   * Deletes a generator prompt: every version leaves the rotation and the dashboard. Its rows stay,
-   * because its quizzes point at them; its quizzes, pending ones included, are not touched. The
-   * evaluator cannot be deleted, since every quiz is checked by it.
-   */
-  @Transactional
-  public void delete(String key) {
-    if (latest(key).getType() != QuizPromptType.GENERATOR) {
-      throw badRequest("Only generator prompts can be deleted.");
-    }
-    promptRepository.markDeleted(key);
-  }
-
   // -------------------------------------------------------------- helpers
-
-  /** The newest version of a prompt that has not been deleted. */
-  private QuizPromptEntity latest(String key) {
-    return promptRepository
-        .findFirstByKeyOrderByVersionDesc(key)
-        .filter(p -> p.getDeletedAt() == null)
-        .orElseThrow(() -> notFound(key));
-  }
 
   /** A generator needs {locality}; the evaluator also needs {quiz}, or it judges nothing. */
   private static void validate(QuizPromptType type, String text) {
@@ -308,28 +269,23 @@ public class QuizPromptService {
     return key;
   }
 
-  /** Quiz counts by prompt id: generated, LLM rejected, admin approved, admin rejected, pending. */
-  private Map<Long, long[]> quizCounts() {
-    Map<Long, long[]> counts = new HashMap<>();
+  /** Results by prompt key, with the rates worked out. */
+  private Map<String, QuizPromptStatsData> results() {
+    Map<String, QuizPromptStatsData> results = new HashMap<>();
     for (Object[] row : quizRepository.promptResults()) {
-      counts.put(
-          ((Number) row[0]).longValue(),
-          new long[] {count(row[1]), count(row[2]), count(row[3]), count(row[4]), count(row[5])});
+      results.put(
+          (String) row[0],
+          stats(count(row[1]), count(row[2]), count(row[3]), count(row[4]), count(row[5])));
     }
-    return counts;
-  }
-
-  /** A generator's results with its unreadable replies; null for the evaluator. */
-  private static QuizPromptStatsData statsOf(QuizPromptEntity prompt, Map<Long, long[]> counts) {
-    if (prompt.getType() != QuizPromptType.GENERATOR) {
-      return null;
-    }
-    long[] c = counts.getOrDefault(prompt.getId(), new long[5]);
-    return stats(c[0], c[1], c[2], c[3], c[4], prompt.getUnreadableReplies());
+    return results;
   }
 
   private QuizPromptStatsData statsOf(QuizPromptEntity prompt) {
-    return statsOf(prompt, quizCounts());
+    if (prompt.getType() != QuizPromptType.GENERATOR) {
+      return null;
+    }
+    QuizPromptStatsData found = results().get(prompt.getKey());
+    return found != null ? found : emptyStats();
   }
 
   private static QuizPromptStatsData emptyStats() {
@@ -338,23 +294,8 @@ public class QuizPromptService {
 
   static QuizPromptStatsData stats(
       long generated, long llmRejected, long adminApproved, long adminRejected, long pending) {
-    return stats(generated, llmRejected, adminApproved, adminRejected, pending, 0);
-  }
-
-  /**
-   * The rates. An unreadable reply is a draft the LLM did not get right, so it lowers the LLM
-   * approve rate like a rejection.
-   */
-  static QuizPromptStatsData stats(
-      long generated,
-      long llmRejected,
-      long adminApproved,
-      long adminRejected,
-      long pending,
-      long unreadable) {
     long llmApproved = generated - llmRejected;
-    long drafts = generated + unreadable;
-    Double llmRate = drafts == 0 ? null : (double) llmApproved / drafts;
+    Double llmRate = generated == 0 ? null : (double) llmApproved / generated;
     long decided = adminApproved + adminRejected;
     Double adminRate = decided == 0 ? null : (double) adminApproved / decided;
     Double overall = llmRate == null || adminRate == null ? null : llmRate * adminRate;
@@ -365,7 +306,6 @@ public class QuizPromptService {
         .adminApproved(adminApproved)
         .adminRejected(adminRejected)
         .pending(pending)
-        .unreadable(unreadable)
         .llmApproveRate(llmRate)
         .adminApproveRate(adminRate)
         .overallRate(overall)
@@ -386,7 +326,6 @@ public class QuizPromptService {
         .promptText(p.getPromptText())
         .topics(p.getTopics() == null ? "" : p.getTopics())
         .active(p.isActive())
-        .autoRemoved(p.isAutoRemoved())
         .createdBy(p.getCreatedBy() == null ? null : p.getCreatedBy().getId())
         .stats(p.getType() == QuizPromptType.GENERATOR && stats == null ? emptyStats() : stats)
         .build();

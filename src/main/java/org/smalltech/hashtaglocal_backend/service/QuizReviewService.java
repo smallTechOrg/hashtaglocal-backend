@@ -13,11 +13,13 @@ import org.smalltech.hashtaglocal_backend.entity.QuizEntity;
 import org.smalltech.hashtaglocal_backend.entity.QuizPromptEntity;
 import org.smalltech.hashtaglocal_backend.exception.DownstreamServiceException;
 import org.smalltech.hashtaglocal_backend.mapper.BulletinViewMapper;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizPromptType;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectReason;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectSubReason;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizStatus;
 import org.smalltech.hashtaglocal_backend.model.response.AdminQuizData;
 import org.smalltech.hashtaglocal_backend.model.response.QueuedQuizCountData;
+import org.smalltech.hashtaglocal_backend.repository.QuizPromptRepository;
 import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
 import org.smalltech.hashtaglocal_backend.repository.UserRepository;
 import org.smalltech.hashtaglocal_backend.service.ai.AiProviderException;
@@ -36,6 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class QuizReviewService {
 
   private final QuizRepository quizRepository;
+  private final QuizPromptRepository promptRepository;
   private final UserRepository userRepository;
   private final QuizGenerationService quizGenerationService;
 
@@ -58,13 +61,14 @@ public class QuizReviewService {
       }
     }
 
+    Map<String, String> names = promptNames();
     List<AdminQuizData> generated = new ArrayList<>();
     AiProviderException lastTemporaryFailure = null;
     for (Locality locality : localities) {
       try {
         quizGenerationService
             .generatePendingQuiz(locality)
-            .map(this::toData)
+            .map(quiz -> toData(quiz, names))
             .ifPresent(generated::add);
       } catch (AiProviderException e) {
         if (!e.isTemporary()) {
@@ -82,20 +86,22 @@ public class QuizReviewService {
 
   @Transactional(readOnly = true)
   public List<AdminQuizData> pending() {
+    Map<String, String> names = promptNames();
     return quizRepository
         .findByStatusOrderByLocality_HashtagAscCreatedAtAsc(QuizStatus.PENDING)
         .stream()
-        .map(this::toData)
+        .map(quiz -> toData(quiz, names))
         .toList();
   }
 
   /** The approved quizzes waiting to be published, by hashtag and then oldest first. */
   @Transactional(readOnly = true)
   public List<AdminQuizData> queued() {
+    Map<String, String> names = promptNames();
     return quizRepository
         .findByStatusOrderByLocality_HashtagAscCreatedAtAsc(QuizStatus.QUEUED)
         .stream()
-        .map(this::toData)
+        .map(quiz -> toData(quiz, names))
         .toList();
   }
 
@@ -125,6 +131,7 @@ public class QuizReviewService {
    */
   @Transactional(readOnly = true)
   public List<AdminQuizData> rejected(String hashtag, QuizRejectReason reason) {
+    Map<String, String> names = promptNames();
     return quizRepository.findByStatus(QuizStatus.REJECTED).stream()
         .filter(
             quiz ->
@@ -135,7 +142,7 @@ public class QuizReviewService {
         .sorted(
             Comparator.comparing(
                 QuizReviewService::rejectedAt, Comparator.nullsLast(Comparator.reverseOrder())))
-        .map(this::toData)
+        .map(quiz -> toData(quiz, names))
         .toList();
   }
 
@@ -143,13 +150,14 @@ public class QuizReviewService {
   @Transactional
   public List<AdminQuizData> approve(List<Long> quizIds, Long adminUserId) {
     LocalDateTime now = LocalDateTime.now();
+    Map<String, String> names = promptNames();
     return quizRepository.findAllById(quizIds).stream()
         .filter(quiz -> quiz.getStatus() == QuizStatus.PENDING)
         .map(
             quiz -> {
               quiz.setStatus(QuizStatus.QUEUED);
               review(quiz, adminUserId, now);
-              return toData(quiz);
+              return toData(quiz, names);
             })
         .toList();
   }
@@ -203,7 +211,7 @@ public class QuizReviewService {
           quiz.getLocality().getHashtag(),
           e.getMessage());
     }
-    return toData(quiz);
+    return toData(quiz, promptNames());
   }
 
   private void review(QuizEntity quiz, Long adminUserId, LocalDateTime at) {
@@ -216,9 +224,18 @@ public class QuizReviewService {
     return quiz.getReviewedAt() != null ? quiz.getReviewedAt() : quiz.getCreatedAt();
   }
 
+  /** The name of every generator prompt, by key: one lookup for a whole list of quizzes. */
+  private Map<String, String> promptNames() {
+    Map<String, String> names = new HashMap<>();
+    for (QuizPromptEntity p : promptRepository.findLatestOfType(QuizPromptType.GENERATOR.name())) {
+      names.put(p.getKey(), p.getName());
+    }
+    return names;
+  }
+
   /** Pending and queued quizzes have no bulletin date yet, so the date is left empty. */
-  private AdminQuizData toData(QuizEntity quiz) {
-    QuizPromptEntity prompt = quiz.getQuizPrompt();
+  private AdminQuizData toData(QuizEntity quiz, Map<String, String> promptNames) {
+    String promptKey = quiz.getQuizPromptKey();
     return AdminQuizData.builder()
         .id(quiz.getId())
         .localityId(quiz.getLocality().getId())
@@ -229,9 +246,8 @@ public class QuizReviewService {
         .answerOptionIndex(quiz.getAnswerOptionIndex())
         .explanation(quiz.getExplanation())
         .generatedByModel(quiz.getGeneratedByModel())
-        .quizPromptId(prompt == null ? null : prompt.getId())
-        .quizPromptName(prompt == null ? null : prompt.getName())
-        .quizPromptVersion(prompt == null ? null : prompt.getVersion())
+        .quizPromptKey(promptKey)
+        .quizPromptName(promptKey == null ? null : promptNames.get(promptKey))
         .status(quiz.getStatus())
         .rejectionReason(quiz.getRejectionReason())
         .rejectionSubReason(quiz.getRejectionSubReason())

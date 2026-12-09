@@ -106,10 +106,13 @@ public class QuizEntity {
   @Column(name = "reviewed_at")
   private LocalDateTime reviewedAt;
 
-  /** The {@code quiz_prompts} row (one version) that wrote the quiz; null for hand-entered ones. */
-  @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(name = "quiz_prompt_id")
-  private QuizPromptEntity quizPrompt;
+  /**
+   * The {@code key} of the prompt that wrote the quiz, the same across all its versions; null for
+   * hand-entered ones. Not a foreign key: {@code key} repeats in {@code quiz_prompts}, one row per
+   * version.
+   */
+  @Column(name = "quiz_prompt_key", length = 30)
+  private String quizPromptKey;
 
   @CreationTimestamp
   @Column(nullable = false, updatable = false)
