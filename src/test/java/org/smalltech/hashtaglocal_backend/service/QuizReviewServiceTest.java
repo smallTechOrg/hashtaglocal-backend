@@ -29,7 +29,6 @@ import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectSubReason;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizStatus;
 import org.smalltech.hashtaglocal_backend.model.response.AdminQuizData;
 import org.smalltech.hashtaglocal_backend.model.response.QueuedQuizCountData;
-import org.smalltech.hashtaglocal_backend.model.response.QuizLocalityData;
 import org.smalltech.hashtaglocal_backend.repository.LocalityRepository;
 import org.smalltech.hashtaglocal_backend.repository.QuizPromptRepository;
 import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
@@ -221,23 +220,6 @@ class QuizReviewServiceTest {
     assertEquals(0, counts.get(0).getQueued());
     assertEquals("portblair", counts.get(1).getHashtag());
     assertEquals(3, counts.get(1).getQueued());
-  }
-
-  @Test
-  void generationLocalitiesListActiveOnesFirstThenTheRest() {
-    Locality pune = Locality.builder().id(8L).hashtag("pune").name("Pune").build();
-    Locality jaipur = Locality.builder().id(9L).hashtag("jaipur").name("Jaipur").build();
-    when(userRepository.findDistinctUserLocalities()).thenReturn(List.of(portBlair));
-    when(localityRepository.findAll()).thenReturn(List.of(pune, portBlair, jaipur, kargil));
-
-    List<QuizLocalityData> localities = service.generationLocalities();
-
-    assertEquals(
-        List.of("portblair", "jaipur", "kargil", "pune"),
-        localities.stream().map(QuizLocalityData::getHashtag).toList());
-    assertEquals(
-        List.of(true, false, false, false),
-        localities.stream().map(QuizLocalityData::isActive).toList());
   }
 
   @Test

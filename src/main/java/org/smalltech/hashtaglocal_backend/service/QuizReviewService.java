@@ -6,8 +6,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.entity.Locality;
@@ -21,7 +19,6 @@ import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectSubReason;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizStatus;
 import org.smalltech.hashtaglocal_backend.model.response.AdminQuizData;
 import org.smalltech.hashtaglocal_backend.model.response.QueuedQuizCountData;
-import org.smalltech.hashtaglocal_backend.model.response.QuizLocalityData;
 import org.smalltech.hashtaglocal_backend.repository.LocalityRepository;
 import org.smalltech.hashtaglocal_backend.repository.QuizPromptRepository;
 import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
@@ -116,31 +113,6 @@ public class QuizReviewService {
         .findByStatusOrderByLocality_HashtagAscCreatedAtAsc(QuizStatus.QUEUED)
         .stream()
         .map(quiz -> toData(quiz, names))
-        .toList();
-  }
-
-  /**
-   * Every locality, for the Generate tab: the active ones (a user saved it) first, then the rest,
-   * each group by hashtag.
-   */
-  @Transactional(readOnly = true)
-  public List<QuizLocalityData> generationLocalities() {
-    Set<Long> activeIds =
-        userRepository.findDistinctUserLocalities().stream()
-            .map(Locality::getId)
-            .collect(Collectors.toSet());
-    return localityRepository.findAll().stream()
-        .map(
-            l ->
-                QuizLocalityData.builder()
-                    .id(l.getId())
-                    .name(l.getName())
-                    .hashtag(l.getHashtag())
-                    .active(activeIds.contains(l.getId()))
-                    .build())
-        .sorted(
-            Comparator.comparing(QuizLocalityData::isActive, Comparator.reverseOrder())
-                .thenComparing(QuizLocalityData::getHashtag, String.CASE_INSENSITIVE_ORDER))
         .toList();
   }
 
