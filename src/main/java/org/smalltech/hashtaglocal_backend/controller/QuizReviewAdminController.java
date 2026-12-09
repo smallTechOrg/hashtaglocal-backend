@@ -12,6 +12,7 @@ import org.smalltech.hashtaglocal_backend.model.request.ApproveQuizzesRequest;
 import org.smalltech.hashtaglocal_backend.model.request.RejectQuizRequest;
 import org.smalltech.hashtaglocal_backend.model.response.AdminQuizData;
 import org.smalltech.hashtaglocal_backend.model.response.QueuedQuizCountData;
+import org.smalltech.hashtaglocal_backend.model.response.QuizLocalityData;
 import org.smalltech.hashtaglocal_backend.service.QuizReviewService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -39,7 +40,8 @@ public class QuizReviewAdminController {
   @Operation(
       summary = "Generate quizzes with Claude",
       description =
-          "Creates one PENDING quiz per saved-user locality, or only for the given hashtag.")
+          "Creates one PENDING quiz per saved-user locality, or only for the given hashtag (which"
+              + " may be a locality no user has saved yet).")
   public ResponseEntity<NewAPIResponse<List<AdminQuizData>>> generate(
       @RequestParam(required = false) String hashtag) {
     return ok(quizReviewService.generate(hashtag));
@@ -88,6 +90,15 @@ public class QuizReviewAdminController {
   @Operation(summary = "List the approved quizzes waiting to be published")
   public ResponseEntity<NewAPIResponse<List<AdminQuizData>>> queued() {
     return ok(quizReviewService.queued());
+  }
+
+  @GetMapping("/generation-localities")
+  @Operation(
+      summary = "Every locality, for the Generate tab",
+      description =
+          "Active localities (at least one user saved it) first, then the rest, each by hashtag.")
+  public ResponseEntity<NewAPIResponse<List<QuizLocalityData>>> generationLocalities() {
+    return ok(quizReviewService.generationLocalities());
   }
 
   @GetMapping("/queued-counts")
