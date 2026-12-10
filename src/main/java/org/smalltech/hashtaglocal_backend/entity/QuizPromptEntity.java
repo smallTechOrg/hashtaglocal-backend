@@ -1,0 +1,87 @@
+package org.smalltech.hashtaglocal_backend.entity;
+
+import jakarta.persistence.*;
+import java.time.LocalDateTime;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizPromptType;
+
+/**
+ * One version of a quiz prompt. Rows that share a {@code key} are versions of the same prompt;
+ * editing the text adds a row with the next {@code version} and switches the old one off. A quiz
+ * ({@code quizzes.quiz_prompt_id}) points at the version that wrote it; a prompt's quizzes across
+ * all its versions are found through the key.
+ */
+@Entity
+@Table(
+    name = "quiz_prompts",
+    uniqueConstraints =
+        @UniqueConstraint(
+            name = "quiz_prompts_key_version_key",
+            columnNames = {"key", "version"}))
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class QuizPromptEntity {
+
+  @Id
+  @GeneratedValue(strategy = GenerationType.IDENTITY)
+  private Long id;
+
+  /**
+   * Stays the same across the versions of one prompt, e.g. "A" or "evaluation". At most one version
+   * of a key is active: the unique index {@code uq_quiz_prompts_active_key} on {@code key} where
+   * {@code is_active} (migration V7). It is partial on purpose: a plain unique on {@code (key,
+   * is_active)} would also allow only one inactive version, so a prompt could be edited once.
+   */
+  @Column(name = "key", nullable = false, length = 30)
+  private String key;
+
+  @Column(nullable = false)
+  private Integer version;
+
+  @Column(nullable = false, length = 40)
+  private String name;
+
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 20)
+  private QuizPromptType type;
+
+  @Column(name = "prompt_text", nullable = false, columnDefinition = "text")
+  private String promptText;
+
+  /**
+   * The topics a prompt with {topicBank} picks from, as one comma-separated list, e.g. "History,
+   * Food". Empty for prompts that do not use it. Editing the list does not add a version; editing
+   * the text does.
+   */
+  @Column(columnDefinition = "text")
+  private String topics;
+
+  /** For generators: in the rotation. For the evaluator: the version in use. */
+  @Column(name = "is_active", nullable = false)
+  @Builder.Default
+  private boolean active = true;
+
+  /** The admin who saved this version. */
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "created_by", foreignKey = @ForeignKey(name = "fk_quiz_prompts_created_by"))
+  private UserEntity createdBy;
+
+  @CreationTimestamp
+  @Column(
+      name = "created_at",
+      nullable = false,
+      updatable = false,
+      columnDefinition = "timestamp default now()")
+  private LocalDateTime createdAt;
+
+  @UpdateTimestamp
+  @Column(name = "updated_at", nullable = false, columnDefinition = "timestamp default now()")
+  private LocalDateTime updatedAt;
+}

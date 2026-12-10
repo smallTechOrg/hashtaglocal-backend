@@ -5,8 +5,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 import lombok.Builder;
 import lombok.Data;
-import org.smalltech.hashtaglocal_backend.model.QuizRejectReason;
-import org.smalltech.hashtaglocal_backend.model.QuizStatus;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectReason;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectSubReason;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizStatus;
 
 /** A quiz row in the ops portal, with its bulletin date and full answer key. */
 @Data
@@ -27,13 +28,21 @@ public class AdminQuizData {
   private String explanation;
 
   /** Which AI wrote the quiz, as provider/model; null for hand-entered quizzes. */
-  private String generatedBy;
+  private String generatedByModel;
+
+  /** The prompt that wrote the quiz; both null for hand-entered quizzes. */
+  private String quizPromptKey;
+
+  private String quizPromptName;
 
   /** Review state: PENDING, QUEUED, REJECTED or PUBLISHED. */
   private QuizStatus status;
 
   /** Why the quiz was rejected; null unless {@code status} is REJECTED. */
   private QuizRejectReason rejectionReason;
+
+  /** The detail behind the reason, when the admin gave one. */
+  private QuizRejectSubReason rejectionSubReason;
 
   /** The admin's note on the rejection; null unless the quiz was rejected with one. */
   private String rejectionNote;
@@ -43,6 +52,9 @@ public class AdminQuizData {
 
   /** When the admin approved or rejected the quiz; null while pending. */
   private LocalDateTime reviewedAt;
+
+  /** When the quiz was written. */
+  private LocalDateTime createdAt;
 
   /** True once any user has attempted — deletion is blocked from then on. */
   private boolean hasAttempts;

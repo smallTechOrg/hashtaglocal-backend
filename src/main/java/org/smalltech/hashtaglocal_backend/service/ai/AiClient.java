@@ -31,7 +31,7 @@ public class AiClient {
 
   static final String PROVIDER = "router0";
 
-  /** Fits {@code quizzes.generated_by} (100 chars). */
+  /** Fits {@code quizzes.generated_by_model} (100 chars). */
   private static final int MAX_LABEL = 100;
 
   private final Router0Properties properties;

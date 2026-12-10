@@ -18,11 +18,15 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.smalltech.hashtaglocal_backend.entity.BulletinEntity;
 import org.smalltech.hashtaglocal_backend.entity.Locality;
 import org.smalltech.hashtaglocal_backend.entity.PeriodicDataEntity;
+import org.smalltech.hashtaglocal_backend.entity.QuizEntity;
+import org.smalltech.hashtaglocal_backend.entity.QuizPromptEntity;
 import org.smalltech.hashtaglocal_backend.model.response.AdminBulletinData;
+import org.smalltech.hashtaglocal_backend.model.response.AdminQuizData;
 import org.smalltech.hashtaglocal_backend.repository.BulletinRepository;
 import org.smalltech.hashtaglocal_backend.repository.FeedPostRepository;
 import org.smalltech.hashtaglocal_backend.repository.LocalityRepository;
 import org.smalltech.hashtaglocal_backend.repository.QuizAttemptRepository;
+import org.smalltech.hashtaglocal_backend.repository.QuizPromptRepository;
 import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
 import org.smalltech.hashtaglocal_backend.repository.UserRepository;
 
@@ -42,6 +46,7 @@ class QuizAdminServiceTest {
   @Mock private UserRepository userRepository;
   @Mock private FeedPostRepository feedPostRepository;
   @Mock private BulletinAiClient bulletinAiClient;
+  @Mock private QuizPromptRepository promptRepository;
 
   @InjectMocks private QuizAdminService service;
 
@@ -96,6 +101,41 @@ class QuizAdminServiceTest {
 
     assertEquals(1, rows.size());
     verify(userRepository, never()).findDistinctUserLocalities();
+  }
+
+  @Test
+  void quizListNamesThePromptThatWroteEachQuiz() {
+    BulletinEntity generated = bulletin(kargil);
+    generated.setQuiz(quiz(10L, "history"));
+    BulletinEntity handWritten = bulletin(portBlair);
+    handWritten.setQuiz(quiz(11L, null));
+    when(bulletinRepository.findByDateOrderByLocalityId(DATE))
+        .thenReturn(List.of(generated, handWritten));
+    when(promptRepository.findLatestOfType("GENERATOR"))
+        .thenReturn(
+            List.of(QuizPromptEntity.builder().key("history").name("History & landmarks").build()));
+
+    List<AdminQuizData> rows = service.listQuizzes(null, DATE);
+
+    assertEquals("history", rows.get(0).getQuizPromptKey());
+    assertEquals("History & landmarks", rows.get(0).getQuizPromptName());
+    assertNull(rows.get(1).getQuizPromptKey());
+    assertNull(rows.get(1).getQuizPromptName());
+  }
+
+  private QuizEntity quiz(Long id, String promptKey) {
+    return QuizEntity.builder()
+        .id(id)
+        .locality(kargil)
+        .question("Q?")
+        .option1(Map.of("text", "A"))
+        .option2(Map.of("text", "B"))
+        .option3(Map.of("text", "C"))
+        .option4(Map.of("text", "D"))
+        .answerOptionIndex(1)
+        .quizPrompt(
+            promptKey == null ? null : QuizPromptEntity.builder().id(1L).key(promptKey).build())
+        .build();
   }
 
   private BulletinEntity bulletin(Locality locality) {
