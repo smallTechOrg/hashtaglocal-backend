@@ -107,12 +107,12 @@ public class QuizEntity {
   private LocalDateTime reviewedAt;
 
   /**
-   * The {@code key} of the prompt that wrote the quiz, the same across all its versions; null for
-   * hand-entered ones. Not a foreign key: {@code key} repeats in {@code quiz_prompts}, one row per
-   * version.
+   * The prompt version that wrote the quiz; null for hand-entered ones and for the built-in
+   * fallback prompt. All versions of a prompt share its {@code key}.
    */
-  @Column(name = "quiz_prompt_key", length = 30)
-  private String quizPromptKey;
+  @ManyToOne(fetch = FetchType.LAZY)
+  @JoinColumn(name = "quiz_prompt_id", foreignKey = @ForeignKey(name = "fk_quizzes_quiz_prompt"))
+  private QuizPromptEntity quizPrompt;
 
   @CreationTimestamp
   @Column(nullable = false, updatable = false)
@@ -121,4 +121,9 @@ public class QuizEntity {
   @UpdateTimestamp
   @Column(name = "updated_at", nullable = false, columnDefinition = "timestamp default now()")
   private LocalDateTime updatedAt;
+
+  /** The key of the prompt that wrote the quiz, the same across its versions; null if none did. */
+  public String getQuizPromptKey() {
+    return quizPrompt == null ? null : quizPrompt.getKey();
+  }
 }

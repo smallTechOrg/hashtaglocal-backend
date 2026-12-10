@@ -13,7 +13,8 @@ import org.smalltech.hashtaglocal_backend.model.enums.QuizPromptType;
 /**
  * One version of a quiz prompt. Rows that share a {@code key} are versions of the same prompt;
  * editing the text adds a row with the next {@code version} and switches the old one off. A quiz
- * ({@code quizzes.quiz_prompt_key}) records the key, so all versions share their quizzes.
+ * ({@code quizzes.quiz_prompt_id}) points at the version that wrote it; a prompt's quizzes across
+ * all its versions are found through the key.
  */
 @Entity
 @Table(

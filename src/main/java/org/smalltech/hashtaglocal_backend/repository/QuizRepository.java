@@ -31,7 +31,7 @@ public interface QuizRepository extends JpaRepository<QuizEntity, Long> {
    * quizzes count, and hand-entered ones show as null.
    */
   @Query(
-      "SELECT q.quizPromptKey FROM QuizEntity q WHERE q.locality.id = :localityId"
+      "SELECT p.key FROM QuizEntity q LEFT JOIN q.quizPrompt p WHERE q.locality.id = :localityId"
           + " ORDER BY q.id DESC")
   List<String> recentPromptKeys(@Param("localityId") Long localityId, Pageable page);
 
@@ -43,21 +43,23 @@ public interface QuizRepository extends JpaRepository<QuizEntity, Long> {
    */
   @Query(
       value =
-          "SELECT quiz_prompt_key, COUNT(*),"
-              + " COUNT(*) FILTER (WHERE status = 'REJECTED' AND reviewed_by IS NULL),"
-              + " COUNT(*) FILTER (WHERE status IN ('QUEUED', 'PUBLISHED')"
-              + "                  AND reviewed_by IS NOT NULL),"
-              + " COUNT(*) FILTER (WHERE status = 'REJECTED' AND reviewed_by IS NOT NULL),"
-              + " COUNT(*) FILTER (WHERE status = 'PENDING')"
-              + " FROM quizzes WHERE quiz_prompt_key IS NOT NULL GROUP BY quiz_prompt_key",
+          "SELECT p.key, COUNT(*),"
+              + " COUNT(*) FILTER (WHERE q.status = 'REJECTED' AND q.reviewed_by IS NULL),"
+              + " COUNT(*) FILTER (WHERE q.status IN ('QUEUED', 'PUBLISHED')"
+              + "                  AND q.reviewed_by IS NOT NULL),"
+              + " COUNT(*) FILTER (WHERE q.status = 'REJECTED' AND q.reviewed_by IS NOT NULL),"
+              + " COUNT(*) FILTER (WHERE q.status = 'PENDING')"
+              + " FROM quizzes q JOIN quiz_prompts p ON p.id = q.quiz_prompt_id"
+              + " GROUP BY p.key",
       nativeQuery = true)
   List<Object[]> promptResults();
 
   /** Why one prompt's quizzes were rejected; rows are {rejected_by, reason, count}. */
   @Query(
       value =
-          "SELECT CASE WHEN reviewed_by IS NULL THEN 'LLM' ELSE 'ADMIN' END, rejection_reason,"
-              + " COUNT(*) FROM quizzes WHERE quiz_prompt_key = :key AND status = 'REJECTED'"
+          "SELECT CASE WHEN q.reviewed_by IS NULL THEN 'LLM' ELSE 'ADMIN' END, q.rejection_reason,"
+              + " COUNT(*) FROM quizzes q JOIN quiz_prompts p ON p.id = q.quiz_prompt_id"
+              + " WHERE p.key = :key AND q.status = 'REJECTED'"
               + " GROUP BY 1, 2 ORDER BY 1, 3 DESC",
       nativeQuery = true)
   List<Object[]> rejectionReasonsForPrompt(@Param("key") String key);

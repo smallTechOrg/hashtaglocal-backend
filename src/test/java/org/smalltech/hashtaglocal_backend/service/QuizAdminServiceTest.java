@@ -133,7 +133,8 @@ class QuizAdminServiceTest {
         .option3(Map.of("text", "C"))
         .option4(Map.of("text", "D"))
         .answerOptionIndex(1)
-        .quizPromptKey(promptKey)
+        .quizPrompt(
+            promptKey == null ? null : QuizPromptEntity.builder().id(1L).key(promptKey).build())
         .build();
   }
 

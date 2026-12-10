@@ -64,7 +64,9 @@ class QuizReviewServiceTest {
   @Test
   void pendingQuizzesShowThePromptThatWroteThem() {
     QuizEntity generated = quiz(1L, QuizStatus.PENDING);
-    generated.setQuizPromptKey("promptv1-uuid");
+    // Written by version 1; the list names it after the latest version of the same prompt.
+    generated.setQuizPrompt(
+        QuizPromptEntity.builder().id(11L).key("promptv1-uuid").name("Old name").version(1).build());
     when(promptRepository.findLatestOfType("GENERATOR"))
         .thenReturn(
             List.of(

@@ -500,7 +500,7 @@ public class QuizGenerationService {
         .answerOptionIndex(quiz.answerOptionIndex())
         .explanation(quiz.explanation())
         .generatedByModel(quiz.generatedBy())
-        .quizPromptKey(quiz.prompt() == null ? null : quiz.prompt().getKey())
+        .quizPrompt(quiz.prompt())
         .status(QuizStatus.PENDING)
         .build();
   }
