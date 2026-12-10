@@ -89,6 +89,17 @@ class OpenAiCompatibleClientTest {
   }
 
   @Test
+  void aReplyCutOffInsideItsThinkingHasNoTextAndSaysWhy() throws Exception {
+    String cutOff =
+        "{\"choices\":[{\"message\":{\"content\":\"<think>Let me consider\"},"
+            + "\"finish_reason\":\"length\"}]}";
+
+    assertEquals("", client.extractText(cutOff));
+    assertEquals("length", client.finishReason(cutOff));
+    assertEquals("unknown", client.finishReason(REPLY));
+  }
+
+  @Test
   void retriesWithMaxCompletionTokensWhenTheServerAsksForIt() {
     FakeServer server = new FakeServer();
     server.rejectMaxTokens = true; // some models reject it

@@ -65,8 +65,10 @@ public class QuizGenerationService {
   /** Tries per quiz when the rotation has fewer prompts than this (or none). */
   static final int MIN_ATTEMPTS = 3;
 
-  private static final int MAX_TOKENS = 700;
-  private static final int EVAL_MAX_TOKENS = 200;
+  // Room for the answer plus any thinking the model does first: with too few tokens, the reply
+  // comes back empty or cut off and the try is lost.
+  private static final int MAX_TOKENS = 4000;
+  private static final int EVAL_MAX_TOKENS = 2000;
   private static final int OPTION_COUNT = 4;
 
   /** Matches a named placeholder such as {locality} in the prompt templates. */

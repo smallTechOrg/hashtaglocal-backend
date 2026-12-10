@@ -10,6 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -35,14 +36,17 @@ import org.springframework.web.client.RestClientResponseException;
  * <p>Never throws: every failure comes back as an {@link AiResult}.
  */
 @Component
+@Slf4j
 public class OpenAiCompatibleClient {
 
   static final String CHAT_PATH = "/chat/completions";
   static final String MODELS_PATH = "/models";
 
   private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
-  private static final Duration READ_TIMEOUT = Duration.ofSeconds(60);
-  private static final Pattern THINK_BLOCK = Pattern.compile("(?s)<think>.*?</think>");
+  // Long enough for a reply that uses all of a 4000-token limit, thinking included.
+  private static final Duration READ_TIMEOUT = Duration.ofSeconds(120);
+  // A thinking block, also one cut off before its closing tag (the model ran out of tokens).
+  private static final Pattern THINK_BLOCK = Pattern.compile("(?s)<think>.*?(</think>|$)");
   private static final int MAX_DETAIL_CHARS = 200;
   // Error bodies carry a readable "message" inside their JSON.
   private static final Pattern ERROR_MESSAGE =
@@ -105,9 +109,16 @@ public class OpenAiCompatibleClient {
     }
     try {
       String text = extractText(raw);
-      return text == null || text.isBlank()
-          ? AiResult.failure(AiFailure.INVALID_RESPONSE, "reply had no text")
-          : AiResult.success(text.trim());
+      String stop = finishReason(raw);
+      if (text == null || text.isBlank()) {
+        return AiResult.failure(
+            AiFailure.INVALID_RESPONSE, "reply had no text (finish_reason=" + stop + ")");
+      }
+      if ("length".equals(stop)) {
+        // The model hit max_tokens, so the answer is cut off and will likely not parse.
+        log.warn("AI reply from {} was cut off at {} tokens", model, request.maxTokens());
+      }
+      return AiResult.success(text.trim());
     } catch (Exception e) {
       return AiResult.failure(
           AiFailure.INVALID_RESPONSE,
@@ -225,6 +236,16 @@ public class OpenAiCompatibleClient {
             .path("content")
             .asText("");
     return THINK_BLOCK.matcher(content).replaceAll("");
+  }
+
+  /** Why the model stopped, e.g. "stop" or "length" (hit max_tokens); "unknown" when not given. */
+  String finishReason(String raw) throws Exception {
+    return objectMapper
+        .readTree(raw)
+        .path("choices")
+        .path(0)
+        .path("finish_reason")
+        .asText("unknown");
   }
 
   AiResult classify(int status, HttpHeaders headers, String body) {
