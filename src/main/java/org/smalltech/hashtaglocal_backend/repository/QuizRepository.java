@@ -37,7 +37,7 @@ public interface QuizRepository extends JpaRepository<QuizEntity, Long> {
 
   /**
    * Results of every prompt that wrote at least one quiz, all its versions together; rows are
-   * {quiz_prompt_key, generated, llm_rejected, admin_approved, admin_rejected, pending}. A quiz the
+   * {prompt key, generated, llm_rejected, admin_approved, admin_rejected, pending}. A quiz the
    * evaluator rejected is saved as REJECTED with no reviewer, which is how it is told apart from an
    * admin rejection.
    */

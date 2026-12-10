@@ -2,9 +2,9 @@
 -- key), instead of the prompt's key (V13). A prompt's quizzes across all its versions are found by
 -- joining quiz_prompts on the id and grouping by quiz_prompts.key.
 --
--- quiz_prompt_key is kept for now: the previous revision still writes it while this one starts.
--- Drop it in a later migration, after filling in quiz_prompt_id again for any quiz written in
--- between.
+-- quiz_prompt_key is dropped at the end, once quiz_prompt_id is filled in from it. Production's
+-- previous revision never used it. On staging, the previous revision writes it while this one
+-- starts, so a quiz it saves in that minute can fail; a retry works.
 --
 -- Safe to re-run.
 
@@ -35,3 +35,6 @@ BEGIN
           AND q.quiz_prompt_key IS NOT NULL;
     END IF;
 END $$;
+
+-- Dropping the column also drops idx_quizzes_quiz_prompt_key.
+ALTER TABLE quizzes DROP COLUMN IF EXISTS quiz_prompt_key;
