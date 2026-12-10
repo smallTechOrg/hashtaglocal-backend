@@ -112,16 +112,33 @@ public class QuizGenerationService {
       {quiz}
 
       Reply with ONLY a JSON object, no other text, in this shape:
-      {"is_evaluation_passed": true, "rejection_reason": null, "rejection_sub_reason": null}
+      {"is_evaluation_passed": true, "rejection_reason": null}
       When it fails, rejection_reason is INACCURATE, DUPLICATE, or LOW_QUALITY for anything else (not
       relevant, not interesting, or guessable).
-      rejection_sub_reason is the detail under that reason, one of:
-      - for INACCURATE: INACCURATE_ANSWER, INACCURATE_QUESTION, INACCURATE_DESCRIPTION (the \
-      explanation is wrong), INACCURATE_LOCALITY (not about this locality)
-      - for DUPLICATE: DUPLICATE_QUIZ
-      - for LOW_QUALITY: LOW_QUALITY_GENERIC_FACT, LOW_QUALITY_ANSWER_IN_QUESTION, \
-      LOW_QUALITY_VERY_HARD, LOW_QUALITY_INCONSISTENT_OPTIONS
       """;
+
+  /**
+   * Added to the end of any evaluator prompt that does not mention rejection_sub_reason itself, so
+   * the AI picks a sub-reason without anyone editing the stored prompt. The list is built from
+   * {@link QuizRejectSubReason}, the same one admins pick from.
+   */
+  static final String SUB_REASON_INSTRUCTIONS =
+      """
+      Also add "rejection_sub_reason" to the JSON object: null when it passes; when it fails, the \
+      detail under rejection_reason, one of:
+      """
+          + Arrays.stream(QuizRejectReason.values())
+              .map(
+                  reason ->
+                      Map.entry(
+                          reason,
+                          Arrays.stream(QuizRejectSubReason.values())
+                              .filter(s -> s.reason() == reason)
+                              .map(Enum::name)
+                              .collect(Collectors.joining(", "))))
+              .filter(line -> !line.getValue().isEmpty())
+              .map(line -> "- for " + line.getKey() + ": " + line.getValue())
+              .collect(Collectors.joining("\n"));
 
   private final AiClient aiClient;
   private final QuizRepository quizRepository;
@@ -353,6 +370,9 @@ public class QuizGenerationService {
         existingQuestions.isEmpty()
             ? ""
             : "These are the existing questions:\n" + bulleted(existingQuestions);
+    if (!template.contains("rejection_sub_reason")) {
+      template = template.stripTrailing() + "\n" + SUB_REASON_INSTRUCTIONS;
+    }
     return fill(
             template,
             Map.of("locality", locality.getName(), "quiz", quizText, "existingQuizzes", existing))

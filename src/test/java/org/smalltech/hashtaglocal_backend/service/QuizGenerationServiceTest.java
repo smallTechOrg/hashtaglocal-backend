@@ -363,6 +363,34 @@ class QuizGenerationServiceTest {
   }
 
   @Test
+  void aStoredEvaluatorIsAskedForASubReasonFromTheAdminList() {
+    QuizPromptEntity evaluator = generatorPrompt(9L, "Judge {locality}: {quiz}\nReply in JSON.");
+    evaluator.setType(QuizPromptType.EVALUATOR);
+    when(quizPromptService.activeEvaluator()).thenReturn(Optional.of(evaluator));
+    QuizGenerationService.GeneratedQuiz quiz = service.parse(GOOD_REPLY).orElseThrow();
+
+    String prompt = service.buildEvaluationPrompt(portBlair, quiz, List.of());
+
+    assertTrue(prompt.contains("Reply in JSON.\nAlso add \"rejection_sub_reason\""));
+    for (QuizRejectSubReason subReason : QuizRejectSubReason.values()) {
+      assertTrue(prompt.contains(subReason.name()), subReason.name());
+    }
+  }
+
+  @Test
+  void anEvaluatorThatAlreadyAsksForASubReasonIsLeftAsItIs() {
+    QuizPromptEntity evaluator =
+        generatorPrompt(9L, "Judge {quiz}. Give rejection_sub_reason INACCURATE_ANSWER.");
+    evaluator.setType(QuizPromptType.EVALUATOR);
+    when(quizPromptService.activeEvaluator()).thenReturn(Optional.of(evaluator));
+    QuizGenerationService.GeneratedQuiz quiz = service.parse(GOOD_REPLY).orElseThrow();
+
+    String prompt = service.buildEvaluationPrompt(portBlair, quiz, List.of());
+
+    assertFalse(prompt.contains("Also add"));
+  }
+
+  @Test
   void promptsCanAskForRejectedQuizzesTopicsAndARequestId() {
     QuizEntity rejected = recentQuiz("Which lake is next to the park?");
     rejected.setRejectionReason(QuizRejectReason.INACCURATE);
