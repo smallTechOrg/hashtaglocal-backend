@@ -68,7 +68,7 @@ class QuizPromptServiceTest {
         .thenReturn(List.of("p4", "p2", "p1"));
 
     for (int i = 0; i < 30; i++) {
-      assertEquals(3L, service.pickGenerator(LOCALITY).orElseThrow().getId());
+      assertEquals(3L, service.pickGenerator(LOCALITY, Set.of()).orElseThrow().getId());
     }
     ArgumentCaptor<Pageable> page = ArgumentCaptor.forClass(Pageable.class);
     verify(quizRepository, org.mockito.Mockito.atLeastOnce())
@@ -90,7 +90,7 @@ class QuizPromptServiceTest {
 
     List<String> picked = new ArrayList<>();
     for (int i = 0; i < 20; i++) {
-      String key = service.pickGenerator(LOCALITY).orElseThrow().getKey();
+      String key = service.pickGenerator(LOCALITY, Set.of()).orElseThrow().getKey();
       history.add(0, key);
       picked.add(key);
     }
@@ -110,7 +110,7 @@ class QuizPromptServiceTest {
 
     Set<Long> picked = new HashSet<>();
     for (int i = 0; i < 100; i++) {
-      picked.add(service.pickGenerator(LOCALITY).orElseThrow().getId());
+      picked.add(service.pickGenerator(LOCALITY, Set.of()).orElseThrow().getId());
     }
     assertEquals(Set.of(2L, 3L), picked);
   }
@@ -120,7 +120,7 @@ class QuizPromptServiceTest {
     when(promptRepository.findByTypeAndActiveTrue(QuizPromptType.GENERATOR))
         .thenReturn(List.of(generator(1L)));
 
-    assertEquals(1L, service.pickGenerator(LOCALITY).orElseThrow().getId());
+    assertEquals(1L, service.pickGenerator(LOCALITY, Set.of()).orElseThrow().getId());
     verify(quizRepository, never()).recentPromptKeys(anyLong(), any(Pageable.class));
   }
 
@@ -128,7 +128,49 @@ class QuizPromptServiceTest {
   void nothingIsPickedWhenTheRotationIsEmpty() {
     when(promptRepository.findByTypeAndActiveTrue(QuizPromptType.GENERATOR)).thenReturn(List.of());
 
-    assertTrue(service.pickGenerator(LOCALITY).isEmpty());
+    assertTrue(service.pickGenerator(LOCALITY, Set.of()).isEmpty());
+  }
+
+  @Test
+  void aPromptAlreadyTriedForThisQuizIsNotPickedAgain() {
+    when(promptRepository.findByTypeAndActiveTrue(QuizPromptType.GENERATOR))
+        .thenReturn(List.of(generator(1L), generator(2L), generator(3L), generator(4L)));
+    // p2 and p3 are recent, p1 and p4 were tried in this run: p2 or p3 is still picked.
+    when(quizRepository.recentPromptKeys(eq(LOCALITY), any(Pageable.class)))
+        .thenReturn(List.of("p2", "p3"));
+
+    Set<Long> picked = new HashSet<>();
+    for (int i = 0; i < 100; i++) {
+      picked.add(service.pickGenerator(LOCALITY, Set.of("p1", "p4")).orElseThrow().getId());
+    }
+    assertEquals(Set.of(2L, 3L), picked);
+  }
+
+  @Test
+  void theLastUntriedPromptIsPickedWithoutLookingAtTheHistory() {
+    when(promptRepository.findByTypeAndActiveTrue(QuizPromptType.GENERATOR))
+        .thenReturn(List.of(generator(1L), generator(2L), generator(3L)));
+
+    assertEquals(2L, service.pickGenerator(LOCALITY, Set.of("p1", "p3")).orElseThrow().getId());
+    verify(quizRepository, never()).recentPromptKeys(anyLong(), any(Pageable.class));
+  }
+
+  @Test
+  void onceEveryPromptWasTriedAnyCanGoAgain() {
+    when(promptRepository.findByTypeAndActiveTrue(QuizPromptType.GENERATOR))
+        .thenReturn(List.of(generator(1L), generator(2L)));
+    when(quizRepository.recentPromptKeys(eq(LOCALITY), any(Pageable.class)))
+        .thenReturn(List.of("p2"));
+
+    assertEquals(1L, service.pickGenerator(LOCALITY, Set.of("p1", "p2")).orElseThrow().getId());
+  }
+
+  @Test
+  void generatorCountIsTheRotationSize() {
+    when(promptRepository.findByTypeAndActiveTrue(QuizPromptType.GENERATOR))
+        .thenReturn(List.of(generator(1L), generator(2L), generator(3L)));
+
+    assertEquals(3, service.generatorCount());
   }
 
   private static QuizPromptEntity generator(Long id) {

@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -44,12 +45,14 @@ import org.springframework.transaction.annotation.Transactional;
  *       100% accurate, answer not guessable from the question). Duplicates are handled by the
  *       generation prompt and the code check.
  *   <li>If it passes, save it as PENDING. If not, save it as REJECTED (with no reviewer, which
- *       marks an evaluator rejection) and generate again, up to MAX_ATTEMPTS times.
+ *       marks an evaluator rejection) and generate again with another prompt, until every prompt in
+ *       the rotation has had a try (at least MIN_ATTEMPTS tries).
  * </ol>
  *
- * <p>Every try picks its generator prompt from {@code quiz_prompts} ({@link QuizPromptService}), so
- * prompts take turns and each quiz records which one wrote it. The built-in prompts below are the
- * fallback when the table has none, e.g. where migrations are off.
+ * <p>Every try picks its generator prompt from {@code quiz_prompts} ({@link QuizPromptService}),
+ * one not yet tried for this quiz, so prompts take turns and each quiz records which one wrote it.
+ * The built-in prompts below are the fallback when the table has none, e.g. where migrations are
+ * off.
  */
 @Service
 @RequiredArgsConstructor
@@ -57,7 +60,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class QuizGenerationService {
 
   private static final int NO_REPEAT_DAYS = 100;
-  static final int MAX_ATTEMPTS = 3;
+
+  /** Tries per quiz when the rotation has fewer prompts than this (or none). */
+  static final int MIN_ATTEMPTS = 3;
+
   private static final int MAX_TOKENS = 700;
   private static final int EVAL_MAX_TOKENS = 200;
   private static final int OPTION_COUNT = 4;
@@ -133,9 +139,11 @@ public class QuizGenerationService {
   }
 
   /**
-   * Generates and evaluates up to MAX_ATTEMPTS quizzes, returning the first one that passes the
-   * code checks and the LLM evaluation. The generation prompt lists {@code existingQuestions} plus
-   * every question already tried in this run, so each retry asks for something new.
+   * Generates and evaluates quizzes, returning the first one that passes the code checks and the
+   * LLM evaluation. Each try uses a prompt not yet tried, so it gives up only once every prompt in
+   * the rotation has had a try (and at least MIN_ATTEMPTS tries). The generation prompt lists
+   * {@code existingQuestions} plus every question already tried in this run, so each retry asks for
+   * something new.
    */
   Optional<GeneratedQuiz> generateCandidate(Locality locality, List<String> existingQuestions) {
     Set<String> existingKeys =
@@ -145,10 +153,13 @@ public class QuizGenerationService {
     List<String> avoid = new ArrayList<>(existingQuestions);
     String hashtag = locality.getHashtag();
 
-    for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-      // Each try picks again. The quizzes rejected so far count, so a retry moves on to another
-      // prompt.
-      Optional<QuizPromptEntity> chosen = quizPromptService.pickGenerator(locality.getId());
+    int attempts = Math.max(MIN_ATTEMPTS, quizPromptService.generatorCount());
+    // Keys of the prompts tried so far, whatever came of them (even an unreadable reply).
+    Set<String> tried = new HashSet<>();
+    for (int attempt = 1; attempt <= attempts; attempt++) {
+      // Each try picks again, skipping the prompts already tried, so a retry moves on to another.
+      Optional<QuizPromptEntity> chosen = quizPromptService.pickGenerator(locality.getId(), tried);
+      chosen.map(QuizPromptEntity::getKey).ifPresent(tried::add);
       String template = chosen.map(QuizPromptEntity::getPromptText).orElse(PROMPT_TEMPLATE);
       QuizPromptEntity prompt = chosen.orElse(null);
       String topics = chosen.map(QuizPromptEntity::getTopics).orElse(null);

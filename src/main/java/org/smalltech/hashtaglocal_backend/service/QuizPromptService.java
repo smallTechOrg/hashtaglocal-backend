@@ -49,28 +49,41 @@ public class QuizPromptService {
   // ------------------------------------------------------------ generation
 
   /**
-   * The generator prompt for the next quiz of a locality; empty when none is in the rotation. With
-   * N prompts in the rotation, it picks at random among those not used by the locality's last N-1
-   * quizzes. Rejected quizzes count, so a retry moves on to another prompt. Nothing is stored for
-   * this: the quizzes are the history.
+   * The generator prompt for the next try at a locality's quiz; empty when none is in the rotation.
+   *
+   * <p>It skips the prompts in {@code tried} (keys already tried for this quiz), so one generation
+   * run gives every prompt a turn before any goes again; once all have been tried, any may be
+   * picked. Among the rest, with N prompts in the rotation, it picks at random among those not used
+   * by the locality's last N-1 quizzes, so prompts take turns across runs too. Nothing is stored
+   * for this: the quizzes are the history.
    */
   @Transactional(readOnly = true)
-  public Optional<QuizPromptEntity> pickGenerator(Long localityId) {
+  public Optional<QuizPromptEntity> pickGenerator(Long localityId, Set<String> tried) {
     List<QuizPromptEntity> rotation =
         promptRepository.findByTypeAndActiveTrue(QuizPromptType.GENERATOR);
     if (rotation.isEmpty()) {
       return Optional.empty();
     }
-    if (rotation.size() == 1) {
-      return Optional.of(rotation.get(0));
+    List<QuizPromptEntity> untried =
+        rotation.stream().filter(p -> !tried.contains(p.getKey())).toList();
+    List<QuizPromptEntity> pool = untried.isEmpty() ? rotation : untried;
+    if (pool.size() == 1) {
+      return Optional.of(pool.get(0));
     }
     Set<String> recent =
         new HashSet<>(
             quizRepository.recentPromptKeys(localityId, PageRequest.of(0, rotation.size() - 1)));
-    // At most N-1 prompts are recent, so at least one is left.
-    List<QuizPromptEntity> candidates =
-        rotation.stream().filter(p -> !recent.contains(p.getKey())).toList();
+    // At most N-1 prompts are recent, so with nothing tried at least one is left. When some were
+    // tried, the untried ones may all be recent: then any untried one will do.
+    List<QuizPromptEntity> fresh = pool.stream().filter(p -> !recent.contains(p.getKey())).toList();
+    List<QuizPromptEntity> candidates = fresh.isEmpty() ? pool : fresh;
     return Optional.of(candidates.get(ThreadLocalRandom.current().nextInt(candidates.size())));
+  }
+
+  /** How many generator prompts are in the rotation. */
+  @Transactional(readOnly = true)
+  public int generatorCount() {
+    return promptRepository.findByTypeAndActiveTrue(QuizPromptType.GENERATOR).size();
   }
 
   /** The evaluation prompt in use; empty when none has been added. */

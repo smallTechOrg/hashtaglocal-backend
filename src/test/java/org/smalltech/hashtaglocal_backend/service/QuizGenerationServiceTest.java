@@ -9,6 +9,7 @@ import static org.mockito.AdditionalMatchers.and;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.startsWith;
@@ -19,9 +20,11 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -132,7 +135,7 @@ class QuizGenerationServiceTest {
         .thenReturn(List.of(recentQuiz(RECENT_QUESTION)));
 
     assertFalse(service.generatePendingQuiz(portBlair).isPresent());
-    verify(aiClient, times(QuizGenerationService.MAX_ATTEMPTS)).complete(startsWith(GEN), anyInt());
+    verify(aiClient, times(QuizGenerationService.MIN_ATTEMPTS)).complete(startsWith(GEN), anyInt());
     // Nothing reaches the pending list; the two repeats are kept as DUPLICATE rejections.
     List<QuizEntity> saved = savedQuizzes(2);
     assertTrue(saved.stream().allMatch(q -> q.getStatus() == QuizStatus.REJECTED));
@@ -175,10 +178,10 @@ class QuizGenerationServiceTest {
     when(aiClient.complete(startsWith(EVAL), anyInt())).thenReturn(reply(BAD_VERDICT));
 
     assertFalse(service.generatePendingQuiz(portBlair).isPresent());
-    verify(aiClient, times(QuizGenerationService.MAX_ATTEMPTS))
+    verify(aiClient, times(QuizGenerationService.MIN_ATTEMPTS))
         .complete(startsWith(EVAL), anyInt());
     // Each rejection is saved with its reason and no reviewer, so the prompt's results count it.
-    List<QuizEntity> saved = savedQuizzes(QuizGenerationService.MAX_ATTEMPTS);
+    List<QuizEntity> saved = savedQuizzes(QuizGenerationService.MIN_ATTEMPTS);
     for (QuizEntity quiz : saved) {
       assertEquals(QuizStatus.REJECTED, quiz.getStatus());
       assertEquals(QuizRejectReason.INACCURATE, quiz.getRejectionReason());
@@ -194,7 +197,7 @@ class QuizGenerationServiceTest {
 
     service.generatePendingQuiz(portBlair);
 
-    QuizEntity first = savedQuizzes(QuizGenerationService.MAX_ATTEMPTS).get(0);
+    QuizEntity first = savedQuizzes(QuizGenerationService.MIN_ATTEMPTS).get(0);
     assertEquals(QuizRejectReason.LOW_QUALITY, first.getRejectionReason());
     assertEquals("Evaluator: BORING", first.getRejectionNote());
   }
@@ -208,7 +211,7 @@ class QuizGenerationServiceTest {
 
     service.generatePendingQuiz(portBlair);
 
-    QuizEntity first = savedQuizzes(QuizGenerationService.MAX_ATTEMPTS).get(0);
+    QuizEntity first = savedQuizzes(QuizGenerationService.MIN_ATTEMPTS).get(0);
     assertEquals(QuizRejectReason.DUPLICATE, first.getRejectionReason());
     assertNull(first.getRejectionNote());
   }
@@ -224,7 +227,7 @@ class QuizGenerationServiceTest {
 
     service.generatePendingQuiz(portBlair);
 
-    List<QuizEntity> saved = savedQuizzes(QuizGenerationService.MAX_ATTEMPTS);
+    List<QuizEntity> saved = savedQuizzes(QuizGenerationService.MIN_ATTEMPTS);
     assertEquals(QuizRejectReason.LOW_QUALITY, saved.get(0).getRejectionReason());
     assertEquals(QuizRejectReason.LOW_QUALITY, saved.get(1).getRejectionReason());
     assertEquals(null, saved.get(0).getRejectionNote());
@@ -233,7 +236,7 @@ class QuizGenerationServiceTest {
   @Test
   void quizzesAreStampedWithThePromptThatWroteThem() {
     QuizPromptEntity prompt = generatorPrompt(7L, "Write for {locality}.\n{existingQuizzes}");
-    when(quizPromptService.pickGenerator(anyLong())).thenReturn(Optional.of(prompt));
+    when(quizPromptService.pickGenerator(anyLong(), anySet())).thenReturn(Optional.of(prompt));
     when(aiClient.complete(startsWith("Write for"), anyInt())).thenReturn(reply(GOOD_REPLY));
     when(aiClient.complete(startsWith(EVAL), anyInt())).thenReturn(reply(GOOD_VERDICT));
     when(quizRepository.save(any(QuizEntity.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -246,7 +249,7 @@ class QuizGenerationServiceTest {
 
   @Test
   void aRetryAsksForThePromptAgainSoItCanMoveOn() {
-    when(quizPromptService.pickGenerator(anyLong()))
+    when(quizPromptService.pickGenerator(anyLong(), anySet()))
         .thenReturn(
             Optional.of(generatorPrompt(1L, "First {locality}")),
             Optional.of(generatorPrompt(2L, "Second {locality}")));
@@ -260,6 +263,49 @@ class QuizGenerationServiceTest {
 
     assertEquals("k2", saved.getQuizPromptKey());
     assertEquals("k1", savedQuizzes(2).get(0).getQuizPromptKey());
+  }
+
+  @Test
+  void everyPromptInTheRotationGetsATryBeforeGivingUp() {
+    when(quizPromptService.generatorCount()).thenReturn(5);
+    // Hands out the next prompt and records what had been tried when it was asked.
+    List<Set<String>> triedAtEachPick = new ArrayList<>();
+    when(quizPromptService.pickGenerator(anyLong(), anySet()))
+        .thenAnswer(
+            call -> {
+              Set<String> tried = call.getArgument(1);
+              triedAtEachPick.add(Set.copyOf(tried));
+              long id = triedAtEachPick.size();
+              return Optional.of(generatorPrompt(id, GEN + " " + id + " for {locality}"));
+            });
+    when(aiClient.complete(startsWith(GEN), anyInt())).thenReturn(reply(GOOD_REPLY));
+    when(aiClient.complete(startsWith(EVAL), anyInt())).thenReturn(reply(BAD_VERDICT));
+
+    assertFalse(service.generatePendingQuiz(portBlair).isPresent());
+
+    verify(aiClient, times(5)).complete(startsWith(GEN), anyInt());
+    assertEquals(
+        List.of(
+            Set.of(),
+            Set.of("k1"),
+            Set.of("k1", "k2"),
+            Set.of("k1", "k2", "k3"),
+            Set.of("k1", "k2", "k3", "k4")),
+        triedAtEachPick);
+    assertEquals(
+        List.of("k1", "k2", "k3", "k4", "k5"),
+        savedQuizzes(5).stream().map(QuizEntity::getQuizPromptKey).toList());
+  }
+
+  @Test
+  void fewerPromptsThanTheMinimumStillGetMinAttempts() {
+    when(quizPromptService.generatorCount()).thenReturn(1);
+    when(aiClient.complete(startsWith(GEN), anyInt())).thenReturn(reply(GOOD_REPLY));
+    when(aiClient.complete(startsWith(EVAL), anyInt())).thenReturn(reply(BAD_VERDICT));
+
+    assertFalse(service.generatePendingQuiz(portBlair).isPresent());
+
+    verify(aiClient, times(QuizGenerationService.MIN_ATTEMPTS)).complete(startsWith(GEN), anyInt());
   }
 
   @Test
