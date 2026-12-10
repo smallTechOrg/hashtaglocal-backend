@@ -30,7 +30,6 @@ import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
 import org.smalltech.hashtaglocal_backend.service.ai.AiClient;
 import org.smalltech.hashtaglocal_backend.service.ai.AiProviderException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Generates one quiz per locality with router0 (via {@link AiClient}) and saves it as PENDING for
@@ -148,10 +147,13 @@ public class QuizGenerationService {
   /**
    * Generates and saves one PENDING quiz, or returns empty if no acceptable quiz was produced.
    *
-   * @throws AiProviderException when the provider configured in the Ops Dashboard fails. Nothing is
-   *     saved before that point, so it does not need to roll back a caller's transaction.
+   * <p>Deliberately not {@code @Transactional}, and must not be called inside a transaction: it
+   * makes several AI calls (generator and evaluator per try, up to 30s or more), and a transaction
+   * would hold a database connection all that time. Each read and save runs in its own short
+   * transaction instead, so a quiz the evaluator rejected is kept even if a later try fails.
+   *
+   * @throws AiProviderException when the provider configured in the Ops Dashboard fails.
    */
-  @Transactional(noRollbackFor = AiProviderException.class)
   public Optional<QuizEntity> generatePendingQuiz(Locality locality) {
     Optional<GeneratedQuiz> candidate = generateCandidate(locality, recentQuestions(locality));
     if (candidate.isEmpty()) {
@@ -422,8 +424,8 @@ public class QuizGenerationService {
    * Fills a generation prompt: the locality name, the questions to avoid (existing ones and any
    * rejected in this run), the quizzes reviewers rejected, one random topic and a fresh request id.
    * An empty section and its blank line are left out. The rejected quizzes are only looked up when
-   * the prompt asks for them. The topic comes from {@code topics}, the prompt's own list; with none,
-   * from the default list.
+   * the prompt asks for them. The topic comes from {@code topics}, the prompt's own list; with
+   * none, from the default list.
    */
   String buildPrompt(
       String template, Locality locality, List<String> avoidQuestions, String topics) {
@@ -451,8 +453,8 @@ public class QuizGenerationService {
   }
 
   /**
-   * One topic picked at random from the prompt's comma-separated list, or from the default list when
-   * the prompt has none. Called once per try, so a retry can get a different topic.
+   * One topic picked at random from the prompt's comma-separated list, or from the default list
+   * when the prompt has none. Called once per try, so a retry can get a different topic.
    */
   static String randomTopic(String topics) {
     String list = topics == null || topics.isBlank() ? QuizPromptService.TOPICS : topics;

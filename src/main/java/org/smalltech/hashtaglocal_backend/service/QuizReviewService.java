@@ -26,7 +26,9 @@ import org.smalltech.hashtaglocal_backend.repository.UserRepository;
 import org.smalltech.hashtaglocal_backend.service.ai.AiProviderException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Admin review of AI-generated quizzes (#local Quiz Automation, "Flows 1-3"): generate, list the
@@ -43,6 +45,7 @@ public class QuizReviewService {
   private final UserRepository userRepository;
   private final LocalityRepository localityRepository;
   private final QuizGenerationService quizGenerationService;
+  private final PlatformTransactionManager transactionManager;
 
   /**
    * Generates one PENDING quiz per saved-user locality, or only for {@code hashtag} if given.
@@ -174,10 +177,13 @@ public class QuizReviewService {
   }
 
   /**
-   * Rejects a pending quiz. A note is required when the reason is OTHER, and a sub-reason, if
-   * given, must belong to the reason.
+   * Rejects a pending quiz, then generates a replacement for the same locality. A note is required
+   * when the reason is OTHER, and a sub-reason, if given, must belong to the reason.
+   *
+   * <p>Not {@code @Transactional}: the rejection is committed in a short transaction of its own,
+   * and the replacement is generated after it. Generating takes several AI calls (up to 30s or
+   * more), and holding a database connection that long would let a few rejects use up the pool.
    */
-  @Transactional
   public AdminQuizData reject(
       Long quizId,
       QuizRejectReason reason,
@@ -197,33 +203,46 @@ public class QuizReviewService {
           "VALIDATION_ERROR",
           subReason + " does not belong to the reason " + reason + ".");
     }
-    QuizEntity quiz =
-        quizRepository
-            .findById(quizId)
-            .orElseThrow(
-                () ->
-                    new DownstreamServiceException(
-                        HttpStatus.NOT_FOUND, "NOT_FOUND", "Unknown quiz: " + quizId));
-    if (quiz.getStatus() != QuizStatus.PENDING) {
-      throw new IllegalStateException("Only pending quizzes can be rejected.");
-    }
-    quiz.setStatus(QuizStatus.REJECTED);
-    quiz.setRejectionReason(reason);
-    quiz.setRejectionSubReason(subReason);
-    quiz.setRejectionNote(cleanNote);
-    review(quiz, adminUserId, LocalDateTime.now());
-    // Replacement for the same locality. A failed generation does not undo the rejection; the
-    // new question lands in the pending list, or ops can click generate again.
+    Rejection rejection =
+        new TransactionTemplate(transactionManager)
+            .execute(
+                status -> {
+                  QuizEntity quiz =
+                      quizRepository
+                          .findById(quizId)
+                          .orElseThrow(
+                              () ->
+                                  new DownstreamServiceException(
+                                      HttpStatus.NOT_FOUND,
+                                      "NOT_FOUND",
+                                      "Unknown quiz: " + quizId));
+                  if (quiz.getStatus() != QuizStatus.PENDING) {
+                    throw new IllegalStateException("Only pending quizzes can be rejected.");
+                  }
+                  quiz.setStatus(QuizStatus.REJECTED);
+                  quiz.setRejectionReason(reason);
+                  quiz.setRejectionSubReason(subReason);
+                  quiz.setRejectionNote(cleanNote);
+                  review(quiz, adminUserId, LocalDateTime.now());
+                  // toData reads the locality, so it is loaded before the transaction ends.
+                  return new Rejection(toData(quiz, promptNames()), quiz.getLocality());
+                });
+
+    // Replacement for the same locality, after the rejection is committed. A failed generation
+    // does not undo the rejection; ops can click generate again.
     try {
-      quizGenerationService.generatePendingQuiz(quiz.getLocality());
-    } catch (AiProviderException e) {
+      quizGenerationService.generatePendingQuiz(rejection.locality());
+    } catch (RuntimeException e) {
       log.warn(
           "Replacement quiz for {} not generated: {}",
-          quiz.getLocality().getHashtag(),
+          rejection.locality().getHashtag(),
           e.getMessage());
     }
-    return toData(quiz, promptNames());
+    return rejection.data();
   }
+
+  /** What the rejection transaction hands to the replacement step. */
+  private record Rejection(AdminQuizData data, Locality locality) {}
 
   private void review(QuizEntity quiz, Long adminUserId, LocalDateTime at) {
     quiz.setReviewedBy(userRepository.getReferenceById(adminUserId));

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -16,6 +17,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -35,6 +37,7 @@ import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
 import org.smalltech.hashtaglocal_backend.repository.UserRepository;
 import org.smalltech.hashtaglocal_backend.service.ai.AiFailure;
 import org.smalltech.hashtaglocal_backend.service.ai.AiProviderException;
+import org.springframework.transaction.PlatformTransactionManager;
 
 @ExtendWith(MockitoExtension.class)
 class QuizReviewServiceTest {
@@ -46,6 +49,7 @@ class QuizReviewServiceTest {
   @Mock private UserRepository userRepository;
   @Mock private LocalityRepository localityRepository;
   @Mock private QuizGenerationService quizGenerationService;
+  @Mock private PlatformTransactionManager transactionManager;
 
   @InjectMocks private QuizReviewService service;
 
@@ -66,7 +70,12 @@ class QuizReviewServiceTest {
     QuizEntity generated = quiz(1L, QuizStatus.PENDING);
     // Written by version 1; the list names it after the latest version of the same prompt.
     generated.setQuizPrompt(
-        QuizPromptEntity.builder().id(11L).key("promptv1-uuid").name("Old name").version(1).build());
+        QuizPromptEntity.builder()
+            .id(11L)
+            .key("promptv1-uuid")
+            .name("Old name")
+            .version(1)
+            .build());
     when(promptRepository.findLatestOfType("GENERATOR"))
         .thenReturn(
             List.of(
@@ -128,6 +137,34 @@ class QuizReviewServiceTest {
 
     assertEquals(QuizStatus.REJECTED, pending.getStatus());
     assertEquals(QuizRejectReason.LOW_QUALITY, pending.getRejectionReason());
+  }
+
+  @Test
+  void replacementIsGeneratedOnlyAfterTheRejectionIsCommitted() {
+    QuizEntity pending = quiz(3L, QuizStatus.PENDING);
+    when(quizRepository.findById(3L)).thenReturn(Optional.of(pending));
+
+    service.reject(3L, QuizRejectReason.INACCURATE, null, null, ADMIN_ID);
+
+    // The AI calls must not run while the rejection's transaction holds a DB connection.
+    InOrder order = inOrder(transactionManager, quizGenerationService);
+    order.verify(transactionManager).commit(any());
+    order.verify(quizGenerationService).generatePendingQuiz(portBlair);
+  }
+
+  @Test
+  void rejectSucceedsWhenTheReplacementThrows() {
+    QuizEntity pending = quiz(6L, QuizStatus.PENDING);
+    when(quizRepository.findById(6L)).thenReturn(Optional.of(pending));
+    when(quizGenerationService.generatePendingQuiz(portBlair))
+        .thenThrow(new IllegalStateException("boom"));
+
+    var rejected = service.reject(6L, QuizRejectReason.LOW_QUALITY, null, null, ADMIN_ID);
+
+    // The rejection was already committed, so the admin gets it back rather than an error.
+    assertEquals(QuizStatus.REJECTED, rejected.getStatus());
+    verify(transactionManager).commit(any());
+    verify(transactionManager, never()).rollback(any());
   }
 
   @Test
