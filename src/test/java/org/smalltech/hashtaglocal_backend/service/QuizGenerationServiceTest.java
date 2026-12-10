@@ -21,6 +21,8 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -36,6 +38,7 @@ import org.smalltech.hashtaglocal_backend.entity.QuizEntity;
 import org.smalltech.hashtaglocal_backend.entity.QuizPromptEntity;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizPromptType;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectReason;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectSubReason;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizStatus;
 import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
 import org.smalltech.hashtaglocal_backend.service.ai.AiClient;
@@ -217,6 +220,43 @@ class QuizGenerationServiceTest {
   }
 
   @Test
+  void theEvaluatorsSubReasonIsSavedWhenItBelongsToTheReason() {
+    when(aiClient.complete(startsWith(GEN), anyInt())).thenReturn(reply(GOOD_REPLY));
+    when(aiClient.complete(startsWith(EVAL), anyInt()))
+        .thenReturn(
+            reply(
+                "{\"is_evaluation_passed\": false, \"rejection_reason\": \"INACCURATE\","
+                    + " \"rejection_sub_reason\": \"INACCURATE_ANSWER\"}"),
+            // Belongs to LOW_QUALITY, not INACCURATE: dropped.
+            reply(
+                "{\"is_evaluation_passed\": false, \"rejection_reason\": \"INACCURATE\","
+                    + " \"rejection_sub_reason\": \"LOW_QUALITY_VERY_HARD\"}"),
+            reply(
+                "{\"is_evaluation_passed\": false, \"rejection_reason\": \"LOW_QUALITY\","
+                    + " \"rejection_sub_reason\": \"MADE_UP\"}"));
+
+    service.generatePendingQuiz(portBlair);
+
+    List<QuizEntity> saved = savedQuizzes(QuizGenerationService.MIN_ATTEMPTS);
+    assertEquals(QuizRejectSubReason.INACCURATE_ANSWER, saved.get(0).getRejectionSubReason());
+    assertEquals(QuizRejectReason.INACCURATE, saved.get(1).getRejectionReason());
+    assertNull(saved.get(1).getRejectionSubReason());
+    assertNull(saved.get(2).getRejectionSubReason());
+  }
+
+  @Test
+  void anExactRepeatIsSavedAsADuplicateQuiz() {
+    when(aiClient.complete(startsWith(GEN), anyInt())).thenReturn(reply(REPEAT_REPLY));
+    when(quizRepository.findByLocality_IdAndCreatedAtAfter(anyLong(), any()))
+        .thenReturn(List.of(recentQuiz(RECENT_QUESTION)));
+
+    service.generatePendingQuiz(portBlair);
+
+    QuizEntity first = savedQuizzes(QuizGenerationService.MIN_ATTEMPTS).get(0);
+    assertEquals(QuizRejectSubReason.DUPLICATE_QUIZ, first.getRejectionSubReason());
+  }
+
+  @Test
   void relevanceAndGuessabilityAreSavedAsLowQuality() {
     when(aiClient.complete(startsWith(GEN), anyInt())).thenReturn(reply(GOOD_REPLY));
     when(aiClient.complete(startsWith(EVAL), anyInt()))
@@ -338,24 +378,38 @@ class QuizGenerationServiceTest {
             null);
 
     assertTrue(prompt.contains("- Which lake is next to the park? (INACCURATE)"));
-    assertTrue(prompt.contains("Topics: History, Geography, Food"));
+    assertTrue(prompt.matches("(?s).*Topics: [\\w ]+\nID .*"));
     assertFalse(prompt.contains("{requestId}"));
     assertFalse(prompt.contains("{topicBank}"));
   }
 
   @Test
-  void aPromptUsesItsOwnTopicsWhenItHasThem() {
-    String prompt =
-        service.buildPrompt("{locality}: {topicBank}", portBlair, List.of(), "Rivers, Forts");
+  void aPromptGetsOneRandomTopicFromItsOwnList() {
+    Set<String> seen = new HashSet<>();
+    for (int i = 0; i < 50; i++) {
+      seen.add(
+          service.buildPrompt("{locality}: {topicBank}", portBlair, List.of(), "Rivers, Forts"));
+    }
 
-    assertEquals("Port Blair: Rivers, Forts", prompt);
+    // Only ever one topic, and both get picked.
+    assertEquals(Set.of("Port Blair: Rivers", "Port Blair: Forts"), seen);
   }
 
   @Test
-  void aPromptWithNoTopicsOfItsOwnUsesTheDefaultList() {
+  void aPromptWithNoTopicsOfItsOwnGetsOneDefaultTopic() {
     String prompt = service.buildPrompt("{topicBank}", portBlair, List.of(), "");
 
-    assertTrue(prompt.startsWith("History, Geography"));
+    assertTrue(
+        Arrays.stream(QuizPromptService.TOPICS.split(","))
+            .map(String::trim)
+            .anyMatch(prompt::equals));
+  }
+
+  @Test
+  void blankEntriesInTheTopicListAreSkipped() {
+    for (int i = 0; i < 20; i++) {
+      assertEquals("Forts", QuizGenerationService.randomTopic(" , Forts ,,"));
+    }
   }
 
   @Test
@@ -477,6 +531,8 @@ class QuizGenerationServiceTest {
     assertTrue(prompt.contains("4. None of these"));
     assertTrue(prompt.contains("Not a duplicate."));
     assertTrue(prompt.contains("DUPLICATE"));
+    assertTrue(prompt.contains("rejection_sub_reason"));
+    assertTrue(prompt.contains("LOW_QUALITY_INCONSISTENT_OPTIONS"));
     assertTrue(
         prompt.contains("These are the existing questions:\n- Who built the Cellular Jail?"));
     assertFalse(prompt.contains("{quiz}"));

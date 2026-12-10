@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -23,6 +24,7 @@ import org.smalltech.hashtaglocal_backend.entity.Locality;
 import org.smalltech.hashtaglocal_backend.entity.QuizEntity;
 import org.smalltech.hashtaglocal_backend.entity.QuizPromptEntity;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectReason;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizRejectSubReason;
 import org.smalltech.hashtaglocal_backend.model.enums.QuizStatus;
 import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
 import org.smalltech.hashtaglocal_backend.service.ai.AiClient;
@@ -110,9 +112,15 @@ public class QuizGenerationService {
       {quiz}
 
       Reply with ONLY a JSON object, no other text, in this shape:
-      {"is_evaluation_passed": true, "rejection_reason": null}
+      {"is_evaluation_passed": true, "rejection_reason": null, "rejection_sub_reason": null}
       When it fails, rejection_reason is INACCURATE, DUPLICATE, or LOW_QUALITY for anything else (not
       relevant, not interesting, or guessable).
+      rejection_sub_reason is the detail under that reason, one of:
+      - for INACCURATE: INACCURATE_ANSWER, INACCURATE_QUESTION, INACCURATE_DESCRIPTION (the \
+      explanation is wrong), INACCURATE_LOCALITY (not about this locality)
+      - for DUPLICATE: DUPLICATE_QUIZ
+      - for LOW_QUALITY: LOW_QUALITY_GENERIC_FACT, LOW_QUALITY_ANSWER_IN_QUESTION, \
+      LOW_QUALITY_VERY_HARD, LOW_QUALITY_INCONSISTENT_OPTIONS
       """;
 
   private final AiClient aiClient;
@@ -182,7 +190,12 @@ public class QuizGenerationService {
             attempt,
             hashtag,
             question);
-        saveRejected(locality, quiz.get(), QuizRejectReason.DUPLICATE, null);
+        saveRejected(
+            locality,
+            quiz.get(),
+            QuizRejectReason.DUPLICATE,
+            QuizRejectSubReason.DUPLICATE_QUIZ,
+            null);
         continue;
       }
       Evaluation evaluation = evaluate(locality, quiz.get(), avoid);
@@ -197,8 +210,13 @@ public class QuizGenerationService {
           evaluation.rejectionReason(),
           question);
       if (evaluation.isVerdict()) {
+        QuizRejectReason reason = reasonOf(evaluation.rejectionReason());
         saveRejected(
-            locality, quiz.get(), reasonOf(evaluation.rejectionReason()), noteOf(evaluation));
+            locality,
+            quiz.get(),
+            reason,
+            subReasonOf(evaluation.rejectionSubReason(), reason),
+            noteOf(evaluation));
       }
       // Don't let the next attempt write the same rejected question again.
       avoid.add(question);
@@ -212,12 +230,28 @@ public class QuizGenerationService {
    * not give a verdict: that says nothing about the prompt.
    */
   private void saveRejected(
-      Locality locality, GeneratedQuiz quiz, QuizRejectReason reason, String note) {
+      Locality locality,
+      GeneratedQuiz quiz,
+      QuizRejectReason reason,
+      QuizRejectSubReason subReason,
+      String note) {
     QuizEntity rejected = toEntity(locality, quiz);
     rejected.setStatus(QuizStatus.REJECTED);
     rejected.setRejectionReason(reason);
+    rejected.setRejectionSubReason(subReason);
     rejected.setRejectionNote(note);
     quizRepository.save(rejected);
+  }
+
+  /**
+   * The evaluator's sub-reason as one of ours, or null when it gave none, made one up, or gave one
+   * that belongs to a different reason than the one saved.
+   */
+  static QuizRejectSubReason subReasonOf(String subReason, QuizRejectReason reason) {
+    return Arrays.stream(QuizRejectSubReason.values())
+        .filter(s -> s.name().equals(subReason) && s.reason() == reason)
+        .findFirst()
+        .orElse(null);
   }
 
   /**
@@ -280,10 +314,14 @@ public class QuizGenerationService {
       JsonNode node = objectMapper.readTree(reply.substring(start, end + 1));
       JsonNode passed = node.path("is_evaluation_passed");
       if (passed.isBoolean() && passed.booleanValue()) {
-        return new Evaluation(true, null);
+        return new Evaluation(true, null, null);
       }
       String reason = node.path("rejection_reason").asText("").trim();
-      return Evaluation.failed(reason.isBlank() || "null".equals(reason) ? "UNKNOWN" : reason);
+      String subReason = node.path("rejection_sub_reason").asText("").trim();
+      return new Evaluation(
+          false,
+          reason.isBlank() || "null".equals(reason) ? "UNKNOWN" : reason,
+          subReason.isBlank() || "null".equals(subReason) ? null : subReason);
     } catch (JsonProcessingException e) {
       return Evaluation.failed("UNREADABLE_EVALUATION");
     }
@@ -362,10 +400,10 @@ public class QuizGenerationService {
 
   /**
    * Fills a generation prompt: the locality name, the questions to avoid (existing ones and any
-   * rejected in this run), the quizzes reviewers rejected, the topic list and a fresh request id.
+   * rejected in this run), the quizzes reviewers rejected, one random topic and a fresh request id.
    * An empty section and its blank line are left out. The rejected quizzes are only looked up when
-   * the prompt asks for them. {@code topics} is the prompt's own list; with none, the default list
-   * is used.
+   * the prompt asks for them. The topic comes from {@code topics}, the prompt's own list; with none,
+   * from the default list.
    */
   String buildPrompt(
       String template, Locality locality, List<String> avoidQuestions, String topics) {
@@ -386,10 +424,24 @@ public class QuizGenerationService {
                 "rejectedQuizzes",
                 rejected,
                 "topicBank",
-                topics == null || topics.isBlank() ? QuizPromptService.TOPICS : topics,
+                randomTopic(topics),
                 "requestId",
                 UUID.randomUUID().toString()))
         .replaceAll("\n{3,}", "\n\n");
+  }
+
+  /**
+   * One topic picked at random from the prompt's comma-separated list, or from the default list when
+   * the prompt has none. Called once per try, so a retry can get a different topic.
+   */
+  static String randomTopic(String topics) {
+    String list = topics == null || topics.isBlank() ? QuizPromptService.TOPICS : topics;
+    List<String> choices =
+        Arrays.stream(list.split(",")).map(String::trim).filter(t -> !t.isEmpty()).toList();
+    if (choices.isEmpty()) {
+      choices = Arrays.stream(QuizPromptService.TOPICS.split(",")).map(String::trim).toList();
+    }
+    return choices.get(ThreadLocalRandom.current().nextInt(choices.size()));
   }
 
   private static String bulleted(List<String> lines) {
@@ -481,11 +533,12 @@ public class QuizGenerationService {
   /**
    * The evaluator's verdict on one quiz candidate. {@code rejectionReason} is null when it passed;
    * otherwise INACCURATE, DUPLICATE or LOW_QUALITY from the model, or one of our own codes
-   * (EVALUATOR_UNAVAILABLE, UNREADABLE_EVALUATION, UNKNOWN).
+   * (EVALUATOR_UNAVAILABLE, UNREADABLE_EVALUATION, UNKNOWN). {@code rejectionSubReason} is the
+   * detail the model gave under that reason, as it wrote it, or null.
    */
-  record Evaluation(boolean passed, String rejectionReason) {
+  record Evaluation(boolean passed, String rejectionReason, String rejectionSubReason) {
     static Evaluation failed(String reason) {
-      return new Evaluation(false, reason);
+      return new Evaluation(false, reason, null);
     }
 
     /** True when the evaluator really judged the quiz, rather than being unavailable or garbled. */
