@@ -4,7 +4,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.smalltech.hashtaglocal_backend.entity.UserAuthSessionEntity;
-import org.smalltech.hashtaglocal_backend.model.Platform;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -28,7 +27,7 @@ public interface UserAuthSessionRepository extends JpaRepository<UserAuthSession
 
   /** Returns non-null notification tokens for all active sessions belonging to this user. */
   @Query(
-      "SELECT s.notificationToken FROM UserAuthSessionEntity s "
+      "SELECT DISTINCT s.notificationToken FROM UserAuthSessionEntity s "
           + "WHERE s.user.id = :userId AND s.isActive = true AND s.notificationToken IS NOT NULL")
   List<String> findActiveNotificationTokensByUserId(@Param("userId") Long userId);
 
@@ -67,13 +66,31 @@ public interface UserAuthSessionRepository extends JpaRepository<UserAuthSession
           + "WHERE s.notificationToken = :token")
   int clearNotificationToken(@Param("token") String token);
 
-  /** Clears notification token on all sessions for a user+platform (sessions remain active). */
+  /**
+   * Clears this notification token from every session but the given one, whoever's they are, so
+   * that one device is reached through one session only (sessions remain active). Each device has
+   * its own token, so the user's other devices keep theirs.
+   */
   @Modifying
   @Query(
       "UPDATE UserAuthSessionEntity s SET s.notificationToken = NULL "
-          + "WHERE s.user.id = :userId AND s.platform = :platform")
-  int clearNotificationTokenByUserIdAndPlatform(
-      @Param("userId") Long userId, @Param("platform") Platform platform);
+          + "WHERE s.notificationToken = :token AND s.id <> :keepSessionId")
+  int clearNotificationTokenFromOtherSessions(
+      @Param("token") String token, @Param("keepSessionId") Long keepSessionId);
+
+  /**
+   * Clears the notification token on this user's other sessions from the same device, which hold
+   * an older token after a reinstall or a token rotation (sessions remain active). Other devices
+   * have a different device id, so they keep their tokens.
+   */
+  @Modifying
+  @Query(
+      "UPDATE UserAuthSessionEntity s SET s.notificationToken = NULL "
+          + "WHERE s.user.id = :userId AND s.deviceId = :deviceId AND s.id <> :keepSessionId")
+  int clearNotificationTokenFromSameDeviceSessions(
+      @Param("userId") Long userId,
+      @Param("deviceId") String deviceId,
+      @Param("keepSessionId") Long keepSessionId);
 
   // ---- Metrics ----
 
