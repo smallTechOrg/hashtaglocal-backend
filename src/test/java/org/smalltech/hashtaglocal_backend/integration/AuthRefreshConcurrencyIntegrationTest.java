@@ -35,7 +35,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * both rotated and the later save overwrote the earlier one, so one caller's next refresh was a 401
  * and a logout. Real Postgres, real transactions.
  */
-@SpringBootTest(properties = "auth.refresh-token.lock-timeout=1s")
+@SpringBootTest(properties = "auth.refresh-token.lock-timeout=2s")
 @ActiveProfiles("test")
 class AuthRefreshConcurrencyIntegrationTest {
 
@@ -122,7 +122,7 @@ class AuthRefreshConcurrencyIntegrationTest {
     ExecutionException failure =
         transactionTemplate.execute(
             tx -> {
-              // Hold the row lock for longer than the 1s lock timeout, as a stuck transaction
+              // Hold the row lock for longer than the 2s lock timeout, as a stuck transaction
               // would.
               sessionRepository.findByIdForUpdate(sessionId).orElseThrow();
               Future<AuthTokenResponseData> waiting =
@@ -141,17 +141,22 @@ class AuthRefreshConcurrencyIntegrationTest {
     // A 401 would log the user out; a DataAccessException is a 500, which keeps them signed in.
     assertInstanceOf(DataAccessException.class, failure.getCause());
     long waitedMillis = System.currentTimeMillis() - started;
-    assertTrue(waitedMillis < 5_000, "waited " + waitedMillis + "ms, not ~1s");
+    assertTrue(waitedMillis < 5_000, "waited " + waitedMillis + "ms, not ~2s");
 
     // Once the lock is released, the same token refreshes normally.
     AuthTokenResponseData later = authRefreshService.refreshTokens(refreshToken, null, null, null);
     assertNotEquals(refreshToken, later.getRefreshToken().getValue());
   }
 
-  /** Polls Postgres until another backend is blocked on a lock over user_auth_sessions. */
+  /**
+   * Polls Postgres until another backend is blocked on a lock over user_auth_sessions. The poll
+   * runs inside the open transaction, where Postgres keeps serving the pg_stat_activity snapshot it
+   * took on the first read, so the snapshot is dropped before each read.
+   */
   private boolean waitUntilARefreshWaitsForTheLock() {
     long deadline = System.currentTimeMillis() + 10_000;
     while (System.currentTimeMillis() < deadline) {
+      jdbc.queryForObject("SELECT pg_stat_clear_snapshot()", Object.class);
       Integer waiting =
           jdbc.queryForObject(
               "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
