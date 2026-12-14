@@ -30,15 +30,32 @@ public class AuthRefreshService {
 
     log.debug("Attempting to refresh tokens");
 
-    Optional<UserAuthSessionEntity> sessionOpt =
-        userAuthSessionRepository.findByRefreshToken(refreshToken);
-
-    if (sessionOpt.isEmpty()) {
+    // Two refreshes of one session can arrive together (the app in the foreground and a
+    // notification handler). Unlocked, both would rotate and the later save would overwrite the
+    // earlier one, leaving that caller with a refresh token that no longer exists: its next
+    // refresh would be a 401 and a logout. So the session row is locked for this transaction.
+    //
+    // Only the id is read before the lock: loading the entity first would put it in the
+    // persistence context, and the locked query would hand back that stale copy instead of what
+    // the other refresh committed. Nor is the lock taken by refresh token: once the other refresh
+    // commits, the row no longer matches the old token and the waiting query would find nothing.
+    Optional<Long> sessionId = userAuthSessionRepository.findIdByRefreshToken(refreshToken);
+    if (sessionId.isEmpty()) {
       log.info("Refresh rejected: refresh token not found");
       throw new InvalidRefreshTokenException("Invalid refresh token");
     }
 
+    Optional<UserAuthSessionEntity> sessionOpt =
+        userAuthSessionRepository.findByIdForUpdate(sessionId.get());
+    if (sessionOpt.isEmpty()) {
+      log.info("Refresh rejected: session was deleted");
+      throw new InvalidRefreshTokenException("Invalid refresh token");
+    }
+
     UserAuthSessionEntity session = sessionOpt.get();
+    // A different refresh token here means a refresh of this session committed while this one
+    // waited for the lock.
+    boolean rotatedMeanwhile = !refreshToken.equals(session.getRefreshToken());
 
     if (!session.getIsActive()) {
       log.info("Refresh rejected: session is inactive");
@@ -74,6 +91,8 @@ public class AuthRefreshService {
 
     Long accessExpiry = session.getAccessTokenExpiryTs();
     if (accessExpiry != null && accessExpiry > currentEpochSeconds) {
+      // Also the answer to a refresh that waited for the lock: it gets the tokens the other
+      // refresh just issued, so both callers hold the same, stored pair.
       log.debug("Access token still active, returning existing tokens");
       // Save only if we updated the notification token
       if (notificationToken != null) {
@@ -91,6 +110,13 @@ public class AuthRefreshService {
                   .expiry(session.getRefreshTokenExpiryTs())
                   .build())
           .build();
+    }
+
+    if (rotatedMeanwhile) {
+      // The token this caller sent was replaced and the replacement's access token has expired
+      // too: an old token, not a race.
+      log.info("Refresh rejected: refresh token was rotated");
+      throw new InvalidRefreshTokenException("Invalid refresh token");
     }
 
     String newAccessToken = tokenService.generateToken();

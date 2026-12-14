@@ -69,6 +69,8 @@ public class ValidationExceptionHandler {
 
   // A refresh token that can't be used (unknown, session deactivated, expired): the session is
   // over, so 401. It used to fall through to a 500, which the app can't tell from a server hiccup.
+  // The client gets one message for every reason: a specific one would tell whoever holds a leaked
+  // token that it once belonged to a real session. The reason is logged by AuthRefreshService.
   @ExceptionHandler(InvalidRefreshTokenException.class)
   public ResponseEntity<ApiErrorResponse> handleInvalidRefreshToken(
       InvalidRefreshTokenException ex) {
@@ -76,12 +78,12 @@ public class ValidationExceptionHandler {
         ApiErrorResponse.builder()
             .error(
                 ApiErrorResponse.ErrorEnvelope.builder()
-                    .message(ex.getMessage())
+                    .message(InvalidRefreshTokenException.CLIENT_MESSAGE)
                     .errors(
                         List.of(
                             ApiErrorResponse.ApiError.builder()
                                 .type("AUTH")
-                                .message(ex.getMessage())
+                                .message(InvalidRefreshTokenException.CLIENT_MESSAGE)
                                 .build()))
                     .build())
             .build();

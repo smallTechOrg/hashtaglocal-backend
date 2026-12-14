@@ -10,6 +10,9 @@ package org.smalltech.hashtaglocal_backend.exception;
  */
 public class InvalidRefreshTokenException extends RuntimeException {
 
+  /** What the client is told, whatever the reason; the message names the reason, for logs. */
+  public static final String CLIENT_MESSAGE = "Refresh token is invalid or expired";
+
   public InvalidRefreshTokenException(String message) {
     super(message);
   }

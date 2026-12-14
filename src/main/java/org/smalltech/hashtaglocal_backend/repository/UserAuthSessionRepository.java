@@ -1,11 +1,13 @@
 package org.smalltech.hashtaglocal_backend.repository;
 
+import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.smalltech.hashtaglocal_backend.entity.UserAuthSessionEntity;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -18,7 +20,21 @@ public interface UserAuthSessionRepository extends JpaRepository<UserAuthSession
   @EntityGraph(attributePaths = {"user"})
   Optional<UserAuthSessionEntity> findByAccessToken(String accessToken);
 
-  Optional<UserAuthSessionEntity> findByRefreshToken(String refreshToken);
+  /**
+   * The id of the session holding this refresh token. Only the id, so that the session entity is
+   * first loaded by {@link #findByIdForUpdate}, under the lock.
+   */
+  @Query("SELECT s.id FROM UserAuthSessionEntity s WHERE s.refreshToken = :refreshToken")
+  Optional<Long> findIdByRefreshToken(@Param("refreshToken") String refreshToken);
+
+  /**
+   * Loads the session and locks its row (SELECT ... FOR UPDATE) until the transaction ends, so that
+   * concurrent refreshes of one session run one after the other. Must be called inside a
+   * transaction.
+   */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("SELECT s FROM UserAuthSessionEntity s WHERE s.id = :id")
+  Optional<UserAuthSessionEntity> findByIdForUpdate(@Param("id") Long id);
 
   /** Revokes every active login session after the user initiates account deletion. */
   @Modifying
@@ -79,9 +95,9 @@ public interface UserAuthSessionRepository extends JpaRepository<UserAuthSession
       @Param("token") String token, @Param("keepSessionId") Long keepSessionId);
 
   /**
-   * Clears the notification token on this user's other sessions from the same device, which hold
-   * an older token after a reinstall or a token rotation (sessions remain active). Other devices
-   * have a different device id, so they keep their tokens.
+   * Clears the notification token on this user's other sessions from the same device, which hold an
+   * older token after a reinstall or a token rotation (sessions remain active). Other devices have
+   * a different device id, so they keep their tokens.
    */
   @Modifying
   @Query(
