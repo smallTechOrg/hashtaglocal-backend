@@ -11,6 +11,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.smalltech.hashtaglocal_backend.entity.UserAuthSessionEntity;
+import org.smalltech.hashtaglocal_backend.exception.InvalidRefreshTokenException;
 import org.smalltech.hashtaglocal_backend.model.TokenResponse;
 import org.smalltech.hashtaglocal_backend.model.response.AuthTokenResponseData;
 import org.smalltech.hashtaglocal_backend.repository.UserAuthSessionRepository;
@@ -187,9 +188,9 @@ class AuthRefreshServiceTest {
     when(userAuthSessionRepository.findByRefreshToken(REFRESH_TOKEN)).thenReturn(Optional.empty());
 
     // Act & Assert
-    RuntimeException exception =
+    InvalidRefreshTokenException exception =
         assertThrows(
-            RuntimeException.class,
+            InvalidRefreshTokenException.class,
             () -> authRefreshService.refreshTokens(REFRESH_TOKEN, null, null, null));
     assertEquals("Invalid refresh token", exception.getMessage());
 
@@ -212,9 +213,9 @@ class AuthRefreshServiceTest {
     when(tokenService.nowEpochSeconds()).thenReturn(CURRENT_TIME);
 
     // Act & Assert
-    RuntimeException exception =
+    InvalidRefreshTokenException exception =
         assertThrows(
-            RuntimeException.class,
+            InvalidRefreshTokenException.class,
             () -> authRefreshService.refreshTokens(REFRESH_TOKEN, null, null, null));
     assertEquals("Refresh token has expired", exception.getMessage());
 
@@ -233,9 +234,9 @@ class AuthRefreshServiceTest {
         .thenReturn(Optional.of(session));
 
     // Act & Assert
-    RuntimeException exception =
+    InvalidRefreshTokenException exception =
         assertThrows(
-            RuntimeException.class,
+            InvalidRefreshTokenException.class,
             () -> authRefreshService.refreshTokens(REFRESH_TOKEN, null, null, null));
     assertEquals("Session is inactive", exception.getMessage());
 
@@ -257,9 +258,9 @@ class AuthRefreshServiceTest {
         .thenReturn(Optional.of(session));
 
     // Act & Assert
-    RuntimeException exception =
+    InvalidRefreshTokenException exception =
         assertThrows(
-            RuntimeException.class,
+            InvalidRefreshTokenException.class,
             () -> authRefreshService.refreshTokens(REFRESH_TOKEN, null, null, null));
     // Should fail on inactive session check before refresh token expiry check
     assertEquals("Session is inactive", exception.getMessage());

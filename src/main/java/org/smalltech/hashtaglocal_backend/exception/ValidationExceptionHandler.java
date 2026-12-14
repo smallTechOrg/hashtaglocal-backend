@@ -67,6 +67,28 @@ public class ValidationExceptionHandler {
     return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
   }
 
+  // A refresh token that can't be used (unknown, session deactivated, expired): the session is
+  // over, so 401. It used to fall through to a 500, which the app can't tell from a server hiccup.
+  @ExceptionHandler(InvalidRefreshTokenException.class)
+  public ResponseEntity<ApiErrorResponse> handleInvalidRefreshToken(
+      InvalidRefreshTokenException ex) {
+    ApiErrorResponse response =
+        ApiErrorResponse.builder()
+            .error(
+                ApiErrorResponse.ErrorEnvelope.builder()
+                    .message(ex.getMessage())
+                    .errors(
+                        List.of(
+                            ApiErrorResponse.ApiError.builder()
+                                .type("AUTH")
+                                .message(ex.getMessage())
+                                .build()))
+                    .build())
+            .build();
+
+    return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(response);
+  }
+
   // Added to map IllegalStateException (e.g., duplicate pending deletion request) to HTTP 409
   // Conflict
   @ExceptionHandler(IllegalStateException.class)

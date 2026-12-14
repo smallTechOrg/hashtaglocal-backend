@@ -4,6 +4,7 @@ import jakarta.transaction.Transactional;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.entity.UserAuthSessionEntity;
+import org.smalltech.hashtaglocal_backend.exception.InvalidRefreshTokenException;
 import org.smalltech.hashtaglocal_backend.model.TokenResponse;
 import org.smalltech.hashtaglocal_backend.model.response.AuthTokenResponseData;
 import org.smalltech.hashtaglocal_backend.repository.UserAuthSessionRepository;
@@ -34,14 +35,14 @@ public class AuthRefreshService {
 
     if (sessionOpt.isEmpty()) {
       log.info("Refresh rejected: refresh token not found");
-      throw new RuntimeException("Invalid refresh token");
+      throw new InvalidRefreshTokenException("Invalid refresh token");
     }
 
     UserAuthSessionEntity session = sessionOpt.get();
 
     if (!session.getIsActive()) {
       log.info("Refresh rejected: session is inactive");
-      throw new RuntimeException("Session is inactive");
+      throw new InvalidRefreshTokenException("Session is inactive");
     }
 
     long currentEpochSeconds = tokenService.nowEpochSeconds();
@@ -49,7 +50,7 @@ public class AuthRefreshService {
     Long refreshExpiry = session.getRefreshTokenExpiryTs();
     if (refreshExpiry == null || refreshExpiry < currentEpochSeconds) {
       log.info("Refresh rejected: refresh token expired");
-      throw new RuntimeException("Refresh token has expired");
+      throw new InvalidRefreshTokenException("Refresh token has expired");
     }
 
     log.debug("Valid refresh token | session id {}", session.getId());
