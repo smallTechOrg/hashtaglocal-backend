@@ -2,9 +2,11 @@ package org.smalltech.hashtaglocal_backend.integration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -22,6 +24,7 @@ import org.smalltech.hashtaglocal_backend.repository.UserRepository;
 import org.smalltech.hashtaglocal_backend.service.AuthRefreshService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -32,7 +35,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * both rotated and the later save overwrote the earlier one, so one caller's next refresh was a 401
  * and a logout. Real Postgres, real transactions.
  */
-@SpringBootTest
+@SpringBootTest(properties = "auth.refresh-token.lock-timeout=1s")
 @ActiveProfiles("test")
 class AuthRefreshConcurrencyIntegrationTest {
 
@@ -111,6 +114,38 @@ class AuthRefreshConcurrencyIntegrationTest {
     assertEquals(stored.getRefreshToken(), secondResult.getRefreshToken().getValue());
     assertEquals(stored.getAccessToken(), secondResult.getAccessToken().getValue());
     assertNotEquals(refreshToken, stored.getRefreshToken());
+  }
+
+  @Test
+  void aRefreshThatCannotGetTheLockFailsAsAServerErrorNotA401() throws Exception {
+    long started = System.currentTimeMillis();
+    ExecutionException failure =
+        transactionTemplate.execute(
+            tx -> {
+              // Hold the row lock for longer than the 1s lock timeout, as a stuck transaction
+              // would.
+              sessionRepository.findByIdForUpdate(sessionId).orElseThrow();
+              Future<AuthTokenResponseData> waiting =
+                  executor.submit(
+                      () -> authRefreshService.refreshTokens(refreshToken, null, null, null));
+              try {
+                waiting.get(10, TimeUnit.SECONDS);
+                return null;
+              } catch (ExecutionException e) {
+                return e;
+              } catch (Exception e) {
+                throw new IllegalStateException(e);
+              }
+            });
+
+    // A 401 would log the user out; a DataAccessException is a 500, which keeps them signed in.
+    assertInstanceOf(DataAccessException.class, failure.getCause());
+    long waitedMillis = System.currentTimeMillis() - started;
+    assertTrue(waitedMillis < 5_000, "waited " + waitedMillis + "ms, not ~1s");
+
+    // Once the lock is released, the same token refreshes normally.
+    AuthTokenResponseData later = authRefreshService.refreshTokens(refreshToken, null, null, null);
+    assertNotEquals(refreshToken, later.getRefreshToken().getValue());
   }
 
   /** Polls Postgres until another backend is blocked on a lock over user_auth_sessions. */

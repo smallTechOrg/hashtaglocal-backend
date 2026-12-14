@@ -4,10 +4,12 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.time.Duration;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.smalltech.hashtaglocal_backend.entity.UserAuthSessionEntity;
@@ -34,7 +36,8 @@ class AuthRefreshServiceTest {
 
   @BeforeEach
   void setUp() {
-    authRefreshService = new AuthRefreshService(userAuthSessionRepository, tokenService);
+    authRefreshService =
+        new AuthRefreshService(userAuthSessionRepository, tokenService, Duration.ofSeconds(5));
   }
 
   private UserAuthSessionEntity createActiveSession(
@@ -359,6 +362,25 @@ class AuthRefreshServiceTest {
         InvalidRefreshTokenException.class,
         () -> authRefreshService.refreshTokens(REFRESH_TOKEN, null, null, null));
     verify(tokenService, never()).generateToken();
+  }
+
+  @Test
+  void theLockWaitIsBoundedBeforeTheRowIsLocked() {
+    stubLookup(createActiveSession(ACCESS_TOKEN, FUTURE_TIME, REFRESH_TOKEN, FUTURE_TIME));
+    when(tokenService.nowEpochSeconds()).thenReturn(CURRENT_TIME);
+
+    authRefreshService.refreshTokens(REFRESH_TOKEN, null, null, null);
+
+    InOrder order = inOrder(userAuthSessionRepository);
+    order.verify(userAuthSessionRepository).setLockTimeoutForTransaction("5000");
+    order.verify(userAuthSessionRepository).findByIdForUpdate(SESSION_ID);
+  }
+
+  @Test
+  void aZeroLockTimeoutIsRefusedAtStartup() {
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new AuthRefreshService(userAuthSessionRepository, tokenService, Duration.ZERO));
   }
 
   @Test

@@ -28,6 +28,14 @@ public interface UserAuthSessionRepository extends JpaRepository<UserAuthSession
   Optional<Long> findIdByRefreshToken(@Param("refreshToken") String refreshToken);
 
   /**
+   * Sets Postgres's lock_timeout (milliseconds) for the current transaction only (set_config's
+   * is_local), so it is reset at commit or rollback and never left on a pooled connection. Must be
+   * called inside a transaction, before {@link #findByIdForUpdate}.
+   */
+  @Query(value = "SELECT set_config('lock_timeout', :millis, true)", nativeQuery = true)
+  String setLockTimeoutForTransaction(@Param("millis") String millis);
+
+  /**
    * Loads the session and locks its row (SELECT ... FOR UPDATE) until the transaction ends, so that
    * concurrent refreshes of one session run one after the other. Must be called inside a
    * transaction.

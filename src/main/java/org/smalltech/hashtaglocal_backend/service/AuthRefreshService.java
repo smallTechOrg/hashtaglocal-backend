@@ -1,6 +1,7 @@
 package org.smalltech.hashtaglocal_backend.service;
 
 import jakarta.transaction.Transactional;
+import java.time.Duration;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.entity.UserAuthSessionEntity;
@@ -9,6 +10,7 @@ import org.smalltech.hashtaglocal_backend.model.TokenResponse;
 import org.smalltech.hashtaglocal_backend.model.response.AuthTokenResponseData;
 import org.smalltech.hashtaglocal_backend.repository.UserAuthSessionRepository;
 import org.smalltech.hashtaglocal_backend.util.AppVersionUtil;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Slf4j
@@ -19,10 +21,20 @@ public class AuthRefreshService {
   private final UserAuthSessionRepository userAuthSessionRepository;
   private final TokenService tokenService;
 
+  /** Postgres lock_timeout, in milliseconds, for waiting on the session row lock. */
+  private final String lockTimeoutMillis;
+
   public AuthRefreshService(
-      UserAuthSessionRepository userAuthSessionRepository, TokenService tokenService) {
+      UserAuthSessionRepository userAuthSessionRepository,
+      TokenService tokenService,
+      @Value("${auth.refresh-token.lock-timeout:5s}") Duration lockTimeout) {
+    // Zero would mean "wait forever" to Postgres.
+    if (lockTimeout.isNegative() || lockTimeout.isZero()) {
+      throw new IllegalArgumentException("auth.refresh-token.lock-timeout must be positive");
+    }
     this.userAuthSessionRepository = userAuthSessionRepository;
     this.tokenService = tokenService;
+    this.lockTimeoutMillis = Long.toString(lockTimeout.toMillis());
   }
 
   public AuthTokenResponseData refreshTokens(
@@ -45,6 +57,11 @@ public class AuthRefreshService {
       throw new InvalidRefreshTokenException("Invalid refresh token");
     }
 
+    // Bound the wait. If the row stays locked longer (a stuck transaction), Postgres aborts the
+    // query; that surfaces as a 500, which the app answers by keeping the user signed in and
+    // trying again later. The setting lasts for this transaction only, so it never stays on the
+    // pooled connection.
+    userAuthSessionRepository.setLockTimeoutForTransaction(lockTimeoutMillis);
     Optional<UserAuthSessionEntity> sessionOpt =
         userAuthSessionRepository.findByIdForUpdate(sessionId.get());
     if (sessionOpt.isEmpty()) {
