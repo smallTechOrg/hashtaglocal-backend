@@ -217,6 +217,9 @@ bulletin:
     provider: ${BULLETIN_WEATHER_PROVIDER:open-meteo}
     open-meteo:
       url: ${BULLETIN_OPEN_METEO_URL:https://api.open-meteo.com/v1/forecast}
+      # Separate Open-Meteo API for hourly pollutant levels, from which we work out the Indian (CPCB)
+      # daily AQI; best-effort, a failure leaves AQI empty.
+      air-quality-url: ${BULLETIN_OPEN_METEO_AIR_QUALITY_URL:https://air-quality-api.open-meteo.com/v1/air-quality}
   ai:
     # Spaces the weather summary / quiz explanation calls to router0, so the daily run over every
     # locality stays under its per-minute limit.

@@ -52,8 +52,11 @@ public class BulletinAiClient {
           + "2. Advice must feel specific to TODAY's conditions, not a generic all-weather tip.\n"
           + "3. Rain ≥ 50%: warn about wet conditions using varied, vivid language. Rain < 50%:"
           + " zero rain warnings — focus on heat, humidity, breeze, or how the day feels.\n"
-          + "4. One emoji allowed (optional). Tone: direct, friendly, occasionally witty.\n"
-          + "5. Reply with ONLY the sentence. No preamble, no filler.";
+          + "4. AQI is India's national AQI (0-50 good, 51-100 satisfactory, 101-200 moderate,"
+          + " 201-300 poor, 301-400 very poor, 401+ severe). Mention air quality only when it is"
+          + " above 100.\n"
+          + "5. One emoji allowed (optional). Tone: direct, friendly, occasionally witty.\n"
+          + "6. Reply with ONLY the sentence. No preamble, no filler.";
 
   public static final String QUIZ_EXPLANATION_TEMPLATE =
       "Write 1-2 short sentences explaining why this answer is correct for a local community quiz."
@@ -209,6 +212,6 @@ public class BulletinAiClient {
         + "%, rain probability "
         + w.getRainProbability()
         + "%"
-        + (w.getAvgAqi() != null ? ", AQI " + w.getAvgAqi() : "");
+        + (w.getAvgAqi() != null ? ", AQI " + Math.round(w.getAvgAqi()) : "");
   }
 }

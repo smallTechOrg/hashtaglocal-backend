@@ -17,7 +17,13 @@ public class WeatherSnapshot {
   private Double maxTemp;
   private Double humidity;
   private Double rainProbability;
+
+  /**
+   * The day's Indian (CPCB) AQI. Named "avg" for the stored {@code avg_aqi} key; CPCB's daily AQI
+   * is built from 24-hour and 8-hour averages of each pollutant.
+   */
   private Double avgAqi;
+
   private Double pollen;
 
   /** Provider identifier stored in {@code periodic_data.source}, e.g. OPEN_METEO. */
