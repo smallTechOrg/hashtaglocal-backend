@@ -64,6 +64,17 @@ public class UserAuthSessionEntity {
 
   private Long refreshTokenExpiryTs;
 
+  /**
+   * The refresh token this session had before its last rotation. For a short grace period after the
+   * rotation it is still accepted and answered with the current tokens, so a client whose refresh
+   * response was lost, or that refreshed twice at once, is not logged out.
+   */
+  @Column(columnDefinition = "text")
+  private String previousRefreshToken;
+
+  /** When the refresh token was last rotated (epoch seconds); starts the grace period. */
+  private Long refreshTokenRotatedAtTs;
+
   @CreationTimestamp
   @Column(nullable = false, updatable = false)
   private LocalDateTime createdAt;
