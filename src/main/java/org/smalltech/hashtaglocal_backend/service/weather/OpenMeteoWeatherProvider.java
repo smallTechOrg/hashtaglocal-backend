@@ -35,15 +35,21 @@ public class OpenMeteoWeatherProvider implements WeatherProvider {
   private final RestClient restClient;
   private final ObjectMapper objectMapper;
   private final String baseUrl;
+  private final String airQualityUrl;
 
   public OpenMeteoWeatherProvider(
       RestClient.Builder restClientBuilder,
       ObjectMapper objectMapper,
       @Value("${bulletin.weather.open-meteo.url:https://api.open-meteo.com/v1/forecast}")
-          String baseUrl) {
+          String baseUrl,
+      @Value(
+              "${bulletin.weather.open-meteo.air-quality-url:"
+                  + "https://air-quality-api.open-meteo.com/v1/air-quality}")
+          String airQualityUrl) {
     this.restClient = restClientBuilder.build();
     this.objectMapper = objectMapper;
     this.baseUrl = baseUrl;
+    this.airQualityUrl = airQualityUrl;
   }
 
   @Override
@@ -61,24 +67,64 @@ public class OpenMeteoWeatherProvider implements WeatherProvider {
             .build()
             .toUriString();
 
+    JsonNode daily = getJsonWithRetry(url, "forecast", lat, lng).path("daily");
+    return WeatherSnapshot.builder()
+        .minTemp(firstValue(daily, "temperature_2m_min"))
+        .maxTemp(firstValue(daily, "temperature_2m_max"))
+        .humidity(firstValue(daily, "relative_humidity_2m_mean"))
+        .rainProbability(firstValue(daily, "precipitation_probability_max"))
+        .avgAqi(fetchAvgAqi(lat, lng))
+        .source(SOURCE)
+        .build();
+  }
+
+  /**
+   * Today's average US AQI from Open-Meteo's separate air-quality API (the forecast API has no air
+   * quality). Open-Meteo only offers hourly values, so we average the day's hours. Best-effort: a
+   * failure here returns null (the app shows "—") rather than losing the whole day's weather.
+   */
+  private Double fetchAvgAqi(double lat, double lng) {
+    String url =
+        UriComponentsBuilder.fromUriString(airQualityUrl)
+            .queryParam("latitude", lat)
+            .queryParam("longitude", lng)
+            .queryParam("hourly", "us_aqi")
+            .queryParam("forecast_days", 1)
+            .queryParam("timezone", "auto")
+            .build()
+            .toUriString();
+    try {
+      JsonNode hourly =
+          getJsonWithRetry(url, "air-quality", lat, lng).path("hourly").path("us_aqi");
+      double sum = 0;
+      int count = 0;
+      for (JsonNode value : hourly) {
+        if (value.isNumber()) {
+          sum += value.asDouble();
+          count++;
+        }
+      }
+      return count == 0 ? null : (double) Math.round(sum / count);
+    } catch (Exception e) {
+      log.warn("Open-Meteo AQI unavailable for ({},{}): {}", lat, lng, e.getMessage());
+      return null;
+    }
+  }
+
+  /** GETs {@code url} and parses it, retrying transient failures (503, 429, I/O). */
+  private JsonNode getJsonWithRetry(String url, String what, double lat, double lng) {
     Exception lastFailure = null;
     for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       try {
         String raw = restClient.get().uri(url).retrieve().body(String.class);
-        JsonNode daily = objectMapper.readTree(raw).path("daily");
-        return WeatherSnapshot.builder()
-            .minTemp(firstValue(daily, "temperature_2m_min"))
-            .maxTemp(firstValue(daily, "temperature_2m_max"))
-            .humidity(firstValue(daily, "relative_humidity_2m_mean"))
-            .rainProbability(firstValue(daily, "precipitation_probability_max"))
-            .source(SOURCE)
-            .build();
+        return objectMapper.readTree(raw);
       } catch (HttpServerErrorException
           | HttpClientErrorException.TooManyRequests
           | ResourceAccessException e) {
         lastFailure = e;
         log.warn(
-            "Open-Meteo fetch attempt {}/{} failed for ({},{}): {}",
+            "Open-Meteo {} fetch attempt {}/{} failed for ({},{}): {}",
+            what,
             attempt,
             MAX_ATTEMPTS,
             lat,
@@ -89,11 +135,14 @@ public class OpenMeteoWeatherProvider implements WeatherProvider {
         }
       } catch (Exception e) {
         throw new IllegalStateException(
-            "Open-Meteo fetch failed for (" + lat + "," + lng + "): " + e.getMessage(), e);
+            "Open-Meteo " + what + " fetch failed for (" + lat + "," + lng + "): " + e.getMessage(),
+            e);
       }
     }
     throw new IllegalStateException(
-        "Open-Meteo fetch failed for ("
+        "Open-Meteo "
+            + what
+            + " fetch failed for ("
             + lat
             + ","
             + lng
