@@ -58,12 +58,10 @@ class OpenMeteoWeatherProviderTest {
 
   private static final String OVERLOADED = "{\"error\":true,\"reason\":\"overloaded\"}";
 
-  // The provider's clock, moved forward by tests about the AQI pause.
-  private long nowMillis = 1_000_000L;
-
-  private OpenMeteoWeatherProvider provider(RestClient.Builder builder) {
+  private static OpenMeteoWeatherProvider provider(RestClient.Builder builder) {
+    RestClient client = builder.build();
     return new OpenMeteoWeatherProvider(
-        builder.build(), new ObjectMapper(), FORECAST_URL, AIR_QUALITY_URL, () -> nowMillis);
+        client, client, new ObjectMapper(), FORECAST_URL, AIR_QUALITY_URL);
   }
 
   private static void expectForecast(MockRestServiceServer server, ResponseCreator response) {
@@ -184,54 +182,38 @@ class OpenMeteoWeatherProviderTest {
   }
 
   @Test
-  void pausesAqiAfterRepeatedFailuresAndResumesAfterThePause() {
+  void anAqiTimeoutIsNotRetriedAndKeepsTheWeather() {
     RestClient.Builder builder = RestClient.builder();
     MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
-    OpenMeteoWeatherProvider provider = provider(builder);
 
-    // Three localities in a row without AQI...
-    for (int i = 0; i < OpenMeteoWeatherProvider.AQI_FAILURES_BEFORE_PAUSE; i++) {
-      expectForecast(server, withSuccess(DAILY_JSON, MediaType.APPLICATION_JSON));
-      expectAirQuality(server, withServerError().body(OVERLOADED));
-    }
-    // ...then the next locality only asks for the forecast.
     expectForecast(server, withSuccess(DAILY_JSON, MediaType.APPLICATION_JSON));
-    // Once the pause is over, AQI is asked for again.
-    expectForecast(server, withSuccess(DAILY_JSON, MediaType.APPLICATION_JSON));
-    expectAirQuality(server, withSuccess(AQI_JSON, MediaType.APPLICATION_JSON));
+    expectAirQuality(server, withException(new SocketTimeoutException("Read timed out")));
 
-    for (int i = 0; i < OpenMeteoWeatherProvider.AQI_FAILURES_BEFORE_PAUSE; i++) {
-      assertNull(provider.fetchDaily(12.9, 77.6).getAvgAqi());
-    }
-    WeatherSnapshot paused = provider.fetchDaily(12.9, 77.6);
-    assertEquals(30.0, paused.getMaxTemp());
-    assertNull(paused.getAvgAqi());
+    WeatherSnapshot snapshot = provider(builder).fetchDaily(12.9, 77.6);
 
-    nowMillis += OpenMeteoWeatherProvider.AQI_PAUSE_MILLIS;
-    assertEquals(90.0, provider.fetchDaily(12.9, 77.6).getAvgAqi());
-    server.verify();
+    assertEquals(30.0, snapshot.getMaxTemp());
+    assertNull(snapshot.getAvgAqi());
+    server.verify(); // exactly one air-quality request
   }
 
   @Test
-  void aSuccessfulAqiResetsTheFailuresInARow() {
+  void everyLocalityTriesAqiEvenAfterOthersFailed() {
     RestClient.Builder builder = RestClient.builder();
     MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
     OpenMeteoWeatherProvider provider = provider(builder);
 
-    // fail, fail, succeed, fail, fail: never three in a row, so every locality asks for AQI.
-    boolean[] aqiSucceeds = {false, false, true, false, false};
-    for (boolean succeeds : aqiSucceeds) {
+    // Four localities fail AQI in a row; the fifth still asks, and gets it.
+    for (int i = 0; i < 4; i++) {
       expectForecast(server, withSuccess(DAILY_JSON, MediaType.APPLICATION_JSON));
-      expectAirQuality(
-          server,
-          succeeds
-              ? withSuccess(AQI_JSON, MediaType.APPLICATION_JSON)
-              : withServerError().body(OVERLOADED));
+      expectAirQuality(server, withServerError().body(OVERLOADED));
     }
+    expectForecast(server, withSuccess(DAILY_JSON, MediaType.APPLICATION_JSON));
+    expectAirQuality(server, withSuccess(AQI_JSON, MediaType.APPLICATION_JSON));
 
-    for (int i = 0; i < aqiSucceeds.length; i++) {
-      provider.fetchDaily(12.9, 77.6);
+    for (int i = 0; i < 4; i++) {
+      assertNull(provider.fetchDaily(12.9, 77.6).getAvgAqi());
     }
+    assertEquals(90.0, provider.fetchDaily(12.9, 77.6).getAvgAqi());
     server.verify();
   }
 }

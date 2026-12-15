@@ -8,8 +8,6 @@ import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,19 +46,15 @@ public class OpenMeteoWeatherProvider implements WeatherProvider {
   private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(5);
   private static final Duration READ_TIMEOUT = Duration.ofSeconds(10);
 
-  // AQI is optional, so it gets one try, and after this many localities in a row without it we stop
-  // asking for a while: an air-quality outage must not slow the run down locality by locality.
-  static final int AQI_FAILURES_BEFORE_PAUSE = 3;
-  static final long AQI_PAUSE_MILLIS = Duration.ofMinutes(10).toMillis();
+  // AQI is optional, so it gets one try and a shorter read timeout: if the air-quality API hangs,
+  // each locality loses at most this long before going ahead without AQI.
+  private static final Duration AQI_READ_TIMEOUT = Duration.ofSeconds(4);
 
-  private final RestClient restClient;
+  private final RestClient forecastClient;
+  private final RestClient airQualityClient;
   private final ObjectMapper objectMapper;
   private final String baseUrl;
   private final String airQualityUrl;
-  private final LongSupplier clockMillis;
-
-  private final AtomicInteger aqiFailuresInARow = new AtomicInteger();
-  private volatile long aqiPausedUntilMillis;
 
   @Autowired
   public OpenMeteoWeatherProvider(
@@ -73,31 +67,31 @@ public class OpenMeteoWeatherProvider implements WeatherProvider {
                   + "https://air-quality-api.open-meteo.com/v1/air-quality}")
           String airQualityUrl) {
     this(
-        restClientBuilder.clone().requestFactory(timeoutRequestFactory()).build(),
+        restClientBuilder.clone().requestFactory(timeoutRequestFactory(READ_TIMEOUT)).build(),
+        restClientBuilder.clone().requestFactory(timeoutRequestFactory(AQI_READ_TIMEOUT)).build(),
         objectMapper,
         baseUrl,
-        airQualityUrl,
-        System::currentTimeMillis);
+        airQualityUrl);
   }
 
-  /** For tests: a ready-made client (e.g. bound to a mock server) and a controllable clock. */
+  /** For tests: ready-made clients, e.g. bound to a mock server. */
   OpenMeteoWeatherProvider(
-      RestClient restClient,
+      RestClient forecastClient,
+      RestClient airQualityClient,
       ObjectMapper objectMapper,
       String baseUrl,
-      String airQualityUrl,
-      LongSupplier clockMillis) {
-    this.restClient = restClient;
+      String airQualityUrl) {
+    this.forecastClient = forecastClient;
+    this.airQualityClient = airQualityClient;
     this.objectMapper = objectMapper;
     this.baseUrl = baseUrl;
     this.airQualityUrl = airQualityUrl;
-    this.clockMillis = clockMillis;
   }
 
-  private static SimpleClientHttpRequestFactory timeoutRequestFactory() {
+  private static SimpleClientHttpRequestFactory timeoutRequestFactory(Duration readTimeout) {
     SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
     requestFactory.setConnectTimeout(CONNECT_TIMEOUT);
-    requestFactory.setReadTimeout(READ_TIMEOUT);
+    requestFactory.setReadTimeout(readTimeout);
     return requestFactory;
   }
 
@@ -116,7 +110,8 @@ public class OpenMeteoWeatherProvider implements WeatherProvider {
             .build()
             .toUriString();
 
-    JsonNode daily = getJsonWithRetry(url, "forecast", lat, lng, MAX_ATTEMPTS).path("daily");
+    JsonNode daily =
+        getJsonWithRetry(forecastClient, url, "forecast", lat, lng, MAX_ATTEMPTS).path("daily");
     return WeatherSnapshot.builder()
         .minTemp(firstValue(daily, "temperature_2m_min"))
         .maxTemp(firstValue(daily, "temperature_2m_max"))
@@ -131,28 +126,10 @@ public class OpenMeteoWeatherProvider implements WeatherProvider {
    * Today's Indian (CPCB) AQI, worked out by {@link CpcbAqi} from the hourly pollutant levels of
    * Open-Meteo's separate air-quality API (the forecast API has no air quality, and the air-quality
    * API has neither daily values nor an Indian AQI). Best-effort: a failure here returns null (the
-   * app shows "—") rather than losing the whole day's weather. One try only, and paused for {@link
-   * #AQI_PAUSE_MILLIS} after {@link #AQI_FAILURES_BEFORE_PAUSE} failures in a row.
+   * app shows "—") rather than losing the whole day's weather. One try only, with {@link
+   * #AQI_READ_TIMEOUT}; every locality makes its own attempt.
    */
   private Double fetchAvgAqi(double lat, double lng) {
-    if (clockMillis.getAsLong() < aqiPausedUntilMillis) {
-      return null;
-    }
-    Double avgAqi = requestAvgAqi(lat, lng);
-    if (avgAqi != null) {
-      aqiFailuresInARow.set(0);
-    } else if (aqiFailuresInARow.incrementAndGet() >= AQI_FAILURES_BEFORE_PAUSE) {
-      aqiFailuresInARow.set(0);
-      aqiPausedUntilMillis = clockMillis.getAsLong() + AQI_PAUSE_MILLIS;
-      log.warn(
-          "Open-Meteo AQI failed {} times in a row; skipping AQI for {} minutes",
-          AQI_FAILURES_BEFORE_PAUSE,
-          Duration.ofMillis(AQI_PAUSE_MILLIS).toMinutes());
-    }
-    return avgAqi;
-  }
-
-  private Double requestAvgAqi(double lat, double lng) {
     String url =
         UriComponentsBuilder.fromUriString(airQualityUrl)
             .queryParam("latitude", lat)
@@ -167,7 +144,8 @@ public class OpenMeteoWeatherProvider implements WeatherProvider {
             .build()
             .toUriString();
     try {
-      JsonNode hourly = getJsonWithRetry(url, "air-quality", lat, lng, 1).path("hourly");
+      JsonNode hourly =
+          getJsonWithRetry(airQualityClient, url, "air-quality", lat, lng, 1).path("hourly");
       Map<CpcbAqi.Pollutant, List<Double>> levels = new EnumMap<>(CpcbAqi.Pollutant.class);
       for (CpcbAqi.Pollutant pollutant : CpcbAqi.Pollutant.values()) {
         List<Double> values = new ArrayList<>();
@@ -193,11 +171,11 @@ public class OpenMeteoWeatherProvider implements WeatherProvider {
    * {@code maxAttempts} tries in all.
    */
   private JsonNode getJsonWithRetry(
-      String url, String what, double lat, double lng, int maxAttempts) {
+      RestClient client, String url, String what, double lat, double lng, int maxAttempts) {
     Exception lastFailure = null;
     for (int attempt = 1; attempt <= maxAttempts; attempt++) {
       try {
-        String raw = restClient.get().uri(url).retrieve().body(String.class);
+        String raw = client.get().uri(url).retrieve().body(String.class);
         return objectMapper.readTree(raw);
       } catch (HttpServerErrorException
           | HttpClientErrorException.TooManyRequests
