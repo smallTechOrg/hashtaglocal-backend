@@ -72,6 +72,18 @@ class BulletinAiClientTest {
   }
 
   @Test
+  void givesTheAiTheIndianAqiAndItsScale() {
+    when(ai.complete(anyString(), anyInt())).thenReturn(REPLY);
+    WeatherSnapshot weather =
+        WeatherSnapshot.builder().minTemp(21.0).maxTemp(29.0).avgAqi(154.0).build();
+
+    client(600_000).generateWeatherSummary("Satara", weather, List.of());
+
+    verify(ai).complete(contains(", AQI 154"), anyInt());
+    verify(ai).complete(contains("India's national AQI"), anyInt());
+  }
+
+  @Test
   void retriesARateLimitedRequestAndReturnsTheAiSummary() {
     when(ai.complete(anyString(), anyInt()))
         .thenThrow(failure(AiFailure.RATE_LIMITED))
