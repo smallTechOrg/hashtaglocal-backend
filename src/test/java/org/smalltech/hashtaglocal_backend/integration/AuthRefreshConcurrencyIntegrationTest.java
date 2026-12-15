@@ -117,6 +117,19 @@ class AuthRefreshConcurrencyIntegrationTest {
   }
 
   @Test
+  void theReplacedTokenComingBackAfterTheRotationGetsTheSameTokens() {
+    // A retry after a lost response, or a second refresh that arrives just after the first one
+    // committed: the staging test where three of five simultaneous refreshes were answered 401.
+    AuthTokenResponseData first = authRefreshService.refreshTokens(refreshToken, null, null, null);
+    AuthTokenResponseData again = authRefreshService.refreshTokens(refreshToken, null, null, null);
+
+    assertEquals(first.getRefreshToken().getValue(), again.getRefreshToken().getValue());
+    assertEquals(first.getAccessToken().getValue(), again.getAccessToken().getValue());
+    // And the pair they hold keeps working.
+    authRefreshService.refreshTokens(first.getRefreshToken().getValue(), null, null, null);
+  }
+
+  @Test
   void aRefreshThatCannotGetTheLockFailsAsAServerErrorNotA401() throws Exception {
     long started = System.currentTimeMillis();
     ExecutionException failure =

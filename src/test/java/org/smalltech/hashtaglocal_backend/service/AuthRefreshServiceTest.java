@@ -37,7 +37,11 @@ class AuthRefreshServiceTest {
   @BeforeEach
   void setUp() {
     authRefreshService =
-        new AuthRefreshService(userAuthSessionRepository, tokenService, Duration.ofSeconds(5));
+        new AuthRefreshService(
+            userAuthSessionRepository,
+            tokenService,
+            Duration.ofSeconds(5),
+            Duration.ofSeconds(GRACE_SECONDS));
   }
 
   private UserAuthSessionEntity createActiveSession(
@@ -334,34 +338,129 @@ class AuthRefreshServiceTest {
                         && savedSession.getRefreshTokenExpiryTs() == newRefreshTokenExpiry));
   }
 
-  @Test
-  void aRefreshThatWaitedForTheLockGetsTheTokensTheOtherRefreshIssued() {
-    // While this refresh waited for the lock, another one rotated the session.
+  private static final long GRACE_SECONDS = 30;
+
+  /** A session whose refresh token REFRESH_TOKEN was replaced by "new-refresh" at rotatedAt. */
+  private UserAuthSessionEntity sessionReplacedAt(long rotatedAt, long accessExpiry) {
     UserAuthSessionEntity session =
-        createActiveSession("fresh-access", FUTURE_TIME, "fresh-refresh", FUTURE_TIME);
-    stubLookup(session);
+        createActiveSession("new-access", accessExpiry, "new-refresh", FUTURE_TIME);
+    session.setPreviousRefreshToken(REFRESH_TOKEN);
+    session.setRefreshTokenRotatedAtTs(rotatedAt);
+    when(userAuthSessionRepository.findIdByRefreshToken(REFRESH_TOKEN))
+        .thenReturn(Optional.empty());
+    when(userAuthSessionRepository.findIdByPreviousRefreshToken(REFRESH_TOKEN))
+        .thenReturn(Optional.of(SESSION_ID));
+    when(userAuthSessionRepository.findByIdForUpdate(SESSION_ID)).thenReturn(Optional.of(session));
     when(tokenService.nowEpochSeconds()).thenReturn(CURRENT_TIME);
+    return session;
+  }
+
+  @Test
+  void aTokenReplacedWithinTheGracePeriodGetsTheCurrentTokens() {
+    // A refresh that waited for the lock, or a retry after a lost response.
+    sessionReplacedAt(CURRENT_TIME - 5, FUTURE_TIME);
 
     AuthTokenResponseData response =
         authRefreshService.refreshTokens(REFRESH_TOKEN, null, null, null);
 
-    assertEquals("fresh-access", response.getAccessToken().getValue());
-    assertEquals("fresh-refresh", response.getRefreshToken().getValue());
+    assertEquals("new-access", response.getAccessToken().getValue());
+    assertEquals("new-refresh", response.getRefreshToken().getValue());
     verify(tokenService, never()).generateToken();
     verify(userAuthSessionRepository, never()).save(any());
   }
 
   @Test
-  void aReplacedTokenWhoseReplacementHasExpiredIsRejected() {
+  void aTokenReplacedRightAtTheEndOfTheGracePeriodIsStillAccepted() {
+    sessionReplacedAt(CURRENT_TIME - GRACE_SECONDS, FUTURE_TIME);
+
+    assertEquals(
+        "new-refresh",
+        authRefreshService
+            .refreshTokens(REFRESH_TOKEN, null, null, null)
+            .getRefreshToken()
+            .getValue());
+  }
+
+  @Test
+  void aTokenReplacedBeforeTheGracePeriodIsRejected() {
+    sessionReplacedAt(CURRENT_TIME - GRACE_SECONDS - 1, FUTURE_TIME);
+
+    assertThrows(
+        InvalidRefreshTokenException.class,
+        () -> authRefreshService.refreshTokens(REFRESH_TOKEN, null, null, null));
+    verify(tokenService, never()).generateToken();
+  }
+
+  @Test
+  void aTokenReplacedWithinTheGracePeriodWhoseReplacementExpiredRotatesAgain() {
+    UserAuthSessionEntity session = sessionReplacedAt(CURRENT_TIME - 5, PAST_TIME);
+    when(tokenService.generateToken()).thenReturn("newer-access").thenReturn("newer-refresh");
+    when(tokenService.accessExpiryEpochSeconds()).thenReturn(3000L);
+    when(tokenService.refreshExpiryEpochSeconds()).thenReturn(4000L);
+
+    AuthTokenResponseData response =
+        authRefreshService.refreshTokens(REFRESH_TOKEN, null, null, null);
+
+    assertEquals("newer-refresh", response.getRefreshToken().getValue());
+    // Whoever holds "new-refresh" is covered by the grace period in turn.
+    assertEquals("new-refresh", session.getPreviousRefreshToken());
+    assertEquals(CURRENT_TIME, session.getRefreshTokenRotatedAtTs());
+  }
+
+  @Test
+  void aTokenThatIsNeitherCurrentNorTheReplacedOneIsRejected() {
+    // Found as current, but replaced twice while this refresh waited for the lock.
     UserAuthSessionEntity session =
-        createActiveSession("other-access", PAST_TIME, "other-refresh", FUTURE_TIME);
+        createActiveSession("other-access", FUTURE_TIME, "other-refresh", FUTURE_TIME);
+    session.setPreviousRefreshToken("middle-refresh");
+    session.setRefreshTokenRotatedAtTs(CURRENT_TIME);
     stubLookup(session);
     when(tokenService.nowEpochSeconds()).thenReturn(CURRENT_TIME);
 
     assertThrows(
         InvalidRefreshTokenException.class,
         () -> authRefreshService.refreshTokens(REFRESH_TOKEN, null, null, null));
-    verify(tokenService, never()).generateToken();
+  }
+
+  @Test
+  void aRotationKeepsTheReplacedTokenForTheGracePeriod() {
+    UserAuthSessionEntity session =
+        createActiveSession(ACCESS_TOKEN, PAST_TIME, REFRESH_TOKEN, FUTURE_TIME);
+    stubLookup(session);
+    when(tokenService.nowEpochSeconds()).thenReturn(CURRENT_TIME);
+    when(tokenService.generateToken()).thenReturn("new-access").thenReturn("new-refresh");
+    when(tokenService.accessExpiryEpochSeconds()).thenReturn(3000L);
+    when(tokenService.refreshExpiryEpochSeconds()).thenReturn(4000L);
+
+    authRefreshService.refreshTokens(REFRESH_TOKEN, null, null, null);
+
+    assertEquals("new-refresh", session.getRefreshToken());
+    assertEquals(REFRESH_TOKEN, session.getPreviousRefreshToken());
+    assertEquals(CURRENT_TIME, session.getRefreshTokenRotatedAtTs());
+  }
+
+  @Test
+  void aZeroGracePeriodAcceptsTheReplacedTokenOnlyInTheSameSecond() {
+    authRefreshService =
+        new AuthRefreshService(
+            userAuthSessionRepository, tokenService, Duration.ofSeconds(5), Duration.ZERO);
+    sessionReplacedAt(CURRENT_TIME - 1, FUTURE_TIME);
+
+    assertThrows(
+        InvalidRefreshTokenException.class,
+        () -> authRefreshService.refreshTokens(REFRESH_TOKEN, null, null, null));
+  }
+
+  @Test
+  void aNegativeGracePeriodIsRefusedAtStartup() {
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            new AuthRefreshService(
+                userAuthSessionRepository,
+                tokenService,
+                Duration.ofSeconds(5),
+                Duration.ofSeconds(-1)));
   }
 
   @Test
@@ -380,7 +479,9 @@ class AuthRefreshServiceTest {
   void aZeroLockTimeoutIsRefusedAtStartup() {
     assertThrows(
         IllegalArgumentException.class,
-        () -> new AuthRefreshService(userAuthSessionRepository, tokenService, Duration.ZERO));
+        () ->
+            new AuthRefreshService(
+                userAuthSessionRepository, tokenService, Duration.ZERO, Duration.ofSeconds(30)));
   }
 
   @Test

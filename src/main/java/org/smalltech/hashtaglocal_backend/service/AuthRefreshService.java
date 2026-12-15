@@ -24,17 +24,25 @@ public class AuthRefreshService {
   /** Postgres lock_timeout, in milliseconds, for waiting on the session row lock. */
   private final String lockTimeoutMillis;
 
+  /** How long after a rotation the replaced refresh token is still accepted, in seconds. */
+  private final long reuseGraceSeconds;
+
   public AuthRefreshService(
       UserAuthSessionRepository userAuthSessionRepository,
       TokenService tokenService,
-      @Value("${auth.refresh-token.lock-timeout:5s}") Duration lockTimeout) {
+      @Value("${auth.refresh-token.lock-timeout:5s}") Duration lockTimeout,
+      @Value("${auth.refresh-token.reuse-grace:30s}") Duration reuseGrace) {
     // Zero would mean "wait forever" to Postgres.
     if (lockTimeout.isNegative() || lockTimeout.isZero()) {
       throw new IllegalArgumentException("auth.refresh-token.lock-timeout must be positive");
     }
+    if (reuseGrace.isNegative()) {
+      throw new IllegalArgumentException("auth.refresh-token.reuse-grace must not be negative");
+    }
     this.userAuthSessionRepository = userAuthSessionRepository;
     this.tokenService = tokenService;
     this.lockTimeoutMillis = Long.toString(lockTimeout.toMillis());
+    this.reuseGraceSeconds = reuseGrace.toSeconds();
   }
 
   public AuthTokenResponseData refreshTokens(
@@ -51,7 +59,12 @@ public class AuthRefreshService {
     // persistence context, and the locked query would hand back that stale copy instead of what
     // the other refresh committed. Nor is the lock taken by refresh token: once the other refresh
     // commits, the row no longer matches the old token and the waiting query would find nothing.
+    //
+    // A token that is not the current one may be the one just replaced: see the grace check below.
     Optional<Long> sessionId = userAuthSessionRepository.findIdByRefreshToken(refreshToken);
+    if (sessionId.isEmpty()) {
+      sessionId = userAuthSessionRepository.findIdByPreviousRefreshToken(refreshToken);
+    }
     if (sessionId.isEmpty()) {
       log.info("Refresh rejected: refresh token not found");
       throw new InvalidRefreshTokenException("Invalid refresh token");
@@ -70,9 +83,6 @@ public class AuthRefreshService {
     }
 
     UserAuthSessionEntity session = sessionOpt.get();
-    // A different refresh token here means a refresh of this session committed while this one
-    // waited for the lock.
-    boolean rotatedMeanwhile = !refreshToken.equals(session.getRefreshToken());
 
     if (!session.getIsActive()) {
       log.info("Refresh rejected: session is inactive");
@@ -80,6 +90,28 @@ public class AuthRefreshService {
     }
 
     long currentEpochSeconds = tokenService.nowEpochSeconds();
+
+    // The token may have been replaced: just now, by a refresh that held the lock while this one
+    // waited, or a moment ago, by a refresh whose response the client never got (a dropped
+    // connection, the app sent to the background). Within the grace period the replaced token is
+    // answered like the current one, so both callers end up holding the stored pair; after it, the
+    // token is dead. This is the rotation grace period identity providers use (Okta's defaults to
+    // 30s).
+    if (!refreshToken.equals(session.getRefreshToken())) {
+      Long rotatedAt = session.getRefreshTokenRotatedAtTs();
+      boolean replacedWithinGrace =
+          refreshToken.equals(session.getPreviousRefreshToken())
+              && rotatedAt != null
+              && currentEpochSeconds - rotatedAt <= reuseGraceSeconds;
+      if (!replacedWithinGrace) {
+        log.info("Refresh rejected: refresh token was replaced | session id {}", session.getId());
+        throw new InvalidRefreshTokenException("Invalid refresh token");
+      }
+      log.info(
+          "Refresh with the token replaced {}s ago, answered with the current tokens | session id {}",
+          currentEpochSeconds - rotatedAt,
+          session.getId());
+    }
 
     Long refreshExpiry = session.getRefreshTokenExpiryTs();
     if (refreshExpiry == null || refreshExpiry < currentEpochSeconds) {
@@ -108,8 +140,8 @@ public class AuthRefreshService {
 
     Long accessExpiry = session.getAccessTokenExpiryTs();
     if (accessExpiry != null && accessExpiry > currentEpochSeconds) {
-      // Also the answer to a refresh that waited for the lock: it gets the tokens the other
-      // refresh just issued, so both callers hold the same, stored pair.
+      // Also the answer to a token replaced within the grace period: it gets the tokens the other
+      // refresh issued, so both callers hold the same, stored pair.
       log.debug("Access token still active, returning existing tokens");
       // Save only if we updated the notification token
       if (notificationToken != null) {
@@ -129,19 +161,17 @@ public class AuthRefreshService {
           .build();
     }
 
-    if (rotatedMeanwhile) {
-      // The token this caller sent was replaced and the replacement's access token has expired
-      // too: an old token, not a race.
-      log.info("Refresh rejected: refresh token was rotated");
-      throw new InvalidRefreshTokenException("Invalid refresh token");
-    }
-
     String newAccessToken = tokenService.generateToken();
     String newRefreshToken = tokenService.generateToken();
 
     long newAccessTokenExpiry = tokenService.accessExpiryEpochSeconds();
     long newRefreshTokenExpiry = tokenService.refreshExpiryEpochSeconds();
 
+    // The token being replaced stays usable for the grace period. Rotating from within the grace
+    // period (the replaced token came back after the new access token expired) moves the current
+    // token to previous, so whoever holds it is covered in turn.
+    session.setPreviousRefreshToken(session.getRefreshToken());
+    session.setRefreshTokenRotatedAtTs(currentEpochSeconds);
     session.setAccessToken(newAccessToken);
     session.setAccessTokenExpiryTs(newAccessTokenExpiry);
     session.setRefreshToken(newRefreshToken);

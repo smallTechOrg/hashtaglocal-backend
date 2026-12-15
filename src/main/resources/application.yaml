@@ -153,6 +153,9 @@ auth:
     expiry-seconds: ${AUTH_REFRESH_TOKEN_EXPIRY_SECONDS:30}
     # How long a refresh waits for a concurrent refresh of the same session to finish.
     lock-timeout: ${AUTH_REFRESH_TOKEN_LOCK_TIMEOUT:5s}
+    # How long the refresh token a rotation replaced is still accepted (answered with the current
+    # tokens), for a client whose refresh response was lost or that refreshed twice at once.
+    reuse-grace: ${AUTH_REFRESH_TOKEN_REUSE_GRACE:30s}
   session:
     cleanup-cron: ${AUTH_SESSION_CLEANUP_CRON:0 0 3 * * *}
 
