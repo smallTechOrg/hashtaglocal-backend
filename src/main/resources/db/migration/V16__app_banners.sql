@@ -1,8 +1,8 @@
 -- In-app banners: short messages Ops shows at the top of the mobile app's main tabs ("update to
--- the new version", "feature coming soon", "server trouble", "maintenance tonight"), and what
--- users did with them (seen, closed, button tapped).
--- Safe to re-run; Hibernate (ddl-auto: update) creates the same tables where Flyway is off.
--- Flyway runs before Hibernate, so the tables are created here too, with their check constraints.
+-- the new version", "feature coming soon", "server trouble", "maintenance tonight"), with running
+-- counts of what users did with them (seen, closed, button tapped).
+-- Safe to re-run; Hibernate (ddl-auto: update) creates the same table where Flyway is off.
+-- Flyway runs before Hibernate, so the table is created here too, with its check constraints.
 
 CREATE TABLE IF NOT EXISTS app_banners (
     id                  BIGSERIAL    PRIMARY KEY,
@@ -20,6 +20,11 @@ CREATE TABLE IF NOT EXISTS app_banners (
     display_order       INTEGER      NOT NULL DEFAULT 0,
     status              VARCHAR(20)  NOT NULL DEFAULT 'DRAFT',
     created_by_admin_id BIGINT,
+    -- Running totals from the app: phones that saw it (the app reports once per phone), closes and
+    -- button taps (each one counts).
+    seen_count          BIGINT       NOT NULL DEFAULT 0,
+    dismissed_count     BIGINT       NOT NULL DEFAULT 0,
+    clicked_count       BIGINT       NOT NULL DEFAULT 0,
     created_at          TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at          TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -38,22 +43,3 @@ ALTER TABLE app_banners ADD CONSTRAINT app_banners_status_check
 
 -- The app asks for the published banners on every launch.
 CREATE INDEX IF NOT EXISTS idx_app_banners_status_starts ON app_banners (status, starts_at);
-
-CREATE TABLE IF NOT EXISTS app_banner_events (
-    id         BIGSERIAL    PRIMARY KEY,
-    banner_id  BIGINT       NOT NULL,
-    user_id    BIGINT,
-    event      VARCHAR(20)  NOT NULL,
-    created_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-
-ALTER TABLE app_banner_events DROP CONSTRAINT IF EXISTS app_banner_events_event_check;
-ALTER TABLE app_banner_events ADD CONSTRAINT app_banner_events_event_check
-    CHECK (event IN ('SEEN', 'DISMISSED', 'CLICKED'));
-
--- A banner's events go with it when a draft is deleted.
-ALTER TABLE app_banner_events DROP CONSTRAINT IF EXISTS fk_app_banner_events_banner;
-ALTER TABLE app_banner_events ADD CONSTRAINT fk_app_banner_events_banner
-    FOREIGN KEY (banner_id) REFERENCES app_banners (id) ON DELETE CASCADE;
-
-CREATE INDEX IF NOT EXISTS idx_app_banner_events_banner ON app_banner_events (banner_id, event);

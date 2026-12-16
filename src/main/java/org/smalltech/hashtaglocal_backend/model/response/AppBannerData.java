@@ -35,8 +35,7 @@ public record AppBannerData(
     LocalDateTime createdAt,
     LocalDateTime updatedAt) {
 
-  public static AppBannerData from(
-      AppBannerEntity b, Instant now, long seen, long dismissed, long clicked) {
+  public static AppBannerData from(AppBannerEntity b, Instant now) {
     return new AppBannerData(
         b.getId(),
         b.getKind(),
@@ -53,9 +52,9 @@ public record AppBannerData(
         b.getDisplayOrder(),
         b.getStatus(),
         b.stateAt(now),
-        seen,
-        dismissed,
-        clicked,
+        b.getSeenCount(),
+        b.getDismissedCount(),
+        b.getClickedCount(),
         b.getCreatedAt(),
         b.getUpdatedAt());
   }

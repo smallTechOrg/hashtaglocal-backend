@@ -97,6 +97,21 @@ public class AppBannerEntity {
   @Column(name = "created_by_admin_id")
   private Long createdByAdminId;
 
+  /** Phones that saw it (the app reports once per phone). Only ever incremented in the database. */
+  @Builder.Default
+  @Column(name = "seen_count", nullable = false, updatable = false)
+  private long seenCount = 0;
+
+  /** Times it was closed. */
+  @Builder.Default
+  @Column(name = "dismissed_count", nullable = false, updatable = false)
+  private long dismissedCount = 0;
+
+  /** Times its button was tapped. */
+  @Builder.Default
+  @Column(name = "clicked_count", nullable = false, updatable = false)
+  private long clickedCount = 0;
+
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)
   private LocalDateTime createdAt;

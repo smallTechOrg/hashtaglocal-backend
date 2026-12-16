@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Clock;
@@ -16,13 +17,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.smalltech.hashtaglocal_backend.dto.AppVersionsResponse;
 import org.smalltech.hashtaglocal_backend.entity.AppBannerEntity;
+import org.smalltech.hashtaglocal_backend.model.BannerEventType;
 import org.smalltech.hashtaglocal_backend.model.BannerKind;
 import org.smalltech.hashtaglocal_backend.model.BannerPlatform;
 import org.smalltech.hashtaglocal_backend.model.BannerState;
 import org.smalltech.hashtaglocal_backend.model.BannerStatus;
 import org.smalltech.hashtaglocal_backend.model.request.AppBannerInput;
 import org.smalltech.hashtaglocal_backend.model.response.ActiveBannerData;
-import org.smalltech.hashtaglocal_backend.repository.AppBannerEventRepository;
 import org.smalltech.hashtaglocal_backend.repository.AppBannerRepository;
 
 class AppBannerServiceTest {
@@ -37,12 +38,7 @@ class AppBannerServiceTest {
   void setUp() {
     repository = mock(AppBannerRepository.class);
     metricsService = mock(MetricsService.class);
-    service =
-        new AppBannerService(
-            repository,
-            mock(AppBannerEventRepository.class),
-            metricsService,
-            Clock.fixed(NOW, ZoneOffset.UTC));
+    service = new AppBannerService(repository, metricsService, Clock.fixed(NOW, ZoneOffset.UTC));
     when(repository.save(any())).thenAnswer(i -> i.getArgument(0));
   }
 
@@ -209,5 +205,41 @@ class AppBannerServiceTest {
 
   private static AppVersionsResponse.UserVersion user(String platform, String version) {
     return AppVersionsResponse.UserVersion.builder().platform(platform).appVersion(version).build();
+  }
+
+  @Test
+  void recordEventAddsToTheMatchingCounter() {
+    when(repository.incrementSeen(7L)).thenReturn(1);
+    when(repository.incrementDismissed(7L)).thenReturn(1);
+    when(repository.incrementClicked(7L)).thenReturn(1);
+
+    service.recordEvent(7L, BannerEventType.SEEN);
+    service.recordEvent(7L, BannerEventType.DISMISSED);
+    service.recordEvent(7L, BannerEventType.CLICKED);
+
+    verify(repository).incrementSeen(7L);
+    verify(repository).incrementDismissed(7L);
+    verify(repository).incrementClicked(7L);
+  }
+
+  @Test
+  void recordEventForUnknownBannerIsNotFound() {
+    when(repository.incrementSeen(99L)).thenReturn(0);
+
+    assertThrows(
+        AppBannerService.BannerNotFoundException.class,
+        () -> service.recordEvent(99L, BannerEventType.SEEN));
+  }
+
+  @Test
+  void listShowsTheStoredCounts() {
+    AppBannerEntity b = published(1).seenCount(40).dismissedCount(5).clickedCount(12).build();
+    when(repository.findAllByOrderByIdDesc()).thenReturn(List.of(b));
+
+    var data = service.list().get(0);
+
+    assertEquals(40, data.seenCount());
+    assertEquals(5, data.dismissedCount());
+    assertEquals(12, data.clickedCount());
   }
 }

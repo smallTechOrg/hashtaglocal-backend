@@ -3,13 +3,9 @@ package org.smalltech.hashtaglocal_backend.service;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.EnumMap;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import org.smalltech.hashtaglocal_backend.dto.AppVersionsResponse;
 import org.smalltech.hashtaglocal_backend.entity.AppBannerEntity;
-import org.smalltech.hashtaglocal_backend.entity.AppBannerEventEntity;
 import org.smalltech.hashtaglocal_backend.model.BannerEventType;
 import org.smalltech.hashtaglocal_backend.model.BannerPlatform;
 import org.smalltech.hashtaglocal_backend.model.BannerState;
@@ -18,7 +14,6 @@ import org.smalltech.hashtaglocal_backend.model.request.AppBannerInput;
 import org.smalltech.hashtaglocal_backend.model.response.ActiveBannerData;
 import org.smalltech.hashtaglocal_backend.model.response.AppBannerData;
 import org.smalltech.hashtaglocal_backend.model.response.BannerReachData;
-import org.smalltech.hashtaglocal_backend.repository.AppBannerEventRepository;
 import org.smalltech.hashtaglocal_backend.repository.AppBannerRepository;
 import org.smalltech.hashtaglocal_backend.util.AppVersionUtil;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,25 +28,16 @@ import org.springframework.transaction.annotation.Transactional;
 public class AppBannerService {
 
   private final AppBannerRepository repository;
-  private final AppBannerEventRepository eventRepository;
   private final MetricsService metricsService;
   private final Clock clock;
 
   @Autowired
-  public AppBannerService(
-      AppBannerRepository repository,
-      AppBannerEventRepository eventRepository,
-      MetricsService metricsService) {
-    this(repository, eventRepository, metricsService, Clock.systemUTC());
+  public AppBannerService(AppBannerRepository repository, MetricsService metricsService) {
+    this(repository, metricsService, Clock.systemUTC());
   }
 
-  AppBannerService(
-      AppBannerRepository repository,
-      AppBannerEventRepository eventRepository,
-      MetricsService metricsService,
-      Clock clock) {
+  AppBannerService(AppBannerRepository repository, MetricsService metricsService, Clock clock) {
     this.repository = repository;
-    this.eventRepository = eventRepository;
     this.metricsService = metricsService;
     this.clock = clock;
   }
@@ -97,14 +83,18 @@ public class AppBannerService {
         .toList();
   }
 
-  /** Records what a phone did with a banner. {@code userId} is null when signed out. */
+  /** Adds one to the banner's seen, closed or tapped count. */
   @Transactional
-  public void recordEvent(Long bannerId, BannerEventType event, Long userId) {
-    if (!repository.existsById(bannerId)) {
+  public void recordEvent(Long bannerId, BannerEventType event) {
+    int updated =
+        switch (event) {
+          case SEEN -> repository.incrementSeen(bannerId);
+          case DISMISSED -> repository.incrementDismissed(bannerId);
+          case CLICKED -> repository.incrementClicked(bannerId);
+        };
+    if (updated == 0) {
       throw new BannerNotFoundException(bannerId);
     }
-    eventRepository.save(
-        AppBannerEventEntity.builder().bannerId(bannerId).userId(userId).event(event).build());
   }
 
   static boolean inVersionRange(AppBannerEntity b, String version) {
@@ -126,18 +116,12 @@ public class AppBannerService {
   // Ops
   // ---------------------------------------------------------------------------
 
-  /** Every banner, newest first, with its state now and its event counts. */
+  /** Every banner, newest first, with its state now and its seen / closed / tapped counts. */
   @Transactional(readOnly = true)
   public List<AppBannerData> list() {
-    Map<Long, Map<BannerEventType, Long>> counts = new HashMap<>();
-    for (AppBannerEventRepository.BannerEventCount c : eventRepository.countByBannerAndEvent()) {
-      counts
-          .computeIfAbsent(c.getBannerId(), k -> new EnumMap<>(BannerEventType.class))
-          .put(c.getEvent(), c.getTotal());
-    }
     Instant now = clock.instant();
     return repository.findAllByOrderByIdDesc().stream()
-        .map(b -> toData(b, now, counts.getOrDefault(b.getId(), Map.of())))
+        .map(b -> AppBannerData.from(b, now))
         .toList();
   }
 
@@ -291,17 +275,7 @@ public class AppBannerService {
   }
 
   private AppBannerData toData(AppBannerEntity b) {
-    return toData(b, clock.instant(), Map.of());
-  }
-
-  private static AppBannerData toData(
-      AppBannerEntity b, Instant now, Map<BannerEventType, Long> counts) {
-    return AppBannerData.from(
-        b,
-        now,
-        counts.getOrDefault(BannerEventType.SEEN, 0L),
-        counts.getOrDefault(BannerEventType.DISMISSED, 0L),
-        counts.getOrDefault(BannerEventType.CLICKED, 0L));
+    return AppBannerData.from(b, clock.instant());
   }
 
   private static String blankToNull(String s) {
