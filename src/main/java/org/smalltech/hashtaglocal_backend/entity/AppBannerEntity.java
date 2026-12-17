@@ -51,13 +51,12 @@ public class AppBannerEntity {
   @Column(nullable = false, length = 300)
   private String message;
 
-  /** Text of the optional button, e.g. "Update now". */
+  /**
+   * Text of the button on an UPDATE banner (empty = "Update now"). The button opens the app's store
+   * page. Other kinds have no button, so this is empty for them.
+   */
   @Column(name = "button_label", length = 30)
   private String buttonLabel;
-
-  /** Where the button goes. Empty on an UPDATE banner = the app's store page. */
-  @Column(name = "button_url", length = 500)
-  private String buttonUrl;
 
   /** False = no close button; the banner stays until Ops turns it off. */
   @Builder.Default
@@ -89,23 +88,8 @@ public class AppBannerEntity {
   @Column(name = "is_active", nullable = false)
   private boolean active = false;
 
-  @Column(name = "created_by_admin_id")
-  private Long createdByAdminId;
-
-  /** Phones that saw it (the app reports once per phone). Only ever incremented in the database. */
-  @Builder.Default
-  @Column(name = "seen_count", nullable = false, updatable = false)
-  private long seenCount = 0;
-
-  /** Times it was closed. */
-  @Builder.Default
-  @Column(name = "dismissed_count", nullable = false, updatable = false)
-  private long dismissedCount = 0;
-
-  /** Times its button was tapped. */
-  @Builder.Default
-  @Column(name = "clicked_count", nullable = false, updatable = false)
-  private long clickedCount = 0;
+  @Column(name = "created_by")
+  private Long createdBy;
 
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)

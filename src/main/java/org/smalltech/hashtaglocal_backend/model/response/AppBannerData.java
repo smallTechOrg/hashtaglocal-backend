@@ -9,8 +9,7 @@ import org.smalltech.hashtaglocal_backend.model.BannerState;
 
 /**
  * A banner as the admin API returns it (snake_case on the wire). {@code state} is {@code active}
- * combined with the time window right now; the counts are app events (seen counts each phone once
- * per banner).
+ * combined with the time window right now.
  */
 public record AppBannerData(
     Long id,
@@ -18,7 +17,6 @@ public record AppBannerData(
     String title,
     String message,
     String buttonLabel,
-    String buttonUrl,
     boolean dismissible,
     String minVersion,
     String maxVersion,
@@ -27,9 +25,6 @@ public record AppBannerData(
     Instant endsAt,
     boolean isActive,
     BannerState state,
-    long seenCount,
-    long dismissedCount,
-    long clickedCount,
     LocalDateTime createdAt,
     LocalDateTime updatedAt) {
 
@@ -40,7 +35,6 @@ public record AppBannerData(
         b.getTitle(),
         b.getMessage(),
         b.getButtonLabel(),
-        b.getButtonUrl(),
         b.isDismissible(),
         b.getMinVersion(),
         b.getMaxVersion(),
@@ -49,9 +43,6 @@ public record AppBannerData(
         b.getEndsAt(),
         b.isActive(),
         b.stateAt(now),
-        b.getSeenCount(),
-        b.getDismissedCount(),
-        b.getClickedCount(),
         b.getCreatedAt(),
         b.getUpdatedAt());
   }

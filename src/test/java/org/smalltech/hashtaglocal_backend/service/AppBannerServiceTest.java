@@ -21,7 +21,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.smalltech.hashtaglocal_backend.dto.AppVersionsResponse;
 import org.smalltech.hashtaglocal_backend.entity.AppBannerEntity;
-import org.smalltech.hashtaglocal_backend.model.BannerEventType;
 import org.smalltech.hashtaglocal_backend.model.BannerKind;
 import org.smalltech.hashtaglocal_backend.model.BannerPlatform;
 import org.smalltech.hashtaglocal_backend.model.BannerState;
@@ -187,7 +186,7 @@ class AppBannerServiceTest {
   void createRejectsAnUpsideDownVersionRange() {
     AppBannerInput input =
         new AppBannerInput(
-            BannerKind.UPDATE, "t", "m", null, null, null, "1.0.24", "1.0.10", null, null, null);
+            BannerKind.UPDATE, "t", "m", null, null, "1.0.24", "1.0.10", null, null, null);
 
     assertThrows(AppBannerService.InvalidBannerException.class, () -> service.create(input, 1L));
   }
@@ -195,8 +194,7 @@ class AppBannerServiceTest {
   @Test
   void createSavesADismissibleBannerTurnedOffForAllPlatformsByDefault() {
     AppBannerInput input =
-        new AppBannerInput(
-            BannerKind.INFO, " Hi ", "Soon", "", "", null, "", null, null, null, null);
+        new AppBannerInput(BannerKind.INFO, " Hi ", "Soon", "", null, "", null, null, null, null);
 
     var data = service.create(input, 1L);
 
@@ -207,6 +205,23 @@ class AppBannerServiceTest {
     assertEquals("Hi", data.title());
     assertEquals(null, data.buttonLabel());
     assertEquals(null, data.minVersion());
+  }
+
+  @Test
+  void createKeepsButtonTextOnlyOnAnUpdateBanner() {
+    var update =
+        service.create(
+            new AppBannerInput(
+                BannerKind.UPDATE, "t", "m", "Get it", null, null, null, null, null, null),
+            1L);
+    var info =
+        service.create(
+            new AppBannerInput(
+                BannerKind.INFO, "t", "m", "Get it", null, null, null, null, null, null),
+            1L);
+
+    assertEquals("Get it", update.buttonLabel());
+    assertEquals(null, info.buttonLabel());
   }
 
   // ---- reach ----
@@ -235,41 +250,6 @@ class AppBannerServiceTest {
     return AppVersionsResponse.UserVersion.builder().platform(platform).appVersion(version).build();
   }
 
-  @Test
-  void recordEventAddsToTheMatchingCounter() {
-    when(repository.incrementSeen(7L)).thenReturn(1);
-    when(repository.incrementDismissed(7L)).thenReturn(1);
-    when(repository.incrementClicked(7L)).thenReturn(1);
-
-    service.recordEvent(7L, BannerEventType.SEEN);
-    service.recordEvent(7L, BannerEventType.DISMISSED);
-    service.recordEvent(7L, BannerEventType.CLICKED);
-
-    verify(repository).incrementSeen(7L);
-    verify(repository).incrementDismissed(7L);
-    verify(repository).incrementClicked(7L);
-  }
-
-  @Test
-  void recordEventForUnknownBannerIsNotFound() {
-    when(repository.incrementSeen(99L)).thenReturn(0);
-
-    assertThrows(
-        AppBannerService.BannerNotFoundException.class,
-        () -> service.recordEvent(99L, BannerEventType.SEEN));
-  }
-
-  @Test
-  void recordEventForABannerThatIsOffIsIgnoredNotNotFound() {
-    // The counter queries only match the active banner, so nothing is updated.
-    when(repository.incrementClicked(8L)).thenReturn(0);
-    when(repository.existsById(8L)).thenReturn(true);
-
-    service.recordEvent(8L, BannerEventType.CLICKED);
-
-    verify(repository).incrementClicked(8L);
-  }
-
   // ---- update ----
 
   @Test
@@ -278,17 +258,7 @@ class AppBannerServiceTest {
     when(repository.findById(6L)).thenReturn(Optional.of(scheduled));
     AppBannerInput endOnly =
         new AppBannerInput(
-            BannerKind.INFO,
-            "t",
-            "m",
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            NOW.plusSeconds(1800));
+            BannerKind.INFO, "t", "m", null, null, null, null, null, null, NOW.plusSeconds(1800));
 
     assertThrows(AppBannerService.InvalidBannerException.class, () -> service.update(6L, endOnly));
   }
@@ -300,33 +270,11 @@ class AppBannerServiceTest {
     when(repository.findById(6L)).thenReturn(Optional.of(scheduled));
     AppBannerInput endOnly =
         new AppBannerInput(
-            BannerKind.INFO,
-            "t",
-            "m",
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            NOW.plusSeconds(7200));
+            BannerKind.INFO, "t", "m", null, null, null, null, null, null, NOW.plusSeconds(7200));
 
     var data = service.update(6L, endOnly);
 
     assertEquals(start, data.startsAt());
     assertEquals(NOW.plusSeconds(7200), data.endsAt());
-  }
-
-  @Test
-  void listShowsTheStoredCounts() {
-    AppBannerEntity b = active(1).seenCount(40).dismissedCount(5).clickedCount(12).build();
-    when(repository.findAllByOrderByIdDesc()).thenReturn(List.of(b));
-
-    var data = service.list().get(0);
-
-    assertEquals(40, data.seenCount());
-    assertEquals(5, data.dismissedCount());
-    assertEquals(12, data.clickedCount());
   }
 }

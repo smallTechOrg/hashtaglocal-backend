@@ -10,7 +10,6 @@ public record ActiveBannerData(
     String title,
     String message,
     String buttonLabel,
-    String buttonUrl,
     boolean dismissible) {
 
   public static ActiveBannerData from(AppBannerEntity b) {
@@ -20,7 +19,6 @@ public record ActiveBannerData(
         b.getTitle(),
         b.getMessage(),
         b.getButtonLabel(),
-        b.getButtonUrl(),
         b.isDismissible());
   }
 }

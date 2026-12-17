@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import org.smalltech.hashtaglocal_backend.dto.AppVersionsResponse;
 import org.smalltech.hashtaglocal_backend.entity.AppBannerEntity;
-import org.smalltech.hashtaglocal_backend.model.BannerEventType;
+import org.smalltech.hashtaglocal_backend.model.BannerKind;
 import org.smalltech.hashtaglocal_backend.model.BannerPlatform;
 import org.smalltech.hashtaglocal_backend.model.BannerState;
 import org.smalltech.hashtaglocal_backend.model.request.AppBannerInput;
@@ -21,8 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * In-app banners ({@code app_banners}): which ones a phone should show, the Ops Dashboard's CRUD,
- * turn on / turn off (one banner active at a time), reach estimates, and the seen / closed / tapped
- * events.
+ * turn on / turn off (one banner active at a time) and reach estimates.
  */
 @Service
 public class AppBannerService {
@@ -84,23 +83,6 @@ public class AppBannerService {
         .map(ActiveBannerData::from);
   }
 
-  /**
-   * Adds one to the active banner's seen, closed or tapped count. An event for a banner that is off
-   * is not counted (the phone gets the same 204); an unknown id is not found.
-   */
-  @Transactional
-  public void recordEvent(Long bannerId, BannerEventType event) {
-    int updated =
-        switch (event) {
-          case SEEN -> repository.incrementSeen(bannerId);
-          case DISMISSED -> repository.incrementDismissed(bannerId);
-          case CLICKED -> repository.incrementClicked(bannerId);
-        };
-    if (updated == 0 && !repository.existsById(bannerId)) {
-      throw new BannerNotFoundException(bannerId);
-    }
-  }
-
   static boolean inVersionRange(AppBannerEntity b, String version) {
     boolean hasMin = b.getMinVersion() != null;
     boolean hasMax = b.getMaxVersion() != null;
@@ -135,7 +117,7 @@ public class AppBannerService {
     AppBannerEntity banner = new AppBannerEntity();
     apply(banner, input);
     banner.setActive(false);
-    banner.setCreatedByAdminId(adminUserId);
+    banner.setCreatedBy(adminUserId);
     return toData(repository.save(banner));
   }
 
@@ -226,16 +208,13 @@ public class AppBannerService {
     if (startsAt != null && input.endsAt() != null && !input.endsAt().isAfter(startsAt)) {
       throw new InvalidBannerException("ends_at must be after starts_at");
     }
-    String buttonLabel = blankToNull(input.buttonLabel());
-    String buttonUrl = blankToNull(input.buttonUrl());
-    if (buttonUrl != null && buttonLabel == null) {
-      throw new InvalidBannerException("button_label is required when button_url is set");
-    }
+    // Only an UPDATE banner has a button (it opens the store page), so other kinds keep no text.
+    String buttonLabel =
+        input.kind() == BannerKind.UPDATE ? blankToNull(input.buttonLabel()) : null;
     banner.setKind(input.kind());
     banner.setTitle(input.title().trim());
     banner.setMessage(input.message().trim());
     banner.setButtonLabel(buttonLabel);
-    banner.setButtonUrl(buttonUrl);
     banner.setDismissible(input.dismissible() == null || input.dismissible());
     banner.setMinVersion(minVersion);
     banner.setMaxVersion(maxVersion);
