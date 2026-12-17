@@ -6,14 +6,17 @@ import lombok.RequiredArgsConstructor;
 import org.smalltech.hashtaglocal_backend.entity.Locality;
 import org.smalltech.hashtaglocal_backend.entity.QuizAttemptEntity;
 import org.smalltech.hashtaglocal_backend.entity.QuizEntity;
+import org.smalltech.hashtaglocal_backend.entity.UserEntity;
 import org.smalltech.hashtaglocal_backend.exception.DownstreamServiceException;
 import org.smalltech.hashtaglocal_backend.mapper.BulletinViewMapper;
+import org.smalltech.hashtaglocal_backend.model.KarmaTransactionType;
 import org.smalltech.hashtaglocal_backend.model.response.BulletinData;
 import org.smalltech.hashtaglocal_backend.model.response.QuizAttemptResultData;
 import org.smalltech.hashtaglocal_backend.repository.BulletinRepository;
 import org.smalltech.hashtaglocal_backend.repository.LocalityRepository;
 import org.smalltech.hashtaglocal_backend.repository.QuizAttemptRepository;
 import org.smalltech.hashtaglocal_backend.repository.QuizRepository;
+import org.smalltech.hashtaglocal_backend.repository.UserRepository;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -32,6 +35,8 @@ public class BulletinService {
   private final QuizRepository quizRepository;
   private final QuizAttemptRepository quizAttemptRepository;
   private final BulletinViewMapper bulletinViewMapper;
+  private final UserRepository userRepository;
+  private final KarmaService karmaService;
 
   /** Today's bulletin for a locality (by id or hashtag); empty when not generated yet. */
   @Transactional(readOnly = true)
@@ -79,12 +84,27 @@ public class BulletinService {
       throw new IllegalStateException("You have already attempted this quiz.");
     }
 
+    // A correct answer earns karma straight away (no admin approval). The unique (user, quiz)
+    // attempt above means this runs at most once per quiz, in the same transaction as the attempt.
+    int karmaAwarded = 0;
+    if (isCorrect) {
+      UserEntity user =
+          userRepository
+              .findById(userId)
+              .orElseThrow(
+                  () ->
+                      new DownstreamServiceException(
+                          HttpStatus.NOT_FOUND, "NOT_FOUND", "Unknown user: " + userId));
+      karmaAwarded = karmaService.awardEarnedKarma(user, KarmaTransactionType.QUIZ_CORRECT);
+    }
+
     return QuizAttemptResultData.builder()
         .quizId(quizId)
         .isCorrect(isCorrect)
         .selectedOptionIndex(selectedOptionIndex)
         .answerOptionIndex(quiz.getAnswerOptionIndex())
         .explanation(quiz.getExplanation())
+        .karmaAwarded(karmaAwarded)
         .build();
   }
 
