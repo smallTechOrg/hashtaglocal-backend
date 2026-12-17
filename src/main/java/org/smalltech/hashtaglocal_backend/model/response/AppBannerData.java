@@ -6,10 +6,9 @@ import org.smalltech.hashtaglocal_backend.entity.AppBannerEntity;
 import org.smalltech.hashtaglocal_backend.model.BannerKind;
 import org.smalltech.hashtaglocal_backend.model.BannerPlatform;
 import org.smalltech.hashtaglocal_backend.model.BannerState;
-import org.smalltech.hashtaglocal_backend.model.BannerStatus;
 
 /**
- * A banner as the admin API returns it (snake_case on the wire). {@code state} is the status
+ * A banner as the admin API returns it (snake_case on the wire). {@code state} is {@code active}
  * combined with the time window right now; the counts are app events (seen counts each phone once
  * per banner).
  */
@@ -26,8 +25,7 @@ public record AppBannerData(
     BannerPlatform platform,
     Instant startsAt,
     Instant endsAt,
-    int displayOrder,
-    BannerStatus status,
+    boolean isActive,
     BannerState state,
     long seenCount,
     long dismissedCount,
@@ -49,8 +47,7 @@ public record AppBannerData(
         b.getPlatform(),
         b.getStartsAt(),
         b.getEndsAt(),
-        b.getDisplayOrder(),
-        b.getStatus(),
+        b.isActive(),
         b.stateAt(now),
         b.getSeenCount(),
         b.getDismissedCount(),

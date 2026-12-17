@@ -2,14 +2,13 @@ package org.smalltech.hashtaglocal_backend.service;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.smalltech.hashtaglocal_backend.dto.AppVersionsResponse;
 import org.smalltech.hashtaglocal_backend.entity.AppBannerEntity;
 import org.smalltech.hashtaglocal_backend.model.BannerEventType;
 import org.smalltech.hashtaglocal_backend.model.BannerPlatform;
 import org.smalltech.hashtaglocal_backend.model.BannerState;
-import org.smalltech.hashtaglocal_backend.model.BannerStatus;
 import org.smalltech.hashtaglocal_backend.model.request.AppBannerInput;
 import org.smalltech.hashtaglocal_backend.model.response.ActiveBannerData;
 import org.smalltech.hashtaglocal_backend.model.response.AppBannerData;
@@ -22,7 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * In-app banners ({@code app_banners}): which ones a phone should show, the Ops Dashboard's CRUD,
- * publish / turn off / order, reach estimates, and the seen / closed / tapped events.
+ * turn on / turn off (one banner active at a time), reach estimates, and the seen / closed / tapped
+ * events.
  */
 @Service
 public class AppBannerService {
@@ -68,22 +68,26 @@ public class AppBannerService {
   // ---------------------------------------------------------------------------
 
   /**
-   * The banners a phone on {@code version} / {@code platform} should show now, the one to show
-   * first first. A banner with a version range is not shown when the version is unknown.
+   * The banner a phone on {@code version} / {@code platform} should show now: the active banner,
+   * when it is inside its time window and meant for this phone; otherwise none. A banner with a
+   * version range is not shown when the version is unknown.
    */
   @Transactional(readOnly = true)
-  public List<ActiveBannerData> active(String version, String platform) {
+  public Optional<ActiveBannerData> active(String version, String platform) {
     Instant now = clock.instant();
     String v = AppVersionUtil.sanitize(version);
-    return repository.findAllByStatusOrderByDisplayOrderAscIdAsc(BannerStatus.PUBLISHED).stream()
+    return repository
+        .findFirstByActiveTrue()
         .filter(b -> b.stateAt(now) == BannerState.LIVE)
         .filter(b -> b.getPlatform().includes(platform))
         .filter(b -> inVersionRange(b, v))
-        .map(ActiveBannerData::from)
-        .toList();
+        .map(ActiveBannerData::from);
   }
 
-  /** Adds one to the banner's seen, closed or tapped count. */
+  /**
+   * Adds one to the active banner's seen, closed or tapped count. An event for a banner that is off
+   * is not counted (the phone gets the same 204); an unknown id is not found.
+   */
   @Transactional
   public void recordEvent(Long bannerId, BannerEventType event) {
     int updated =
@@ -92,7 +96,7 @@ public class AppBannerService {
           case DISMISSED -> repository.incrementDismissed(bannerId);
           case CLICKED -> repository.incrementClicked(bannerId);
         };
-    if (updated == 0) {
+    if (updated == 0 && !repository.existsById(bannerId)) {
       throw new BannerNotFoundException(bannerId);
     }
   }
@@ -125,92 +129,59 @@ public class AppBannerService {
         .toList();
   }
 
-  /** Saves a new banner as a draft. */
+  /** Saves a new banner, turned off. */
   @Transactional
   public AppBannerData create(AppBannerInput input, Long adminUserId) {
     AppBannerEntity banner = new AppBannerEntity();
     apply(banner, input);
-    banner.setStatus(BannerStatus.DRAFT);
+    banner.setActive(false);
     banner.setCreatedByAdminId(adminUserId);
     return toData(repository.save(banner));
   }
 
-  /** Edits a draft, scheduled or live banner. An ended one can't be edited: copy it instead. */
+  /** Edits a banner, on or off. An active banner's change reaches phones at their next refresh. */
   @Transactional
   public AppBannerData update(Long id, AppBannerInput input) {
     AppBannerEntity banner = find(id);
-    if (banner.stateAt(clock.instant()) == BannerState.ENDED) {
-      throw new BannerStateException("This banner has ended and can't be edited");
-    }
     apply(banner, input);
     return toData(repository.save(banner));
   }
 
   /**
-   * Publishes a draft. With other banners live or scheduled, {@code showFirst} puts this one ahead
-   * of all of them; otherwise it goes after them. An empty starts_at becomes now.
+   * Makes this the one active banner: the banner active before it, if any, is turned off in the
+   * same transaction. An empty starts_at becomes now.
    */
   @Transactional
-  public AppBannerData publish(Long id, boolean showFirst) {
+  public AppBannerData activate(Long id) {
     AppBannerEntity banner = find(id);
-    if (banner.getStatus() != BannerStatus.DRAFT) {
-      throw new BannerStateException("Only a draft can be published");
-    }
     Instant now = clock.instant();
+    if (banner.getEndsAt() != null && !banner.getEndsAt().isAfter(now)) {
+      throw new InvalidBannerException("ends_at has already passed; change it first");
+    }
+    repository.deactivateAllExcept(id);
     if (banner.getStartsAt() == null) {
       banner.setStartsAt(now);
     }
-    if (banner.getEndsAt() != null && !banner.getEndsAt().isAfter(now)) {
-      throw new InvalidBannerException("ends_at has already passed");
-    }
-    List<AppBannerEntity> others =
-        repository.findAllByStatusOrderByDisplayOrderAscIdAsc(BannerStatus.PUBLISHED).stream()
-            .filter(b -> b.stateAt(now) != BannerState.ENDED)
-            .toList();
-    if (others.isEmpty()) {
-      banner.setDisplayOrder(0);
-    } else if (showFirst) {
-      banner.setDisplayOrder(others.get(0).getDisplayOrder() - 1);
-    } else {
-      banner.setDisplayOrder(others.get(others.size() - 1).getDisplayOrder() + 1);
-    }
-    banner.setStatus(BannerStatus.PUBLISHED);
+    banner.setActive(true);
     return toData(repository.save(banner));
   }
 
   /** Turns a banner off: the app stops showing it at its next refresh. */
   @Transactional
-  public AppBannerData end(Long id) {
+  public AppBannerData deactivate(Long id) {
     AppBannerEntity banner = find(id);
-    if (banner.getStatus() != BannerStatus.PUBLISHED) {
-      throw new BannerStateException("Only a published banner can be turned off");
-    }
-    banner.setStatus(BannerStatus.ENDED);
+    banner.setActive(false);
     return toData(repository.save(banner));
   }
 
-  /** Deletes a draft. Published banners are turned off instead, so their history stays. */
+  /** Deletes a banner that is off. The active one must be turned off first. */
   @Transactional
   public void delete(Long id) {
     AppBannerEntity banner = find(id);
-    if (banner.getStatus() != BannerStatus.DRAFT) {
-      throw new BannerStateException("Only a draft can be deleted; turn this one off instead");
+    if (banner.isActive()) {
+      throw new BannerStateException("Turn this banner off before deleting it");
     }
     repository.delete(banner);
-  }
-
-  /** Sets the order banners show in: the first id shows first. Ids not listed keep their order. */
-  @Transactional
-  public List<AppBannerData> reorder(List<Long> ids) {
-    List<AppBannerEntity> banners = new ArrayList<>();
-    for (Long id : ids) {
-      banners.add(find(id));
-    }
-    for (int i = 0; i < banners.size(); i++) {
-      banners.get(i).setDisplayOrder(i);
-    }
-    repository.saveAll(banners);
-    return list();
   }
 
   /**
@@ -248,9 +219,11 @@ public class AppBannerService {
         && AppVersionUtil.compare(minVersion, maxVersion) >= 0) {
       throw new InvalidBannerException("min_version must be older than max_version");
     }
-    if (input.startsAt() != null
-        && input.endsAt() != null
-        && !input.endsAt().isAfter(input.startsAt())) {
+    // An active banner keeps its start time when the edit leaves starts_at empty, so check ends_at
+    // against the start that will be saved, not only the one in the request.
+    boolean keepsStart = input.startsAt() == null && banner.isActive();
+    Instant startsAt = keepsStart ? banner.getStartsAt() : input.startsAt();
+    if (startsAt != null && input.endsAt() != null && !input.endsAt().isAfter(startsAt)) {
       throw new InvalidBannerException("ends_at must be after starts_at");
     }
     String buttonLabel = blankToNull(input.buttonLabel());
@@ -267,10 +240,7 @@ public class AppBannerService {
     banner.setMinVersion(minVersion);
     banner.setMaxVersion(maxVersion);
     banner.setPlatform(input.platform() == null ? BannerPlatform.ALL : input.platform());
-    // A published banner keeps its start time when the edit leaves starts_at empty.
-    if (input.startsAt() != null || banner.getStatus() != BannerStatus.PUBLISHED) {
-      banner.setStartsAt(input.startsAt());
-    }
+    banner.setStartsAt(startsAt);
     banner.setEndsAt(input.endsAt());
   }
 

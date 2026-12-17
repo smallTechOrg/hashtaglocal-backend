@@ -3,7 +3,6 @@ package org.smalltech.hashtaglocal_backend.controller;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.smalltech.hashtaglocal_backend.model.NewAPIResponse;
@@ -33,17 +32,17 @@ public class AppBannerController {
 
   @GetMapping("/active")
   @Operation(
-      summary = "Banners to show now",
+      summary = "The banner to show now",
       description =
-          "Live banners for this app version (e.g. 1.0.24) and platform (android / ios), the one to"
-              + " show first first. A banner limited to some versions is left out when version is"
-              + " missing.")
-  public ResponseEntity<NewAPIResponse<List<ActiveBannerData>>> active(
+          "The active banner when it is live for this app version (e.g. 1.0.24) and platform"
+              + " (android / ios); data is null when there is none. A banner limited to some"
+              + " versions is left out when version is missing.")
+  public ResponseEntity<NewAPIResponse<ActiveBannerData>> active(
       @RequestParam(required = false) String version,
       @RequestParam(required = false) String platform) {
     return ResponseEntity.ok(
-        NewAPIResponse.<List<ActiveBannerData>>builder()
-            .data(service.active(version, platform))
+        NewAPIResponse.<ActiveBannerData>builder()
+            .data(service.active(version, platform).orElse(null))
             .build());
   }
 

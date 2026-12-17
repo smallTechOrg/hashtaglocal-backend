@@ -19,7 +19,6 @@ import org.hibernate.annotations.UpdateTimestamp;
 import org.smalltech.hashtaglocal_backend.model.BannerKind;
 import org.smalltech.hashtaglocal_backend.model.BannerPlatform;
 import org.smalltech.hashtaglocal_backend.model.BannerState;
-import org.smalltech.hashtaglocal_backend.model.BannerStatus;
 
 /**
  * A message Ops shows at the top of the mobile app's main tabs, written from the Ops Dashboard
@@ -27,8 +26,8 @@ import org.smalltech.hashtaglocal_backend.model.BannerStatus;
  *
  * <p>Who sees it: phones on {@link #platform} whose app version is at least {@link #minVersion} and
  * older than {@link #maxVersion} (either may be empty). When: from {@link #startsAt} until {@link
- * #endsAt} (empty = until turned off). When several are live for a phone, the app shows the lowest
- * {@link #displayOrder} first.
+ * #endsAt} (empty = until turned off). Only the one banner with {@link #active} true is ever shown;
+ * a unique index in the database allows no second one.
  */
 @Entity
 @Table(name = "app_banners")
@@ -78,21 +77,17 @@ public class AppBannerEntity {
   @Column(nullable = false, length = 20)
   private BannerPlatform platform = BannerPlatform.ALL;
 
-  /** Null on a draft; set to the publish time when Ops publishes without one. */
+  /** Empty = from the moment it is turned on (set to that time). */
   @Column(name = "starts_at")
   private Instant startsAt;
 
   @Column(name = "ends_at")
   private Instant endsAt;
 
+  /** The one banner the app shows. Turning one on turns the others off. */
   @Builder.Default
-  @Column(name = "display_order", nullable = false)
-  private int displayOrder = 0;
-
-  @Builder.Default
-  @Enumerated(EnumType.STRING)
-  @Column(nullable = false, length = 20)
-  private BannerStatus status = BannerStatus.DRAFT;
+  @Column(name = "is_active", nullable = false)
+  private boolean active = false;
 
   @Column(name = "created_by_admin_id")
   private Long createdByAdminId;
@@ -120,20 +115,17 @@ public class AppBannerEntity {
   @Column(name = "updated_at", nullable = false)
   private LocalDateTime updatedAt;
 
-  /** DRAFT / SCHEDULED / LIVE / ENDED at {@code now}. */
+  /** OFF / SCHEDULED / LIVE / ENDED at {@code now}. */
   public BannerState stateAt(Instant now) {
-    return switch (status) {
-      case DRAFT -> BannerState.DRAFT;
-      case ENDED -> BannerState.ENDED;
-      case PUBLISHED -> {
-        if (endsAt != null && !now.isBefore(endsAt)) {
-          yield BannerState.ENDED;
-        }
-        if (startsAt != null && now.isBefore(startsAt)) {
-          yield BannerState.SCHEDULED;
-        }
-        yield BannerState.LIVE;
-      }
-    };
+    if (!active) {
+      return BannerState.OFF;
+    }
+    if (endsAt != null && !now.isBefore(endsAt)) {
+      return BannerState.ENDED;
+    }
+    if (startsAt != null && now.isBefore(startsAt)) {
+      return BannerState.SCHEDULED;
+    }
+    return BannerState.LIVE;
   }
 }

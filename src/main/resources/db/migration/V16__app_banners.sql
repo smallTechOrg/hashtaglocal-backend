@@ -17,8 +17,9 @@ CREATE TABLE IF NOT EXISTS app_banners (
     platform            VARCHAR(20)  NOT NULL DEFAULT 'ALL',
     starts_at           TIMESTAMP(6) WITH TIME ZONE,
     ends_at             TIMESTAMP(6) WITH TIME ZONE,
-    display_order       INTEGER      NOT NULL DEFAULT 0,
-    status              VARCHAR(20)  NOT NULL DEFAULT 'DRAFT',
+    -- Only one banner can be active at a time (see the unique index below). The app shows the
+    -- active banner while now is between starts_at and ends_at.
+    is_active           BOOLEAN      NOT NULL DEFAULT false,
     created_by_admin_id BIGINT,
     -- Running totals from the app: phones that saw it (the app reports once per phone), closes and
     -- button taps (each one counts).
@@ -37,9 +38,6 @@ ALTER TABLE app_banners DROP CONSTRAINT IF EXISTS app_banners_platform_check;
 ALTER TABLE app_banners ADD CONSTRAINT app_banners_platform_check
     CHECK (platform IN ('ALL', 'ANDROID', 'IOS'));
 
-ALTER TABLE app_banners DROP CONSTRAINT IF EXISTS app_banners_status_check;
-ALTER TABLE app_banners ADD CONSTRAINT app_banners_status_check
-    CHECK (status IN ('DRAFT', 'PUBLISHED', 'ENDED'));
-
--- The app asks for the published banners on every launch.
-CREATE INDEX IF NOT EXISTS idx_app_banners_status_starts ON app_banners (status, starts_at);
+-- At most one row can have is_active = true, even when two admins turn banners on at once.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_app_banners_one_active ON app_banners (is_active)
+    WHERE is_active;

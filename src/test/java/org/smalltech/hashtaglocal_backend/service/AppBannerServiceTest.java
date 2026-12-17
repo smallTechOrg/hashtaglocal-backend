@@ -1,10 +1,13 @@
 package org.smalltech.hashtaglocal_backend.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -15,15 +18,14 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.smalltech.hashtaglocal_backend.dto.AppVersionsResponse;
 import org.smalltech.hashtaglocal_backend.entity.AppBannerEntity;
 import org.smalltech.hashtaglocal_backend.model.BannerEventType;
 import org.smalltech.hashtaglocal_backend.model.BannerKind;
 import org.smalltech.hashtaglocal_backend.model.BannerPlatform;
 import org.smalltech.hashtaglocal_backend.model.BannerState;
-import org.smalltech.hashtaglocal_backend.model.BannerStatus;
 import org.smalltech.hashtaglocal_backend.model.request.AppBannerInput;
-import org.smalltech.hashtaglocal_backend.model.response.ActiveBannerData;
 import org.smalltech.hashtaglocal_backend.repository.AppBannerRepository;
 
 class AppBannerServiceTest {
@@ -42,116 +44,141 @@ class AppBannerServiceTest {
     when(repository.save(any())).thenAnswer(i -> i.getArgument(0));
   }
 
-  private static AppBannerEntity.AppBannerEntityBuilder published(long id) {
+  private static AppBannerEntity.AppBannerEntityBuilder active(long id) {
     return AppBannerEntity.builder()
         .id(id)
         .kind(BannerKind.INFO)
         .title("t" + id)
         .message("m")
-        .status(BannerStatus.PUBLISHED)
+        .active(true)
         .startsAt(NOW.minusSeconds(60));
   }
 
-  private void givenPublished(AppBannerEntity... banners) {
-    when(repository.findAllByStatusOrderByDisplayOrderAscIdAsc(BannerStatus.PUBLISHED))
-        .thenReturn(List.of(banners));
+  private void givenActive(AppBannerEntity banner) {
+    when(repository.findFirstByActiveTrue()).thenReturn(Optional.ofNullable(banner));
   }
 
-  private static List<Long> ids(List<ActiveBannerData> banners) {
-    return banners.stream().map(ActiveBannerData::id).toList();
+  private Long shown(String version, String platform) {
+    return service.active(version, platform).map(b -> b.id()).orElse(null);
   }
 
   // ---- active ----
 
   @Test
-  void activeShowsOnlyBannersInsideTheirTimeWindow() {
-    givenPublished(
-        published(1).build(),
-        published(2).startsAt(NOW.plusSeconds(60)).build(), // scheduled
-        published(3).endsAt(NOW).build(), // just ended
-        published(4).endsAt(NOW.plusSeconds(60)).build());
+  void activeShowsTheActiveBannerOnlyInsideItsTimeWindow() {
+    givenActive(active(1).build());
+    assertEquals(1L, shown("1.0.24", "android"));
 
-    assertEquals(List.of(1L, 4L), ids(service.active("1.0.24", "android")));
+    givenActive(active(2).startsAt(NOW.plusSeconds(60)).build()); // scheduled
+    assertEquals(null, shown("1.0.24", "android"));
+
+    givenActive(active(3).endsAt(NOW).build()); // just ended
+    assertEquals(null, shown("1.0.24", "android"));
   }
 
   @Test
-  void activeKeepsTheRepositoryOrder() {
-    givenPublished(published(5).displayOrder(-1).build(), published(2).displayOrder(0).build());
+  void activeShowsNothingWhenNoBannerIsActive() {
+    givenActive(null);
 
-    assertEquals(List.of(5L, 2L), ids(service.active("1.0.24", "ios")));
+    assertEquals(null, shown("1.0.24", "android"));
   }
 
   @Test
   void activeFiltersByPlatform() {
-    givenPublished(
-        published(1).platform(BannerPlatform.ANDROID).build(),
-        published(2).platform(BannerPlatform.IOS).build(),
-        published(3).platform(BannerPlatform.ALL).build());
+    givenActive(active(1).platform(BannerPlatform.ANDROID).build());
+    assertEquals(1L, shown("1.0.24", "ANDROID"));
+    assertEquals(null, shown("1.0.24", "ios"));
+    assertEquals(null, shown("1.0.24", null));
 
-    assertEquals(List.of(1L, 3L), ids(service.active("1.0.24", "ANDROID")));
-    assertEquals(List.of(3L), ids(service.active("1.0.24", null)));
+    givenActive(active(3).platform(BannerPlatform.ALL).build());
+    assertEquals(3L, shown("1.0.24", null));
   }
 
   @Test
   void activeMaxVersionIsExclusiveAndMinVersionInclusive() {
-    givenPublished(
-        published(1).maxVersion("1.0.24").build(), published(2).minVersion("1.0.10").build());
-
-    assertEquals(List.of(1L, 2L), ids(service.active("1.0.12", "android")));
-    assertEquals(List.of(2L), ids(service.active("1.0.24", "android")));
-    assertEquals(List.of(1L), ids(service.active("1.0.9", "android")));
+    givenActive(active(1).maxVersion("1.0.24").build());
+    assertEquals(1L, shown("1.0.12", "android"));
+    assertEquals(null, shown("1.0.24", "android"));
     // 1.0.100 is newer than 1.0.24, not older (numeric, not text, comparison).
-    assertEquals(List.of(2L), ids(service.active("1.0.100", "android")));
+    assertEquals(null, shown("1.0.100", "android"));
+
+    givenActive(active(2).minVersion("1.0.10").build());
+    assertEquals(2L, shown("1.0.10", "android"));
+    assertEquals(null, shown("1.0.9", "android"));
   }
 
   @Test
-  void activeLeavesOutVersionLimitedBannersWhenVersionIsUnknown() {
-    givenPublished(published(1).maxVersion("1.0.24").build(), published(2).build());
+  void activeLeavesOutAVersionLimitedBannerWhenVersionIsUnknown() {
+    givenActive(active(1).maxVersion("1.0.24").build());
+    assertEquals(null, shown(null, "android"));
+    assertEquals(null, shown("  ", "android"));
 
-    assertEquals(List.of(2L), ids(service.active(null, "android")));
-    assertEquals(List.of(2L), ids(service.active("  ", "android")));
+    givenActive(active(2).build());
+    assertEquals(2L, shown(null, "android"));
   }
 
-  // ---- publish ----
+  // ---- activate / deactivate / delete ----
 
   @Test
-  void publishFirstGoesAheadOfOtherBanners() {
-    AppBannerEntity draft = draft(9);
-    givenPublished(published(1).displayOrder(0).build(), published(2).displayOrder(1).build());
+  void activateTurnsOffTheOtherBannersFirstAndStartsNow() {
+    AppBannerEntity off = off(9);
 
-    assertEquals(-1, service.publish(9L, true).displayOrder());
-    assertEquals(BannerStatus.PUBLISHED, draft.getStatus());
-    assertEquals(NOW, draft.getStartsAt());
-  }
+    var data = service.activate(9L);
 
-  @Test
-  void publishAfterGoesBehindOtherBanners() {
-    draft(9);
-    givenPublished(published(1).displayOrder(0).build(), published(2).displayOrder(3).build());
-
-    assertEquals(4, service.publish(9L, false).displayOrder());
+    InOrder order = inOrder(repository);
+    order.verify(repository).deactivateAllExcept(9L);
+    order.verify(repository).save(off);
+    assertTrue(off.isActive());
+    assertEquals(NOW, off.getStartsAt());
+    assertEquals(BannerState.LIVE, data.state());
   }
 
   @Test
-  void publishIgnoresEndedBannersWhenOrdering() {
-    draft(9);
-    givenPublished(published(1).displayOrder(7).endsAt(NOW.minusSeconds(1)).build());
+  void activateKeepsAFutureStart() {
+    AppBannerEntity off = off(9);
+    off.setStartsAt(NOW.plusSeconds(3600));
 
-    assertEquals(0, service.publish(9L, false).displayOrder());
+    assertEquals(BannerState.SCHEDULED, service.activate(9L).state());
   }
 
   @Test
-  void publishRejectsAnAlreadyPublishedBanner() {
-    when(repository.findById(1L)).thenReturn(Optional.of(published(1).build()));
+  void activateRejectsABannerWhoseEndHasPassed() {
+    off(9).setEndsAt(NOW.minusSeconds(1));
 
-    assertThrows(AppBannerService.BannerStateException.class, () -> service.publish(1L, false));
+    assertThrows(AppBannerService.InvalidBannerException.class, () -> service.activate(9L));
+    verify(repository, never()).deactivateAllExcept(any());
   }
 
-  private AppBannerEntity draft(long id) {
-    AppBannerEntity draft =
+  @Test
+  void deactivateTurnsTheBannerOff() {
+    AppBannerEntity b = active(4).build();
+    when(repository.findById(4L)).thenReturn(Optional.of(b));
+
+    assertEquals(BannerState.OFF, service.deactivate(4L).state());
+    assertFalse(b.isActive());
+  }
+
+  @Test
+  void deleteRefusesTheActiveBanner() {
+    when(repository.findById(4L)).thenReturn(Optional.of(active(4).build()));
+
+    assertThrows(AppBannerService.BannerStateException.class, () -> service.delete(4L));
+  }
+
+  @Test
+  void deleteRemovesABannerThatIsOff() {
+    AppBannerEntity b = off(9);
+
+    service.delete(9L);
+
+    verify(repository).delete(b);
+  }
+
+  private AppBannerEntity off(long id) {
+    AppBannerEntity banner =
         AppBannerEntity.builder().id(id).kind(BannerKind.UPDATE).title("t").message("m").build();
-    when(repository.findById(id)).thenReturn(Optional.of(draft));
-    return draft;
+    when(repository.findById(id)).thenReturn(Optional.of(banner));
+    return banner;
   }
 
   // ---- create / state ----
@@ -166,14 +193,15 @@ class AppBannerServiceTest {
   }
 
   @Test
-  void createSavesADismissibleDraftForAllPlatformsByDefault() {
+  void createSavesADismissibleBannerTurnedOffForAllPlatformsByDefault() {
     AppBannerInput input =
         new AppBannerInput(
             BannerKind.INFO, " Hi ", "Soon", "", "", null, "", null, null, null, null);
 
     var data = service.create(input, 1L);
 
-    assertEquals(BannerState.DRAFT, data.state());
+    assertEquals(BannerState.OFF, data.state());
+    assertFalse(data.isActive());
     assertTrue(data.dismissible());
     assertEquals(BannerPlatform.ALL, data.platform());
     assertEquals("Hi", data.title());
@@ -232,8 +260,67 @@ class AppBannerServiceTest {
   }
 
   @Test
+  void recordEventForABannerThatIsOffIsIgnoredNotNotFound() {
+    // The counter queries only match the active banner, so nothing is updated.
+    when(repository.incrementClicked(8L)).thenReturn(0);
+    when(repository.existsById(8L)).thenReturn(true);
+
+    service.recordEvent(8L, BannerEventType.CLICKED);
+
+    verify(repository).incrementClicked(8L);
+  }
+
+  // ---- update ----
+
+  @Test
+  void updateRejectsAnEndBeforeTheStartAnActiveBannerKeeps() {
+    AppBannerEntity scheduled = active(6).startsAt(NOW.plusSeconds(3600)).build();
+    when(repository.findById(6L)).thenReturn(Optional.of(scheduled));
+    AppBannerInput endOnly =
+        new AppBannerInput(
+            BannerKind.INFO,
+            "t",
+            "m",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            NOW.plusSeconds(1800));
+
+    assertThrows(AppBannerService.InvalidBannerException.class, () -> service.update(6L, endOnly));
+  }
+
+  @Test
+  void updateKeepsTheActiveBannersStartWhenStartsAtIsEmpty() {
+    Instant start = NOW.plusSeconds(3600);
+    AppBannerEntity scheduled = active(6).startsAt(start).build();
+    when(repository.findById(6L)).thenReturn(Optional.of(scheduled));
+    AppBannerInput endOnly =
+        new AppBannerInput(
+            BannerKind.INFO,
+            "t",
+            "m",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            NOW.plusSeconds(7200));
+
+    var data = service.update(6L, endOnly);
+
+    assertEquals(start, data.startsAt());
+    assertEquals(NOW.plusSeconds(7200), data.endsAt());
+  }
+
+  @Test
   void listShowsTheStoredCounts() {
-    AppBannerEntity b = published(1).seenCount(40).dismissedCount(5).clickedCount(12).build();
+    AppBannerEntity b = active(1).seenCount(40).dismissedCount(5).clickedCount(12).build();
     when(repository.findAllByOrderByIdDesc()).thenReturn(List.of(b));
 
     var data = service.list().get(0);

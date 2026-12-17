@@ -9,14 +9,13 @@ import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.smalltech.hashtaglocal_backend.model.BannerPlatform;
 import org.smalltech.hashtaglocal_backend.model.request.AppBannerInput;
-import org.smalltech.hashtaglocal_backend.model.request.AppBannerOrderRequest;
-import org.smalltech.hashtaglocal_backend.model.request.AppBannerPublishRequest;
 import org.smalltech.hashtaglocal_backend.model.response.AppBannerData;
 import org.smalltech.hashtaglocal_backend.model.response.BannerReachData;
 import org.smalltech.hashtaglocal_backend.service.AppBannerService;
 import org.smalltech.hashtaglocal_backend.service.AppBannerService.BannerNotFoundException;
 import org.smalltech.hashtaglocal_backend.service.AppBannerService.BannerStateException;
 import org.smalltech.hashtaglocal_backend.service.AppBannerService.InvalidBannerException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -36,11 +35,12 @@ import org.springframework.web.bind.annotation.RestController;
  * /admin/**}, so SecurityConfig restricts them to ROLE_ADMIN.
  *
  * <p>Bodies are plain JSON (no {@code data} wrapper), snake_case like the rest of the API. Errors
- * are {@code {"message": …}}: 400 invalid banner, 404 unknown banner, 409 not allowed in its state.
+ * are {@code {"message": …}}: 400 invalid banner, 404 unknown banner, 409 not allowed in its state
+ * (deleting the active banner, or two banners turned on at the same moment).
  */
 @RestController
 @RequestMapping("/admin/banners")
-@Tag(name = "Admin — Banners", description = "Write, publish and turn off in-app banners.")
+@Tag(name = "Admin — Banners", description = "Write in-app banners and turn one on.")
 @SecurityRequirement(name = "bearerAuth")
 @RequiredArgsConstructor
 public class AppBannerAdminController {
@@ -54,49 +54,39 @@ public class AppBannerAdminController {
   }
 
   @PostMapping
-  @Operation(summary = "Save a new banner as a draft")
+  @Operation(summary = "Save a new banner, turned off")
   public ResponseEntity<AppBannerData> create(
       @Valid @RequestBody AppBannerInput input, @AuthenticationPrincipal Long adminUserId) {
     return ResponseEntity.status(HttpStatus.CREATED).body(service.create(input, adminUserId));
   }
 
   @PutMapping("/{id}")
-  @Operation(summary = "Edit a banner", description = "409 when it has ended.")
+  @Operation(summary = "Edit a banner")
   public AppBannerData update(@PathVariable Long id, @Valid @RequestBody AppBannerInput input) {
     return service.update(id, input);
   }
 
   @DeleteMapping("/{id}")
-  @Operation(summary = "Delete a draft", description = "409 for a published banner.")
+  @Operation(summary = "Delete a banner", description = "409 for the active banner.")
   public ResponseEntity<Void> delete(@PathVariable Long id) {
     service.delete(id);
     return ResponseEntity.noContent().build();
   }
 
-  @PostMapping("/{id}/publish")
+  @PostMapping("/{id}/activate")
   @Operation(
-      summary = "Publish a draft",
+      summary = "Make this the active banner",
       description =
-          "show_first true puts it ahead of the other live and scheduled banners; otherwise it"
-              + " goes after them. An empty starts_at becomes now.")
-  public AppBannerData publish(
-      @PathVariable Long id, @RequestBody(required = false) AppBannerPublishRequest request) {
-    boolean showFirst = request != null && Boolean.TRUE.equals(request.showFirst());
-    return service.publish(id, showFirst);
+          "Only one banner is active at a time: the one active before is turned off. An empty"
+              + " starts_at becomes now.")
+  public AppBannerData activate(@PathVariable Long id) {
+    return service.activate(id);
   }
 
-  @PostMapping("/{id}/end")
+  @PostMapping("/{id}/deactivate")
   @Operation(summary = "Turn a banner off", description = "The app stops showing it.")
-  public AppBannerData end(@PathVariable Long id) {
-    return service.end(id);
-  }
-
-  @PutMapping("/order")
-  @Operation(
-      summary = "Set the order banners show in",
-      description = "ids: the banner to show first first. Returns the whole list.")
-  public List<AppBannerData> reorder(@Valid @RequestBody AppBannerOrderRequest request) {
-    return service.reorder(request.ids());
+  public AppBannerData deactivate(@PathVariable Long id) {
+    return service.deactivate(id);
   }
 
   @GetMapping("/reach")
@@ -125,6 +115,12 @@ public class AppBannerAdminController {
   @ExceptionHandler(BannerStateException.class)
   ResponseEntity<Map<String, String>> state(BannerStateException e) {
     return message(HttpStatus.CONFLICT, e.getMessage());
+  }
+
+  /** Two banners turned on at the same moment: the one-active unique index refused the second. */
+  @ExceptionHandler(DataIntegrityViolationException.class)
+  ResponseEntity<Map<String, String>> conflict(DataIntegrityViolationException e) {
+    return message(HttpStatus.CONFLICT, "Another banner was turned on at the same time; try again");
   }
 
   private static ResponseEntity<Map<String, String>> message(HttpStatus status, String text) {
