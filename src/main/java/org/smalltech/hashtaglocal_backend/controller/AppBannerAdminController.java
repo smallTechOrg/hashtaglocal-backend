@@ -92,12 +92,22 @@ public class AppBannerAdminController {
   @GetMapping("/reach")
   @Operation(
       summary = "How many users a banner would reach",
-      description = "From the app version and platform each user's phone last reported.")
+      description =
+          "From the app version and platform each user's phone last reported. platform is ALL,"
+              + " ANDROID or IOS, in any case (empty = ALL).")
   public BannerReachData reach(
       @RequestParam(name = "min_version", required = false) String minVersion,
       @RequestParam(name = "max_version", required = false) String maxVersion,
-      @RequestParam(required = false) BannerPlatform platform) {
-    return service.reach(minVersion, maxVersion, platform);
+      @RequestParam(required = false) String platform) {
+    // Read as text, not as the enum: Spring's enum conversion is case-sensitive, so "android"
+    // was a 400, while /api/v1/banners/active takes any case.
+    BannerPlatform parsed;
+    try {
+      parsed = BannerPlatform.parse(platform);
+    } catch (IllegalArgumentException e) {
+      throw new InvalidBannerException(e.getMessage());
+    }
+    return service.reach(minVersion, maxVersion, parsed);
   }
 
   // ---------------------------------------------------------------------------
