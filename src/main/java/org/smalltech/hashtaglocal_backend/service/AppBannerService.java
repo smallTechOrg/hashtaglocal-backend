@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.Optional;
 import org.smalltech.hashtaglocal_backend.dto.AppVersionsResponse;
 import org.smalltech.hashtaglocal_backend.entity.AppBannerEntity;
-import org.smalltech.hashtaglocal_backend.model.BannerKind;
 import org.smalltech.hashtaglocal_backend.model.BannerPlatform;
 import org.smalltech.hashtaglocal_backend.model.BannerState;
 import org.smalltech.hashtaglocal_backend.model.request.AppBannerInput;
@@ -208,12 +207,13 @@ public class AppBannerService {
     if (startsAt != null && input.endsAt() != null && !input.endsAt().isAfter(startsAt)) {
       throw new InvalidBannerException("ends_at must be after starts_at");
     }
-    // Only an UPDATE banner has a button (it opens the store page), so other kinds keep no text.
-    String buttonLabel =
-        input.kind() == BannerKind.UPDATE ? blankToNull(input.buttonLabel()) : null;
+    // The button opens the store page; its text is kept only when the button is on.
+    boolean showUpdateButton = Boolean.TRUE.equals(input.showUpdateButton());
+    String buttonLabel = showUpdateButton ? blankToNull(input.buttonLabel()) : null;
     banner.setKind(input.kind());
     banner.setTitle(input.title().trim());
     banner.setMessage(input.message().trim());
+    banner.setShowUpdateButton(showUpdateButton);
     banner.setButtonLabel(buttonLabel);
     banner.setDismissible(input.dismissible() == null || input.dismissible());
     banner.setMinVersion(minVersion);

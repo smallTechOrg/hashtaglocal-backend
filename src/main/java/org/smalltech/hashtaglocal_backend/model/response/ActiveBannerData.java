@@ -9,6 +9,7 @@ public record ActiveBannerData(
     BannerKind kind,
     String title,
     String message,
+    boolean showUpdateButton,
     String buttonLabel,
     boolean dismissible) {
 
@@ -18,6 +19,7 @@ public record ActiveBannerData(
         b.getKind(),
         b.getTitle(),
         b.getMessage(),
+        b.isShowUpdateButton(),
         b.getButtonLabel(),
         b.isDismissible());
   }

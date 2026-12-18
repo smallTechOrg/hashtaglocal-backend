@@ -51,10 +51,12 @@ public class AppBannerEntity {
   @Column(nullable = false, length = 300)
   private String message;
 
-  /**
-   * Text of the button on an UPDATE banner (empty = "Update now"). The button opens the app's store
-   * page. Other kinds have no button, so this is empty for them.
-   */
+  /** True = the banner shows an Update button, which opens the app's store page. */
+  @Builder.Default
+  @Column(name = "show_update_button", nullable = false)
+  private boolean showUpdateButton = false;
+
+  /** Text of the Update button (empty = "Update now"). Empty when the button is off. */
   @Column(name = "button_label", length = 30)
   private String buttonLabel;
 

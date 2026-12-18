@@ -8,7 +8,9 @@ CREATE TABLE IF NOT EXISTS app_banners (
     kind                VARCHAR(20)  NOT NULL,
     title               VARCHAR(80)  NOT NULL,
     message             VARCHAR(300) NOT NULL,
-    -- Text of the button on an UPDATE banner (empty = "Update now"); it opens the store page.
+    -- Whether the banner shows an Update button (it opens the store page), and its text
+    -- (empty = "Update now").
+    show_update_button  BOOLEAN      NOT NULL DEFAULT false,
     button_label        VARCHAR(30),
     dismissible         BOOLEAN      NOT NULL DEFAULT true,
     min_version         VARCHAR(50),

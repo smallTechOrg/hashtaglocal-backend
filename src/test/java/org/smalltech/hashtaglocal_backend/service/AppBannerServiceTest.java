@@ -186,7 +186,7 @@ class AppBannerServiceTest {
   void createRejectsAnUpsideDownVersionRange() {
     AppBannerInput input =
         new AppBannerInput(
-            BannerKind.UPDATE, "t", "m", null, null, "1.0.24", "1.0.10", null, null, null);
+            BannerKind.UPDATE, "t", "m", null, null, null, "1.0.24", "1.0.10", null, null, null);
 
     assertThrows(AppBannerService.InvalidBannerException.class, () -> service.create(input, 1L));
   }
@@ -194,7 +194,8 @@ class AppBannerServiceTest {
   @Test
   void createSavesADismissibleBannerTurnedOffForAllPlatformsByDefault() {
     AppBannerInput input =
-        new AppBannerInput(BannerKind.INFO, " Hi ", "Soon", "", null, "", null, null, null, null);
+        new AppBannerInput(
+            BannerKind.INFO, " Hi ", "Soon", null, "", null, "", null, null, null, null);
 
     var data = service.create(input, 1L);
 
@@ -208,20 +209,22 @@ class AppBannerServiceTest {
   }
 
   @Test
-  void createKeepsButtonTextOnlyOnAnUpdateBanner() {
-    var update =
+  void createKeepsButtonTextOnlyWhenTheUpdateButtonIsOn() {
+    var on =
         service.create(
             new AppBannerInput(
-                BannerKind.UPDATE, "t", "m", "Get it", null, null, null, null, null, null),
+                BannerKind.INFO, "t", "m", true, "Get it", null, null, null, null, null, null),
             1L);
-    var info =
+    var off =
         service.create(
             new AppBannerInput(
-                BannerKind.INFO, "t", "m", "Get it", null, null, null, null, null, null),
+                BannerKind.UPDATE, "t", "m", false, "Get it", null, null, null, null, null, null),
             1L);
 
-    assertEquals("Get it", update.buttonLabel());
-    assertEquals(null, info.buttonLabel());
+    assertTrue(on.showUpdateButton());
+    assertEquals("Get it", on.buttonLabel());
+    assertFalse(off.showUpdateButton());
+    assertEquals(null, off.buttonLabel());
   }
 
   // ---- reach ----
@@ -258,7 +261,17 @@ class AppBannerServiceTest {
     when(repository.findById(6L)).thenReturn(Optional.of(scheduled));
     AppBannerInput endOnly =
         new AppBannerInput(
-            BannerKind.INFO, "t", "m", null, null, null, null, null, null, NOW.plusSeconds(1800));
+            BannerKind.INFO,
+            "t",
+            "m",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            NOW.plusSeconds(1800));
 
     assertThrows(AppBannerService.InvalidBannerException.class, () -> service.update(6L, endOnly));
   }
@@ -270,7 +283,17 @@ class AppBannerServiceTest {
     when(repository.findById(6L)).thenReturn(Optional.of(scheduled));
     AppBannerInput endOnly =
         new AppBannerInput(
-            BannerKind.INFO, "t", "m", null, null, null, null, null, null, NOW.plusSeconds(7200));
+            BannerKind.INFO,
+            "t",
+            "m",
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            NOW.plusSeconds(7200));
 
     var data = service.update(6L, endOnly);
 
