@@ -7,7 +7,7 @@ package org.smalltech.hashtaglocal_backend.model;
 public enum BannerState {
   /** Not active: the app does not show it. */
   OFF,
-  /** Active, but starts_at is still ahead. */
+  /** Waiting for starts_at; the active banner, if any, keeps showing until then. */
   SCHEDULED,
   /** Active and inside its time window: the app shows it. */
   LIVE,

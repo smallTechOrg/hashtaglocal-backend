@@ -90,6 +90,14 @@ public class AppBannerEntity {
   @Column(name = "is_active", nullable = false)
   private boolean active = false;
 
+  /**
+   * Waiting for its starts_at while another banner stays active. At that time it takes over (turns
+   * active, this goes false). At most one banner waits at a time.
+   */
+  @Builder.Default
+  @Column(name = "is_scheduled", nullable = false)
+  private boolean scheduled = false;
+
   @Column(name = "created_by")
   private Long createdBy;
 
@@ -103,6 +111,9 @@ public class AppBannerEntity {
 
   /** OFF / SCHEDULED / LIVE / ENDED at {@code now}. */
   public BannerState stateAt(Instant now) {
+    if (scheduled) {
+      return BannerState.SCHEDULED;
+    }
     if (!active) {
       return BannerState.OFF;
     }

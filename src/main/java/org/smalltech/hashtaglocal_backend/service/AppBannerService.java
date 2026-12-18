@@ -20,7 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * In-app banners ({@code app_banners}): which ones a phone should show, the Ops Dashboard's CRUD,
- * turn on / turn off (one banner active at a time) and reach estimates.
+ * turn on / turn off (one banner active at a time, one more may wait for its start time) and reach
+ * estimates.
  */
 @Service
 public class AppBannerService {
@@ -70,9 +71,10 @@ public class AppBannerService {
    * when it is inside its time window and meant for this phone; otherwise none. A banner with a
    * version range is not shown when the version is unknown.
    */
-  @Transactional(readOnly = true)
+  @Transactional
   public Optional<ActiveBannerData> active(String version, String platform) {
     Instant now = clock.instant();
+    promoteDueBanner(now);
     String v = AppVersionUtil.sanitize(version);
     return repository
         .findFirstByActiveTrue()
@@ -101,10 +103,11 @@ public class AppBannerService {
   // Ops
   // ---------------------------------------------------------------------------
 
-  /** Every banner, newest first, with its state now and its seen / closed / tapped counts. */
-  @Transactional(readOnly = true)
+  /** Every banner, newest first, with its state now. */
+  @Transactional
   public List<AppBannerData> list() {
     Instant now = clock.instant();
+    promoteDueBanner(now);
     return repository.findAllByOrderByIdDesc().stream()
         .map(b -> AppBannerData.from(b, now))
         .toList();
@@ -129,8 +132,10 @@ public class AppBannerService {
   }
 
   /**
-   * Makes this the one active banner: the banner active before it, if any, is turned off in the
-   * same transaction. An empty starts_at becomes now.
+   * Turns a banner on. With no start time, or one that has passed, it becomes the one active banner
+   * now: the banner active before it, if any, is turned off in the same transaction (an empty
+   * starts_at becomes now). With a start time ahead, it waits instead and the active banner keeps
+   * showing until then; a banner already waiting is replaced.
    */
   @Transactional
   public AppBannerData activate(Long id) {
@@ -139,19 +144,26 @@ public class AppBannerService {
     if (banner.getEndsAt() != null && !banner.getEndsAt().isAfter(now)) {
       throw new InvalidBannerException("ends_at has already passed; change it first");
     }
+    if (banner.getStartsAt() != null && banner.getStartsAt().isAfter(now)) {
+      repository.unscheduleAllExcept(id);
+      banner.setScheduled(true);
+      return toData(repository.save(banner));
+    }
     repository.deactivateAllExcept(id);
     if (banner.getStartsAt() == null) {
       banner.setStartsAt(now);
     }
+    banner.setScheduled(false);
     banner.setActive(true);
     return toData(repository.save(banner));
   }
 
-  /** Turns a banner off: the app stops showing it at its next refresh. */
+  /** Turns a banner off (or cancels it while it waits): the app stops showing it. */
   @Transactional
   public AppBannerData deactivate(Long id) {
     AppBannerEntity banner = find(id);
     banner.setActive(false);
+    banner.setScheduled(false);
     return toData(repository.save(banner));
   }
 
@@ -188,6 +200,29 @@ public class AppBannerService {
 
   // ---------------------------------------------------------------------------
 
+  /**
+   * When the waiting banner's start time has come, it takes over: the active banner is turned off
+   * and it turns active. One that is already past its end is just dropped. Done when a phone or Ops
+   * asks, so no background job is needed.
+   */
+  private void promoteDueBanner(Instant now) {
+    repository
+        .findFirstByScheduledTrue()
+        .filter(b -> b.getStartsAt() == null || !b.getStartsAt().isAfter(now))
+        .ifPresent(
+            b -> {
+              if (b.getEndsAt() != null && !b.getEndsAt().isAfter(now)) {
+                b.setScheduled(false);
+                repository.save(b);
+                return;
+              }
+              repository.deactivateAllExcept(b.getId());
+              b.setScheduled(false);
+              b.setActive(true);
+              repository.save(b);
+            });
+  }
+
   private AppBannerEntity find(Long id) {
     return repository.findById(id).orElseThrow(() -> new BannerNotFoundException(id));
   }
@@ -200,9 +235,10 @@ public class AppBannerService {
         && AppVersionUtil.compare(minVersion, maxVersion) >= 0) {
       throw new InvalidBannerException("min_version must be older than max_version");
     }
-    // An active banner keeps its start time when the edit leaves starts_at empty, so check ends_at
+    // An active or waiting banner keeps its start time when the edit leaves starts_at empty, so
+    // check ends_at
     // against the start that will be saved, not only the one in the request.
-    boolean keepsStart = input.startsAt() == null && banner.isActive();
+    boolean keepsStart = input.startsAt() == null && (banner.isActive() || banner.isScheduled());
     Instant startsAt = keepsStart ? banner.getStartsAt() : input.startsAt();
     if (startsAt != null && input.endsAt() != null && !input.endsAt().isAfter(startsAt)) {
       throw new InvalidBannerException("ends_at must be after starts_at");

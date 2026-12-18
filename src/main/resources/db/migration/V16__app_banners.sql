@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS app_banners (
     -- Only one banner can be active at a time (see the unique index below). The app shows the
     -- active banner while now is between starts_at and ends_at.
     is_active           BOOLEAN      NOT NULL DEFAULT false,
+    -- Waiting for starts_at while another banner stays active; it takes over at that time.
+    is_scheduled        BOOLEAN      NOT NULL DEFAULT false,
     created_by          BIGINT,
     created_at          TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at          TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -37,3 +39,7 @@ ALTER TABLE app_banners ADD CONSTRAINT app_banners_platform_check
 -- At most one row can have is_active = true, even when two admins turn banners on at once.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_app_banners_one_active ON app_banners (is_active)
     WHERE is_active;
+
+-- At most one banner can be waiting for its start time.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_app_banners_one_scheduled ON app_banners (is_scheduled)
+    WHERE is_scheduled;

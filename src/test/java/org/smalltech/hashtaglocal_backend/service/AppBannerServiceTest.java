@@ -133,11 +133,70 @@ class AppBannerServiceTest {
   }
 
   @Test
-  void activateKeepsAFutureStart() {
+  void activateWithAFutureStartWaitsAndLeavesTheActiveBannerAlone() {
     AppBannerEntity off = off(9);
     off.setStartsAt(NOW.plusSeconds(3600));
 
-    assertEquals(BannerState.SCHEDULED, service.activate(9L).state());
+    var data = service.activate(9L);
+
+    assertEquals(BannerState.SCHEDULED, data.state());
+    assertTrue(off.isScheduled());
+    assertFalse(off.isActive());
+    verify(repository).unscheduleAllExcept(9L);
+    verify(repository, never()).deactivateAllExcept(any());
+  }
+
+  @Test
+  void activeTakesOverWhenTheWaitingBannersStartHasCome() {
+    AppBannerEntity waiting = off(9);
+    waiting.setScheduled(true);
+    waiting.setStartsAt(NOW.minusSeconds(1));
+    when(repository.findFirstByScheduledTrue()).thenReturn(Optional.of(waiting));
+    when(repository.findFirstByActiveTrue()).thenReturn(Optional.of(waiting));
+
+    assertEquals(9L, shown("1.0.24", "android"));
+
+    InOrder order = inOrder(repository);
+    order.verify(repository).deactivateAllExcept(9L);
+    order.verify(repository).save(waiting);
+    assertTrue(waiting.isActive());
+    assertFalse(waiting.isScheduled());
+  }
+
+  @Test
+  void activeLeavesAWaitingBannerWaitingBeforeItsStart() {
+    AppBannerEntity waiting = off(9);
+    waiting.setScheduled(true);
+    waiting.setStartsAt(NOW.plusSeconds(60));
+    when(repository.findFirstByScheduledTrue()).thenReturn(Optional.of(waiting));
+    givenActive(active(1).build());
+
+    assertEquals(1L, shown("1.0.24", "android"));
+    verify(repository, never()).deactivateAllExcept(any());
+    assertTrue(waiting.isScheduled());
+  }
+
+  @Test
+  void aWaitingBannerPastItsEndIsDroppedNotShown() {
+    AppBannerEntity waiting = off(9);
+    waiting.setScheduled(true);
+    waiting.setStartsAt(NOW.minusSeconds(120));
+    waiting.setEndsAt(NOW.minusSeconds(60));
+    when(repository.findFirstByScheduledTrue()).thenReturn(Optional.of(waiting));
+    givenActive(active(1).build());
+
+    assertEquals(1L, shown("1.0.24", "android"));
+    assertFalse(waiting.isScheduled());
+    assertFalse(waiting.isActive());
+  }
+
+  @Test
+  void deactivateCancelsAWaitingBanner() {
+    AppBannerEntity waiting = off(9);
+    waiting.setScheduled(true);
+
+    assertEquals(BannerState.OFF, service.deactivate(9L).state());
+    assertFalse(waiting.isScheduled());
   }
 
   @Test
