@@ -68,7 +68,7 @@ public class BulletinAiClient {
 
   // ─────────────────────────────────────────────────────────────────────────
 
-  private static final int MAX_TOKENS = 200;
+  private static final int MAX_TOKENS = 2000;
   private static final int MAX_ATTEMPTS = 3;
   private static final Duration DEFAULT_RETRY_WAIT = Duration.ofSeconds(5);
 
