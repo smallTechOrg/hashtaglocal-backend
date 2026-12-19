@@ -190,6 +190,54 @@ class AppBannerServiceTest {
     assertFalse(waiting.isActive());
   }
 
+  /** A waiting banner 7 whose start has passed but that nobody has read yet. */
+  private AppBannerEntity givenOverdueWaiting() {
+    AppBannerEntity s = off(7);
+    s.setScheduled(true);
+    s.setStartsAt(NOW.minusSeconds(60));
+    when(repository.findFirstByScheduledTrue()).thenReturn(Optional.of(s));
+    return s;
+  }
+
+  @Test
+  void activatePromotesAnOverdueWaitingBannerFirstSoItCannotReplaceTheNewOneLater() {
+    AppBannerEntity s = givenOverdueWaiting();
+    AppBannerEntity z = off(9);
+
+    service.activate(9L);
+
+    InOrder order = inOrder(repository);
+    order.verify(repository).deactivateAllExcept(7L); // S takes over first
+    order.verify(repository).deactivateAllExcept(9L); // then Z replaces S
+    assertTrue(z.isActive());
+    assertFalse(s.isScheduled());
+  }
+
+  @Test
+  void updatePromotesAnOverdueWaitingBannerFirst() {
+    givenOverdueWaiting();
+    off(9);
+
+    service.update(
+        9L,
+        new AppBannerInput(
+            BannerKind.INFO, "t", "m", null, null, null, null, null, null, null, null));
+
+    verify(repository).deactivateAllExcept(7L);
+  }
+
+  @Test
+  void deactivatePromotesAnOverdueWaitingBannerFirst() {
+    givenOverdueWaiting();
+    AppBannerEntity live = active(4).build();
+    when(repository.findById(4L)).thenReturn(Optional.of(live));
+
+    service.deactivate(4L);
+
+    verify(repository).deactivateAllExcept(7L);
+    assertFalse(live.isActive());
+  }
+
   @Test
   void deactivateCancelsAWaitingBanner() {
     AppBannerEntity waiting = off(9);

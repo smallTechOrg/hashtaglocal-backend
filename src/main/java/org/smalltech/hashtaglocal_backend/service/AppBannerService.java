@@ -126,6 +126,7 @@ public class AppBannerService {
   /** Edits a banner, on or off. An active banner's change reaches phones at their next refresh. */
   @Transactional
   public AppBannerData update(Long id, AppBannerInput input) {
+    promoteDueBanner(clock.instant());
     AppBannerEntity banner = find(id);
     apply(banner, input);
     return toData(repository.save(banner));
@@ -139,8 +140,9 @@ public class AppBannerService {
    */
   @Transactional
   public AppBannerData activate(Long id) {
-    AppBannerEntity banner = find(id);
     Instant now = clock.instant();
+    promoteDueBanner(now);
+    AppBannerEntity banner = find(id);
     if (banner.getEndsAt() != null && !banner.getEndsAt().isAfter(now)) {
       throw new InvalidBannerException("ends_at has already passed; change it first");
     }
@@ -161,6 +163,7 @@ public class AppBannerService {
   /** Turns a banner off (or cancels it while it waits): the app stops showing it. */
   @Transactional
   public AppBannerData deactivate(Long id) {
+    promoteDueBanner(clock.instant());
     AppBannerEntity banner = find(id);
     banner.setActive(false);
     banner.setScheduled(false);
@@ -203,7 +206,8 @@ public class AppBannerService {
   /**
    * When the waiting banner's start time has come, it takes over: the active banner is turned off
    * and it turns active. One that is already past its end is just dropped. Done when a phone or Ops
-   * asks, so no background job is needed.
+   * asks, and first in every Ops change (turn on, turn off, edit), so a takeover that is already
+   * due never lands after an admin's change. No background job is needed.
    */
   private void promoteDueBanner(Instant now) {
     repository
