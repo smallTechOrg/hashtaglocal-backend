@@ -21,9 +21,11 @@ import org.junit.jupiter.api.Test;
 import org.smalltech.hashtaglocal_backend.dto.DataDumpDTO;
 import org.smalltech.hashtaglocal_backend.dto.DumpUploadUrlResponseDTO;
 import org.smalltech.hashtaglocal_backend.entity.DataDump;
+import org.smalltech.hashtaglocal_backend.entity.IssueImportJob;
 import org.smalltech.hashtaglocal_backend.infra.storage.SignedUrlGenerator;
 import org.smalltech.hashtaglocal_backend.model.IssueImportSource;
 import org.smalltech.hashtaglocal_backend.repository.DataDumpRepository;
+import org.smalltech.hashtaglocal_backend.repository.IssueImportJobRepository;
 import org.smalltech.hashtaglocal_backend.service.GCSService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -32,6 +34,7 @@ import org.springframework.web.server.ResponseStatusException;
 class DataDumpServiceTest {
 
   private DataDumpRepository dumps;
+  private IssueImportJobRepository jobs;
   private GCSService gcs;
   private SignedUrlGenerator signer;
   private DataDumpService service;
@@ -39,6 +42,7 @@ class DataDumpServiceTest {
   @BeforeEach
   void setUp() {
     dumps = mock(DataDumpRepository.class);
+    jobs = mock(IssueImportJobRepository.class);
     gcs = mock(GCSService.class);
     signer = mock(SignedUrlGenerator.class);
     when(dumps.save(any()))
@@ -55,6 +59,7 @@ class DataDumpServiceTest {
     service =
         new DataDumpService(
             dumps,
+            jobs,
             new IssueSourceMappers(List.of(new TygIssueMapper(), new BbmpIssueMapper())),
             gcs,
             signer,
@@ -150,5 +155,34 @@ class DataDumpServiceTest {
             .build();
     when(dumps.findById(9L)).thenReturn(Optional.of(dump));
     return dump;
+  }
+
+  @Test
+  void theDumpsListShowsTheJobThatImportedEachDump() {
+    DataDump imported =
+        DataDump.builder()
+            .id(7L)
+            .source(IssueImportSource.TYG)
+            .type(DataDump.DumpType.FULL)
+            .gcsUrl("gs://bucket/tyg/7.json")
+            .status(DataDump.Status.IMPORTED)
+            .build();
+    DataDump fresh =
+        DataDump.builder()
+            .id(8L)
+            .source(IssueImportSource.TYG)
+            .status(DataDump.Status.UPLOADED)
+            .build();
+    when(dumps.findBySourceOrderByCreatedAtDesc(IssueImportSource.TYG))
+        .thenReturn(List.of(fresh, imported));
+    when(jobs.findBySourceOrderByStartedAtDesc(IssueImportSource.TYG))
+        .thenReturn(List.of(IssueImportJob.builder().id(12L).dataDumpIds(List.of(7L)).build()));
+
+    List<DataDumpDTO> list = service.listDumps(IssueImportSource.TYG);
+
+    assertEquals(null, list.get(0).getJobId());
+    assertEquals(12L, list.get(1).getJobId());
+    assertEquals("gs://bucket/tyg/7.json", list.get(1).getGcsUrl());
+    assertEquals(DataDump.DumpType.FULL, list.get(1).getType());
   }
 }

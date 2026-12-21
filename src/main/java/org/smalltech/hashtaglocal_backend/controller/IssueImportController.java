@@ -7,8 +7,8 @@ import org.smalltech.hashtaglocal_backend.dto.DataDumpDTO;
 import org.smalltech.hashtaglocal_backend.dto.DumpUploadUrlRequestDTO;
 import org.smalltech.hashtaglocal_backend.dto.DumpUploadUrlResponseDTO;
 import org.smalltech.hashtaglocal_backend.dto.ImportStartedResponseDTO;
+import org.smalltech.hashtaglocal_backend.dto.IssueImportStatusDTO;
 import org.smalltech.hashtaglocal_backend.entity.IssueImportJob;
-import org.smalltech.hashtaglocal_backend.entity.IssueImportStatus;
 import org.smalltech.hashtaglocal_backend.model.IssueImportSource;
 import org.smalltech.hashtaglocal_backend.repository.IssueImportJobRepository;
 import org.smalltech.hashtaglocal_backend.repository.IssueImportStatusRepository;
@@ -69,7 +69,7 @@ public class IssueImportController {
 
   /** Part 3: see what happened to each issue. */
   @GetMapping("/issues/import/{jobId}/status")
-  public List<IssueImportStatus> getStatuses(@PathVariable Long jobId) {
-    return statusRepository.findByJobId(jobId);
+  public List<IssueImportStatusDTO> getStatuses(@PathVariable Long jobId) {
+    return statusRepository.findByJobId(jobId).stream().map(IssueImportStatusDTO::of).toList();
   }
 }

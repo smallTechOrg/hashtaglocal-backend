@@ -4,16 +4,20 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.dto.DataDumpDTO;
 import org.smalltech.hashtaglocal_backend.dto.DumpUploadUrlResponseDTO;
 import org.smalltech.hashtaglocal_backend.entity.DataDump;
+import org.smalltech.hashtaglocal_backend.entity.IssueImportJob;
 import org.smalltech.hashtaglocal_backend.infra.storage.SignedUrlGenerator;
 import org.smalltech.hashtaglocal_backend.model.IssueImportSource;
 import org.smalltech.hashtaglocal_backend.repository.DataDumpRepository;
+import org.smalltech.hashtaglocal_backend.repository.IssueImportJobRepository;
 import org.smalltech.hashtaglocal_backend.service.GCSService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -32,6 +36,7 @@ public class DataDumpService {
   static final String JSON = "application/json";
 
   private final DataDumpRepository dataDumpRepository;
+  private final IssueImportJobRepository jobRepository;
   private final IssueSourceMappers mappers;
   private final GCSService gcsService;
   private final SignedUrlGenerator signedUrlGenerator;
@@ -87,12 +92,21 @@ public class DataDumpService {
     return DataDumpDTO.of(dataDumpRepository.save(dump));
   }
 
-  /** See the dumps: a platform's files, newest first. */
+  /**
+   * See the dumps: a platform's files, newest first. Each dump carries the job that imported it
+   * (found through the job's data_dump_ids), so Ops can open that job.
+   */
   @Transactional(readOnly = true)
   public List<DataDumpDTO> listDumps(IssueImportSource source) {
     mappers.forSource(source);
+    Map<Long, Long> jobByDump = new HashMap<>();
+    // Newest job first, so a dump that was imported twice points at its latest job.
+    for (IssueImportJob job : jobRepository.findBySourceOrderByStartedAtDesc(source)) {
+      if (job.getDataDumpIds() == null) continue;
+      job.getDataDumpIds().forEach(id -> jobByDump.putIfAbsent(id, job.getId()));
+    }
     return dataDumpRepository.findBySourceOrderByCreatedAtDesc(source).stream()
-        .map(DataDumpDTO::of)
+        .map(d -> DataDumpDTO.of(d, jobByDump.get(d.getId())))
         .toList();
   }
 
