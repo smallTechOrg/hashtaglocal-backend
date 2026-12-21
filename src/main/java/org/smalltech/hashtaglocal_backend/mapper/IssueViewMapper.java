@@ -205,6 +205,7 @@ public class IssueViewMapper {
             .status(entity.getStatus().name())
             .rank(1)
             .viewerContext(viewerContext)
+            .source(entity.getSource() == null ? null : entity.getSource().name())
             .build();
 
     return IssueResponseData.builder().issue(issue).build();

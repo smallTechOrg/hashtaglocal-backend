@@ -236,6 +236,14 @@ ai:
     api-key: ${ROUTER0_API_KEY:}
     model: ${ROUTER0_MODEL:claude-sonnet-5-5}
 
+# Issue importer (tech design "Issue Data Importer"): the daily BBMP scrape saves the complaints
+# to GCS through scraper0 (site smartoneblr-com, action fetch_issues). Off until scraper0 has that
+# action. On Cloud Run, Cloud Scheduler calls POST /jobs/scrape/BBMP instead of the cron.
+issueimport:
+  bbmp:
+    enabled: ${ISSUEIMPORT_BBMP_ENABLED:false}
+    cron: ${ISSUEIMPORT_BBMP_CRON:0 0 2 * * *}
+
 # BBMP complaints: report and track go through scraper0 v2 (site smartoneblr-com, see scraper0 above).
 # Reporting uses the login stored here, or one the Ops form sends; tracking reads the public status page.
 portalissue:

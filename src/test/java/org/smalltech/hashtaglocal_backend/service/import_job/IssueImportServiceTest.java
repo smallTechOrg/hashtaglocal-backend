@@ -1,187 +1,114 @@
 package org.smalltech.hashtaglocal_backend.service.import_job;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.mockito.junit.jupiter.MockitoSettings;
-import org.mockito.quality.Strictness;
-import org.smalltech.hashtaglocal_backend.dto.BlrPagesIssueDTO;
-import org.smalltech.hashtaglocal_backend.dto.BlrPagesResponse;
-import org.smalltech.hashtaglocal_backend.entity.IssueEntity;
+import org.mockito.InOrder;
+import org.smalltech.hashtaglocal_backend.dto.ImportStartedResponseDTO;
+import org.smalltech.hashtaglocal_backend.entity.DataDump;
 import org.smalltech.hashtaglocal_backend.entity.IssueImportJob;
-import org.smalltech.hashtaglocal_backend.entity.IssueImportStatus;
-import org.smalltech.hashtaglocal_backend.entity.Locality;
-import org.smalltech.hashtaglocal_backend.entity.Location;
-import org.smalltech.hashtaglocal_backend.entity.MediaEntity;
-import org.smalltech.hashtaglocal_backend.entity.UserEntity;
-import org.smalltech.hashtaglocal_backend.repository.IssueActionRepository;
+import org.smalltech.hashtaglocal_backend.model.IssueImportSource;
+import org.smalltech.hashtaglocal_backend.repository.DataDumpRepository;
 import org.smalltech.hashtaglocal_backend.repository.IssueImportJobRepository;
-import org.smalltech.hashtaglocal_backend.repository.IssueImportStatusRepository;
-import org.smalltech.hashtaglocal_backend.repository.IssueRepository;
-import org.smalltech.hashtaglocal_backend.repository.LocalityRepository;
-import org.smalltech.hashtaglocal_backend.repository.LocationRepository;
-import org.smalltech.hashtaglocal_backend.repository.MediaRepository;
-import org.smalltech.hashtaglocal_backend.repository.UserRepository;
-import org.smalltech.hashtaglocal_backend.service.GCSService;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.client.RestTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
-@ExtendWith(MockitoExtension.class)
-@MockitoSettings(strictness = Strictness.LENIENT)
+/** Part 3: Import TYG / Import BBMP finds all new files and runs one job for each. */
 class IssueImportServiceTest {
 
-  @Mock private IssueImportJobRepository jobRepository;
-
-  @Mock private IssueImportStatusRepository statusRepository;
-
-  @Mock private IssueRepository issueRepository;
-
-  @Mock private IssueActionRepository issueActionRepository;
-
-  @Mock private MediaRepository mediaRepository;
-
-  @Mock private LocationRepository locationRepository;
-
-  @Mock private LocalityRepository localityRepository;
-
-  @Mock private UserRepository userRepository;
-
-  @Mock private RestTemplate restTemplate;
-
-  @Mock private GCSService gcsService;
-
+  private IssueImportJobRepository jobs;
+  private DataDumpRepository dumps;
+  private IssueImportJobRunner runner;
   private IssueImportService service;
+  private final List<IssueImportJob> savedJobs = new ArrayList<>();
 
   @BeforeEach
   void setUp() {
-    service =
-        new IssueImportService(
-            jobRepository,
-            statusRepository,
-            issueRepository,
-            issueActionRepository,
-            mediaRepository,
-            locationRepository,
-            localityRepository,
-            userRepository,
-            restTemplate,
-            gcsService);
-
-    when(jobRepository.save(any(IssueImportJob.class)))
+    jobs = mock(IssueImportJobRepository.class);
+    dumps = mock(DataDumpRepository.class);
+    runner = mock(IssueImportJobRunner.class);
+    AtomicLong ids = new AtomicLong(100);
+    when(jobs.save(any()))
         .thenAnswer(
-            invocation -> {
-              IssueImportJob job = invocation.getArgument(0);
-              if (job.getId() == null) {
-                job.setId(1L);
-              }
+            inv -> {
+              IssueImportJob job = inv.getArgument(0);
+              job.setId(ids.incrementAndGet());
+              savedJobs.add(job);
               return job;
             });
+    // No executor: the jobs run inline, so the test can check them.
+    service =
+        new IssueImportService(
+            jobs,
+            dumps,
+            new IssueSourceMappers(List.of(new TygIssueMapper(), new BbmpIssueMapper())),
+            runner,
+            null);
+  }
 
-    when(statusRepository.save(any(IssueImportStatus.class)))
-        .thenAnswer(invocation -> invocation.getArgument(0));
+  private static DataDump file(long id) {
+    return DataDump.builder()
+        .id(id)
+        .source(IssueImportSource.BBMP)
+        .status(DataDump.Status.UPLOADED)
+        .build();
   }
 
   @Test
-  @DisplayName("Imports and stores blr-pages issues")
-  void importsBlrPagesIssues() {
-    BlrPagesIssueDTO dto =
-        BlrPagesIssueDTO.builder()
-            .uuid("test-uuid-1")
-            .lat(12.9)
-            .lng(77.6)
-            .image("https://example.com/photo.jpg")
-            .category(3)
-            .createdAt("2025-06-17T17:21:24.077Z")
-            .build();
+  void runsOneJobForEachNewFileOldestFirst() {
+    when(dumps.findBySourceAndStatusAndIsActiveTrueOrderByCreatedAtAsc(
+            IssueImportSource.BBMP, DataDump.Status.UPLOADED))
+        .thenReturn(List.of(file(7L), file(8L), file(9L)));
 
-    BlrPagesResponse.Result result = new BlrPagesResponse.Result();
-    result.setData(java.util.List.of(dto));
-    BlrPagesResponse response = new BlrPagesResponse();
-    response.setSuccess(true);
-    response.setResult(result);
+    ImportStartedResponseDTO response = service.startImport(IssueImportSource.BBMP);
 
-    when(restTemplate.getForObject(anyString(), eq(BlrPagesResponse.class))).thenReturn(response);
-
-    when(statusRepository.existsBySourceAndSourceIssueId(any(), anyString())).thenReturn(false);
-
-    Locality locality =
-        Locality.builder()
-            .id(10L)
-            .hashtag("#bengaluru")
-            .name("Bengaluru")
-            .geoBoundary(null)
-            .build();
-    when(localityRepository.findByHashtag("#bengaluru"))
-        .thenReturn(java.util.Optional.of(locality));
-    when(localityRepository.findByHashtag("world")).thenReturn(java.util.Optional.empty());
-
-    Location location = Location.builder().id(5L).name("Bengaluru").build();
-    when(locationRepository.save(any(Location.class))).thenReturn(location);
-
-    UserEntity user = UserEntity.builder().id(1L).username("admin").locale("en").build();
-    when(userRepository.findById(1L)).thenReturn(java.util.Optional.of(user));
-
-    IssueEntity savedIssue = IssueEntity.builder().id(99L).build();
-    when(issueRepository.save(any(IssueEntity.class))).thenReturn(savedIssue);
-
-    ResponseEntity<byte[]> download = new ResponseEntity<>(new byte[] {1, 2, 3}, HttpStatus.OK);
-    when(restTemplate.exchange(
-            eq(dto.getImage()), eq(HttpMethod.GET), any(HttpEntity.class), eq(byte[].class)))
-        .thenReturn(download);
-
-    when(gcsService.uploadObject(anyString(), any(byte[].class), anyString()))
-        .thenReturn("gs://bucket/path/photo.jpg");
-
-    IssueImportJob job = service.importBlrPages();
-
-    assertEquals(IssueImportJob.JobStatus.COMPLETED, job.getStatus());
-    assertEquals(1, job.getSuccessCount());
-    assertEquals(0, job.getFailureCount());
-    assertEquals(0, job.getSkippedCount());
-
-    verify(mediaRepository).save(any(MediaEntity.class));
+    assertEquals(List.of(101L, 102L, 103L), response.getJobIds());
+    assertEquals(IssueImportJob.JobStatus.RUNNING, response.getStatus());
+    assertEquals(List.of(7L), savedJobs.get(0).getDataDumpIds());
+    assertEquals(List.of(8L), savedJobs.get(1).getDataDumpIds());
+    assertEquals(List.of(9L), savedJobs.get(2).getDataDumpIds());
+    savedJobs.forEach(j -> assertEquals(IssueImportSource.BBMP, j.getSource()));
+    InOrder order = inOrder(runner);
+    order.verify(runner).run(101L);
+    order.verify(runner).run(102L);
+    order.verify(runner).run(103L);
   }
 
   @Test
-  @DisplayName("Skips duplicate source ids")
-  void skipsDuplicateIssues() {
-    BlrPagesIssueDTO dto =
-        BlrPagesIssueDTO.builder()
-            .uuid("dup-uuid-1")
-            .lat(12.9)
-            .lng(77.6)
-            .image("https://example.com/photo.jpg")
-            .category(3)
-            .createdAt("2025-06-17T17:21:24.077Z")
-            .build();
+  void noNewFilesIsNotFound() {
+    when(dumps.findBySourceAndStatusAndIsActiveTrueOrderByCreatedAtAsc(any(), any()))
+        .thenReturn(List.of());
 
-    BlrPagesResponse.Result result = new BlrPagesResponse.Result();
-    result.setData(java.util.List.of(dto));
-    BlrPagesResponse response = new BlrPagesResponse();
-    response.setSuccess(true);
-    response.setResult(result);
+    ResponseStatusException e =
+        assertThrows(
+            ResponseStatusException.class, () -> service.startImport(IssueImportSource.TYG));
+    assertEquals(HttpStatus.NOT_FOUND, e.getStatusCode());
+    verify(jobs, never()).save(any());
+  }
 
-    when(restTemplate.getForObject(anyString(), eq(BlrPagesResponse.class))).thenReturn(response);
+  @Test
+  void aRunningImportForThePlatformIsAConflict() {
+    when(jobs.existsBySourceAndStatus(IssueImportSource.TYG, IssueImportJob.JobStatus.RUNNING))
+        .thenReturn(true);
 
-    when(statusRepository.existsBySourceAndSourceIssueId(any(), anyString())).thenReturn(true);
+    assertThrows(IllegalStateException.class, () -> service.startImport(IssueImportSource.TYG));
+    verify(jobs, never()).save(any());
+  }
 
-    IssueImportJob job = service.importBlrPages();
-
-    assertEquals(IssueImportJob.JobStatus.COMPLETED, job.getStatus());
-    assertEquals(0, job.getSuccessCount());
-    assertEquals(0, job.getFailureCount());
-    assertEquals(1, job.getSkippedCount());
-
-    verify(statusRepository, atLeastOnce()).save(any(IssueImportStatus.class));
+  @Test
+  void blrPagesCannotBeImported() {
+    assertThrows(
+        IllegalArgumentException.class, () -> service.startImport(IssueImportSource.BLR_PAGES));
   }
 }

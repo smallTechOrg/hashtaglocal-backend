@@ -1,0 +1,124 @@
+package org.smalltech.hashtaglocal_backend.controller;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.smalltech.hashtaglocal_backend.config.SecurityConfig;
+import org.smalltech.hashtaglocal_backend.dto.DumpUploadUrlResponseDTO;
+import org.smalltech.hashtaglocal_backend.dto.ImportStartedResponseDTO;
+import org.smalltech.hashtaglocal_backend.entity.IssueImportJob;
+import org.smalltech.hashtaglocal_backend.entity.UserAuthSessionEntity;
+import org.smalltech.hashtaglocal_backend.entity.UserEntity;
+import org.smalltech.hashtaglocal_backend.model.IssueImportSource;
+import org.smalltech.hashtaglocal_backend.model.UserRole;
+import org.smalltech.hashtaglocal_backend.repository.IssueImportJobRepository;
+import org.smalltech.hashtaglocal_backend.repository.IssueImportStatusRepository;
+import org.smalltech.hashtaglocal_backend.repository.UserAuthSessionRepository;
+import org.smalltech.hashtaglocal_backend.security.AccessTokenAuthFilter;
+import org.smalltech.hashtaglocal_backend.service.import_job.DataDumpService;
+import org.smalltech.hashtaglocal_backend.service.import_job.IssueImportService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+/** The issue importer endpoints are for Ops only (tech design, API design: admin only). */
+@WebMvcTest(IssueImportController.class)
+@Import({SecurityConfig.class, AccessTokenAuthFilter.class})
+class IssueImportControllerSecurityTest {
+
+  private static final String UPLOAD_URL = "/admin/issues/import/dumps/upload-url";
+  private static final String UPLOAD_BODY = "{\"source\":\"TYG\",\"file_name\":\"tyg.json\"}";
+  private static final String IMPORT = "/admin/issues/import/dumps/BBMP/import";
+
+  @Autowired private MockMvc mvc;
+  @MockitoBean private IssueImportJobRepository jobRepository;
+  @MockitoBean private IssueImportStatusRepository statusRepository;
+  @MockitoBean private DataDumpService dataDumpService;
+  @MockitoBean private IssueImportService issueImportService;
+  @MockitoBean private UserAuthSessionRepository sessions;
+
+  @BeforeEach
+  void setUp() {
+    session("admin-token", 1L, UserRole.ADMIN);
+    session("user-token", 2L, UserRole.USER);
+    when(dataDumpService.createUploadUrl(IssueImportSource.TYG, "tyg.json"))
+        .thenReturn(
+            DumpUploadUrlResponseDTO.builder()
+                .dumpId(9L)
+                .uploadUrl("https://signed")
+                .gcsUrl("gs://bucket/dumps/TYG/2026-12-21-9.json")
+                .build());
+    when(issueImportService.startImport(IssueImportSource.BBMP))
+        .thenReturn(
+            ImportStartedResponseDTO.builder()
+                .jobIds(List.of(11L, 12L))
+                .status(IssueImportJob.JobStatus.RUNNING)
+                .build());
+  }
+
+  @Test
+  void anonymousCallersAreRejected() throws Exception {
+    mvc.perform(post(IMPORT)).andExpect(status().isUnauthorized());
+    mvc.perform(get("/admin/issues/import/dumps/TYG")).andExpect(status().isUnauthorized());
+    verify(issueImportService, never()).startImport(any());
+  }
+
+  @Test
+  void nonAdminUsersAreForbidden() throws Exception {
+    mvc.perform(post(IMPORT).header("Authorization", "Bearer user-token"))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            post(UPLOAD_URL)
+                .header("Authorization", "Bearer user-token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(UPLOAD_BODY))
+        .andExpect(status().isForbidden());
+    verify(issueImportService, never()).startImport(any());
+    verify(dataDumpService, never()).createUploadUrl(any(), any());
+  }
+
+  @Test
+  void adminsGetAnUploadLink() throws Exception {
+    mvc.perform(
+            post(UPLOAD_URL)
+                .header("Authorization", "Bearer admin-token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(UPLOAD_BODY))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.dump_id").value(9))
+        .andExpect(jsonPath("$.upload_url").value("https://signed"));
+  }
+
+  @Test
+  void adminsStartAnImportAndGetAccepted() throws Exception {
+    mvc.perform(post(IMPORT).header("Authorization", "Bearer admin-token"))
+        .andExpect(status().isAccepted())
+        .andExpect(jsonPath("$.job_ids[0]").value(11))
+        .andExpect(jsonPath("$.status").value("RUNNING"));
+  }
+
+  private void session(String token, Long userId, UserRole role) {
+    UserEntity user = UserEntity.builder().id(userId).username("u" + userId).role(role).build();
+    UserAuthSessionEntity session =
+        UserAuthSessionEntity.builder()
+            .user(user)
+            .accessToken(token)
+            .accessTokenExpiryTs(Instant.now().getEpochSecond() + 3600)
+            .build();
+    when(sessions.findByAccessToken(token)).thenReturn(Optional.of(session));
+  }
+}

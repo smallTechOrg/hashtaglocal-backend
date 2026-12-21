@@ -11,9 +11,9 @@ import org.hibernate.type.SqlTypes;
 import org.smalltech.hashtaglocal_backend.model.IssueImportSource;
 
 @Entity
-@Table(
-    name = "issue_import_status",
-    uniqueConstraints = {@UniqueConstraint(columnNames = {"source", "source_issue_id"})})
+// One row for each record in each import job. Which record became which issue is in
+// imported_issues, so the same record can have a row in every job that imports it.
+@Table(name = "issue_import_status")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -22,6 +22,7 @@ public class IssueImportStatus {
 
   public enum ImportStatus {
     SUCCESS,
+    UPDATED,
     FAILED,
     SKIPPED
   }

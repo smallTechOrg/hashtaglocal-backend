@@ -1,40 +1,65 @@
 package org.smalltech.hashtaglocal_backend.controller;
 
+import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
+import org.smalltech.hashtaglocal_backend.dto.DataDumpDTO;
+import org.smalltech.hashtaglocal_backend.dto.DumpUploadUrlRequestDTO;
+import org.smalltech.hashtaglocal_backend.dto.DumpUploadUrlResponseDTO;
+import org.smalltech.hashtaglocal_backend.dto.ImportStartedResponseDTO;
 import org.smalltech.hashtaglocal_backend.entity.IssueImportJob;
 import org.smalltech.hashtaglocal_backend.entity.IssueImportStatus;
 import org.smalltech.hashtaglocal_backend.model.IssueImportSource;
 import org.smalltech.hashtaglocal_backend.repository.IssueImportJobRepository;
 import org.smalltech.hashtaglocal_backend.repository.IssueImportStatusRepository;
+import org.smalltech.hashtaglocal_backend.service.import_job.DataDumpService;
 import org.smalltech.hashtaglocal_backend.service.import_job.IssueImportService;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+/** Issue importer, admin only (tech design, API design Parts 1 and 3). */
 @RestController
 @RequestMapping("/admin")
 @RequiredArgsConstructor
-@Slf4j
 public class IssueImportController {
 
-  private final IssueImportService issueImportService;
   private final IssueImportJobRepository jobRepository;
   private final IssueImportStatusRepository statusRepository;
+  private final DataDumpService dataDumpService;
+  private final IssueImportService issueImportService;
 
-  @PostMapping("/issues/import")
-  public IssueImportJob importIssues(
-      @RequestParam(defaultValue = "BLR_PAGES") IssueImportSource source) {
-    log.info("Starting issue import for source {}", source);
-    return switch (source) {
-      case BLR_PAGES -> issueImportService.importBlrPages();
-    };
+  /** Part 1: ask for an upload link. */
+  @PostMapping("/issues/import/dumps/upload-url")
+  public DumpUploadUrlResponseDTO uploadUrl(@Valid @RequestBody DumpUploadUrlRequestDTO request) {
+    return dataDumpService.createUploadUrl(request.getSource(), request.getFileName());
   }
 
+  /** Part 1: mark the upload as done. */
+  @PostMapping("/issues/import/dumps/{dumpId}/uploaded")
+  public DataDumpDTO uploaded(@PathVariable Long dumpId) {
+    return dataDumpService.markUploaded(dumpId);
+  }
+
+  /** Part 3: see the dumps of a platform. */
+  @GetMapping("/issues/import/dumps/{source}")
+  public List<DataDumpDTO> dumps(@PathVariable IssueImportSource source) {
+    return dataDumpService.listDumps(source);
+  }
+
+  /** Part 3: import all new files of a platform (the Import TYG / Import BBMP buttons). */
+  @PostMapping("/issues/import/dumps/{source}/import")
+  public ResponseEntity<ImportStartedResponseDTO> importDumps(
+      @PathVariable IssueImportSource source) {
+    return ResponseEntity.status(HttpStatus.ACCEPTED).body(issueImportService.startImport(source));
+  }
+
+  /** Part 3: see a job's status and counts. */
   @GetMapping("/issues/import/{jobId}")
   public IssueImportJob getJob(@PathVariable Long jobId) {
     return jobRepository
@@ -42,6 +67,7 @@ public class IssueImportController {
         .orElseThrow(() -> new RuntimeException("Job not found: " + jobId));
   }
 
+  /** Part 3: see what happened to each issue. */
   @GetMapping("/issues/import/{jobId}/status")
   public List<IssueImportStatus> getStatuses(@PathVariable Long jobId) {
     return statusRepository.findByJobId(jobId);

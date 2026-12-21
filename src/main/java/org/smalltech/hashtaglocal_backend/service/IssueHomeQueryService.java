@@ -17,6 +17,9 @@ public class IssueHomeQueryService {
   /** Only issues reported on or after this moment appear in the home feed and the map. */
   private static final LocalDateTime SHOW_ISSUES_SINCE = LocalDateTime.of(2026, 2, 1, 0, 0);
 
+  /** Issues imported from other platforms are shown for this many months (Issue Importer). */
+  static final int SHOW_IMPORTED_ISSUES_MONTHS = 6;
+
   private final IssueRepository issueRepository;
 
   /**
@@ -28,6 +31,7 @@ public class IssueHomeQueryService {
    */
   public List<IssueEntity> findRecentIssues(String localityHashtag, Long viewerUserId) {
     LocalDateTime since = SHOW_ISSUES_SINCE;
+    LocalDateTime importedSince = LocalDateTime.now().minusMonths(SHOW_IMPORTED_ISSUES_MONTHS);
     Long safeUserId = viewerUserId != null ? viewerUserId : -1L;
 
     List<IssueStatusModel> statuses =
@@ -36,11 +40,11 @@ public class IssueHomeQueryService {
     if (localityHashtag != null && !localityHashtag.isBlank()) {
       return issueRepository
           .findByStatusInOrOnholdOwnedAndCreatedAtAfterAndLocalityHashtagOrderByCreatedAtDesc(
-              statuses, safeUserId, since, localityHashtag);
+              statuses, safeUserId, since, importedSince, localityHashtag);
     }
 
     return issueRepository.findByStatusInOrOnholdOwnedAndCreatedAtAfterOrderByCreatedAtDesc(
-        statuses, safeUserId, since);
+        statuses, safeUserId, since, importedSince);
   }
 
   /**
@@ -52,6 +56,7 @@ public class IssueHomeQueryService {
   public List<IssueEntity> findNearbyIssues(
       double lat, double lng, double radiusMeters, Long viewerUserId) {
     LocalDateTime since = SHOW_ISSUES_SINCE;
+    LocalDateTime importedSince = LocalDateTime.now().minusMonths(SHOW_IMPORTED_ISSUES_MONTHS);
     Long safeUserId = viewerUserId != null ? viewerUserId : -1L;
 
     List<String> statuses =
@@ -61,6 +66,6 @@ public class IssueHomeQueryService {
             IssueStatusModel.RESOLVED.name());
 
     return issueRepository.findByStatusInOrOnholdOwnedAndCreatedAtAfterAndWithinRadius(
-        statuses, safeUserId, since, lat, lng, radiusMeters);
+        statuses, safeUserId, since, importedSince, lat, lng, radiusMeters);
   }
 }
