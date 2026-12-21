@@ -2,6 +2,7 @@ package org.smalltech.hashtaglocal_backend.service;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import org.smalltech.hashtaglocal_backend.dto.AppVersionsResponse;
@@ -227,6 +228,16 @@ public class AppBannerService {
             });
   }
 
+  /**
+   * True when an already-live banner is saved with the start it has (to the minute the form shows).
+   */
+  private static boolean isLiveBannersOwnStart(AppBannerEntity banner, Instant start) {
+    Instant current = banner.getStartsAt();
+    return banner.isActive()
+        && current != null
+        && (start.equals(current) || start.equals(current.truncatedTo(ChronoUnit.MINUTES)));
+  }
+
   private AppBannerEntity find(Long id) {
     return repository.findById(id).orElseThrow(() -> new BannerNotFoundException(id));
   }
@@ -239,9 +250,18 @@ public class AppBannerService {
         && AppVersionUtil.compare(minVersion, maxVersion) >= 0) {
       throw new InvalidBannerException("min_version must be older than max_version");
     }
+    // A start in the past would take over from the live banner without Ops noticing: reject it.
+    // Leave starts_at empty for "start now". The form sends minutes, so this minute still counts as
+    // now, and a live banner may keep the start it already has.
+    Instant start = input.startsAt();
+    if (start != null
+        && start.isBefore(clock.instant().truncatedTo(ChronoUnit.MINUTES))
+        && !isLiveBannersOwnStart(banner, start)) {
+      throw new InvalidBannerException(
+          "starts_at cannot be in the past; leave it empty to start now");
+    }
     // An active or waiting banner keeps its start time when the edit leaves starts_at empty, so
-    // check ends_at
-    // against the start that will be saved, not only the one in the request.
+    // check ends_at against the start that will be saved, not only the one in the request.
     boolean keepsStart = input.startsAt() == null && (banner.isActive() || banner.isScheduled());
     Instant startsAt = keepsStart ? banner.getStartsAt() : input.startsAt();
     if (startsAt != null && input.endsAt() != null && !input.endsAt().isAfter(startsAt)) {

@@ -334,6 +334,66 @@ class AppBannerServiceTest {
     assertEquals(null, off.buttonLabel());
   }
 
+  private static AppBannerInput withStart(Instant startsAt) {
+    return new AppBannerInput(
+        BannerKind.INFO, "t", "m", null, null, null, null, null, null, startsAt, null);
+  }
+
+  @Test
+  void createRejectsAStartInThePast() {
+    assertThrows(
+        AppBannerService.InvalidBannerException.class,
+        () -> service.create(withStart(NOW.minusSeconds(3600)), 1L));
+  }
+
+  @Test
+  void createAcceptsAFutureStartAndTheCurrentMinute() {
+    assertEquals(
+        NOW.plusSeconds(3600), service.create(withStart(NOW.plusSeconds(3600)), 1L).startsAt());
+    // The form sends minutes, so 10:00:00 still counts as now at 10:00:00.
+    assertEquals(NOW, service.create(withStart(NOW), 1L).startsAt());
+  }
+
+  @Test
+  void updateRejectsAPastStartOnABannerThatIsNotLive() {
+    off(9);
+    AppBannerEntity waiting = off(8);
+    waiting.setScheduled(true);
+    waiting.setStartsAt(NOW.plusSeconds(3600));
+
+    assertThrows(
+        AppBannerService.InvalidBannerException.class,
+        () -> service.update(9L, withStart(NOW.minusSeconds(3600))));
+    assertThrows(
+        AppBannerService.InvalidBannerException.class,
+        () -> service.update(8L, withStart(NOW.minusSeconds(3600))));
+  }
+
+  @Test
+  void updateKeepsTheLiveBannersOwnPastStart() {
+    Instant start = NOW.minusSeconds(3600).plusMillis(250);
+    AppBannerEntity live = active(6).startsAt(start).build();
+    when(repository.findById(6L)).thenReturn(Optional.of(live));
+
+    // The exact value, and the value cut to the minute that the Ops form sends back.
+    assertEquals(start, service.update(6L, withStart(start)).startsAt());
+    assertEquals(
+        start.truncatedTo(java.time.temporal.ChronoUnit.MINUTES),
+        service
+            .update(6L, withStart(start.truncatedTo(java.time.temporal.ChronoUnit.MINUTES)))
+            .startsAt());
+  }
+
+  @Test
+  void updateRejectsChangingTheLiveBannersStartToAnotherPastTime() {
+    AppBannerEntity live = active(6).startsAt(NOW.minusSeconds(3600)).build();
+    when(repository.findById(6L)).thenReturn(Optional.of(live));
+
+    assertThrows(
+        AppBannerService.InvalidBannerException.class,
+        () -> service.update(6L, withStart(NOW.minusSeconds(7200))));
+  }
+
   // ---- reach ----
 
   @Test
