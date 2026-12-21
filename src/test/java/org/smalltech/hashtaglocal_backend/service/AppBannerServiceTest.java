@@ -239,6 +239,35 @@ class AppBannerServiceTest {
   }
 
   @Test
+  void turningABannerOffAndOnAgainIsANewShowingWithANewStart() {
+    AppBannerEntity b = active(4).startsAt(NOW.minusSeconds(3600)).build();
+    when(repository.findById(4L)).thenReturn(Optional.of(b));
+
+    var off = service.deactivate(4L);
+    assertEquals(null, off.startsAt());
+
+    var on = service.activate(4L);
+    assertEquals(NOW, on.startsAt());
+  }
+
+  @Test
+  void cancellingAScheduleKeepsItsFutureStart() {
+    AppBannerEntity waiting = off(9);
+    waiting.setScheduled(true);
+    waiting.setStartsAt(NOW.plusSeconds(3600));
+
+    assertEquals(NOW.plusSeconds(3600), service.deactivate(9L).startsAt());
+  }
+
+  @Test
+  void activeBannerCarriesItsStartSoThePhoneCanTellShowingsApart() {
+    givenActive(active(1).startsAt(NOW.minusSeconds(60)).build());
+
+    assertEquals(
+        NOW.minusSeconds(60), service.active("1.0.24", "android").orElseThrow().startsAt());
+  }
+
+  @Test
   void deactivateCancelsAWaitingBanner() {
     AppBannerEntity waiting = off(9);
     waiting.setScheduled(true);

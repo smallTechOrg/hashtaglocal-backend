@@ -161,13 +161,23 @@ public class AppBannerService {
     return toData(repository.save(banner));
   }
 
-  /** Turns a banner off (or cancels it while it waits): the app stops showing it. */
+  /**
+   * Turns a banner off (or cancels it while it waits): the app stops showing it. Turning it on
+   * again later is a new showing.
+   */
   @Transactional
   public AppBannerData deactivate(Long id) {
-    promoteDueBanner(clock.instant());
+    Instant now = clock.instant();
+    promoteDueBanner(now);
     AppBannerEntity banner = find(id);
     banner.setActive(false);
     banner.setScheduled(false);
+    // A start that has passed belonged to this showing. Clearing it makes the next "Make active" a
+    // new showing (start = now), which every phone shows again, even one that closed this showing.
+    // A start still ahead (a cancelled schedule) is kept.
+    if (banner.getStartsAt() != null && !banner.getStartsAt().isAfter(now)) {
+      banner.setStartsAt(null);
+    }
     return toData(repository.save(banner));
   }
 
