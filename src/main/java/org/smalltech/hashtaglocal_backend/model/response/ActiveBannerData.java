@@ -6,8 +6,7 @@ import org.smalltech.hashtaglocal_backend.model.enums.BannerKind;
 
 /**
  * A banner as the app gets it: only what it needs to draw it (snake_case on the wire). {@code
- * startsAt} tells one showing from the next: turning a banner off and on again gives it a new
- * start, so a phone that closed the earlier showing shows it again.
+ * startsAt} is when it started showing.
  */
 public record ActiveBannerData(
     Long id,

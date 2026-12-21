@@ -239,24 +239,35 @@ class AppBannerServiceTest {
   }
 
   @Test
-  void turningABannerOffAndOnAgainIsANewShowingWithANewStart() {
+  void turningABannerOffKeepsItsStartAndRecordsWhenItEnded() {
     AppBannerEntity b = active(4).startsAt(NOW.minusSeconds(3600)).build();
     when(repository.findById(4L)).thenReturn(Optional.of(b));
 
-    var off = service.deactivate(4L);
-    assertEquals(null, off.startsAt());
+    var data = service.deactivate(4L);
 
-    var on = service.activate(4L);
-    assertEquals(NOW, on.startsAt());
+    assertEquals(NOW.minusSeconds(3600), data.startsAt());
+    assertEquals(NOW, data.endsAt());
   }
 
   @Test
-  void cancellingAScheduleKeepsItsFutureStart() {
+  void turningOffKeepsAnEndThatHasAlreadyPassed() {
+    AppBannerEntity b =
+        active(4).startsAt(NOW.minusSeconds(3600)).endsAt(NOW.minusSeconds(60)).build();
+    when(repository.findById(4L)).thenReturn(Optional.of(b));
+
+    assertEquals(NOW.minusSeconds(60), service.deactivate(4L).endsAt());
+  }
+
+  @Test
+  void cancellingAScheduleLeavesItsTimesAlone() {
     AppBannerEntity waiting = off(9);
     waiting.setScheduled(true);
     waiting.setStartsAt(NOW.plusSeconds(3600));
 
-    assertEquals(NOW.plusSeconds(3600), service.deactivate(9L).startsAt());
+    var data = service.deactivate(9L);
+
+    assertEquals(NOW.plusSeconds(3600), data.startsAt());
+    assertEquals(null, data.endsAt());
   }
 
   @Test
