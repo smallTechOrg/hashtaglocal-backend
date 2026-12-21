@@ -7,7 +7,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
-import org.smalltech.hashtaglocal_backend.model.BannerPlatform;
+import org.smalltech.hashtaglocal_backend.model.enums.BannerPlatform;
 import org.smalltech.hashtaglocal_backend.model.request.AppBannerInput;
 import org.smalltech.hashtaglocal_backend.model.response.AppBannerData;
 import org.smalltech.hashtaglocal_backend.model.response.BannerReachData;

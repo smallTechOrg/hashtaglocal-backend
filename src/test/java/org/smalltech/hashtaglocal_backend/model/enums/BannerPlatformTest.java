@@ -1,4 +1,4 @@
-package org.smalltech.hashtaglocal_backend.model;
+package org.smalltech.hashtaglocal_backend.model.enums;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;

@@ -3,9 +3,9 @@ package org.smalltech.hashtaglocal_backend.model.response;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import org.smalltech.hashtaglocal_backend.entity.AppBannerEntity;
-import org.smalltech.hashtaglocal_backend.model.BannerKind;
-import org.smalltech.hashtaglocal_backend.model.BannerPlatform;
-import org.smalltech.hashtaglocal_backend.model.BannerState;
+import org.smalltech.hashtaglocal_backend.model.enums.BannerKind;
+import org.smalltech.hashtaglocal_backend.model.enums.BannerPlatform;
+import org.smalltech.hashtaglocal_backend.model.enums.BannerState;
 
 /**
  * A banner as the admin API returns it (snake_case on the wire). {@code state} is {@code active}

@@ -1,7 +1,7 @@
 package org.smalltech.hashtaglocal_backend.model.response;
 
 import org.smalltech.hashtaglocal_backend.entity.AppBannerEntity;
-import org.smalltech.hashtaglocal_backend.model.BannerKind;
+import org.smalltech.hashtaglocal_backend.model.enums.BannerKind;
 
 /** A banner as the app gets it: only what it needs to draw it (snake_case on the wire). */
 public record ActiveBannerData(

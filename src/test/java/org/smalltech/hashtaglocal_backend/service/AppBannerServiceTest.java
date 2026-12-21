@@ -21,9 +21,9 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.smalltech.hashtaglocal_backend.dto.AppVersionsResponse;
 import org.smalltech.hashtaglocal_backend.entity.AppBannerEntity;
-import org.smalltech.hashtaglocal_backend.model.BannerKind;
-import org.smalltech.hashtaglocal_backend.model.BannerPlatform;
-import org.smalltech.hashtaglocal_backend.model.BannerState;
+import org.smalltech.hashtaglocal_backend.model.enums.BannerKind;
+import org.smalltech.hashtaglocal_backend.model.enums.BannerPlatform;
+import org.smalltech.hashtaglocal_backend.model.enums.BannerState;
 import org.smalltech.hashtaglocal_backend.model.request.AppBannerInput;
 import org.smalltech.hashtaglocal_backend.repository.AppBannerRepository;
 

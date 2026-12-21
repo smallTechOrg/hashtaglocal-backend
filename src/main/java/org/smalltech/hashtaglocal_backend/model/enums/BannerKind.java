@@ -1,4 +1,4 @@
-package org.smalltech.hashtaglocal_backend.model;
+package org.smalltech.hashtaglocal_backend.model.enums;
 
 /** What an in-app banner is about; the app picks its colour and icon from this. */
 public enum BannerKind {

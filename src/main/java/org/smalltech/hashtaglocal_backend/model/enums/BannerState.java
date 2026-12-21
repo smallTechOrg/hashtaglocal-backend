@@ -1,4 +1,4 @@
-package org.smalltech.hashtaglocal_backend.model;
+package org.smalltech.hashtaglocal_backend.model.enums;
 
 /**
  * What Ops sees: whether a banner is active, combined with its time window, at the moment of

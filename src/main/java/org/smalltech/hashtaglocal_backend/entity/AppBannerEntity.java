@@ -16,9 +16,9 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
-import org.smalltech.hashtaglocal_backend.model.BannerKind;
-import org.smalltech.hashtaglocal_backend.model.BannerPlatform;
-import org.smalltech.hashtaglocal_backend.model.BannerState;
+import org.smalltech.hashtaglocal_backend.model.enums.BannerKind;
+import org.smalltech.hashtaglocal_backend.model.enums.BannerPlatform;
+import org.smalltech.hashtaglocal_backend.model.enums.BannerState;
 
 /**
  * A message Ops shows at the top of the mobile app's main tabs, written from the Ops Dashboard
