@@ -385,6 +385,16 @@ class AppBannerServiceTest {
   }
 
   @Test
+  void updateRejectsAFutureStartOnTheLiveBanner() {
+    AppBannerEntity live = active(6).build();
+    when(repository.findById(6L)).thenReturn(Optional.of(live));
+
+    assertThrows(
+        AppBannerService.InvalidBannerException.class,
+        () -> service.update(6L, withStart(NOW.plusSeconds(3600))));
+  }
+
+  @Test
   void updateRejectsChangingTheLiveBannersStartToAnotherPastTime() {
     AppBannerEntity live = active(6).startsAt(NOW.minusSeconds(3600)).build();
     when(repository.findById(6L)).thenReturn(Optional.of(live));

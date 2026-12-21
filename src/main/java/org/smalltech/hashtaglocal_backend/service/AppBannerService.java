@@ -260,6 +260,12 @@ public class AppBannerService {
       throw new InvalidBannerException(
           "starts_at cannot be in the past; leave it empty to start now");
     }
+    // A live banner is already showing, so a start in the future would hide it while Ops still sees
+    // it as active. To show it later, turn it off and schedule it.
+    if (start != null && banner.isActive() && start.isAfter(clock.instant())) {
+      throw new InvalidBannerException(
+          "A live banner can't be given a future starts_at; turn it off and schedule it instead");
+    }
     // An active or waiting banner keeps its start time when the edit leaves starts_at empty, so
     // check ends_at against the start that will be saved, not only the one in the request.
     boolean keepsStart = input.startsAt() == null && (banner.isActive() || banner.isScheduled());
