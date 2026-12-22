@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.locationtech.jts.geom.Coordinate;
@@ -63,5 +64,39 @@ class EventServicePublicListingTest {
 
     assertThat(listed).extracting(EventData::getId).containsExactly(1L);
     assertThat(listed.get(0).getImageUrl()).isEqualTo("https://signed/img.jpg");
+  }
+
+  @Test
+  void eventsAreListedSoonestFirst() {
+    when(approvals.findByStatus(EventApprovalStatus.APPROVED))
+        .thenReturn(
+            List.of(1L, 2L, 3L, 4L, 5L).stream()
+                .map(
+                    id ->
+                        EventApprovalEntity.builder()
+                            .eventId(id)
+                            .status(EventApprovalStatus.APPROVED)
+                            .build())
+                .toList());
+    LocalDateTime dec23 = LocalDateTime.of(2026, 12, 23, 16, 0);
+    // In the jumbled order the live API returned (31 Jan before 28 Dec, and so on).
+    when(events.findAllById(anyIterable()))
+        .thenReturn(
+            List.of(
+                startingAt(event(1, true, true), dec23.plusDays(39)), // 31 Jan
+                startingAt(event(2, true, true), null), // no start time
+                startingAt(event(3, true, true), dec23.plusDays(5)), // 28 Dec
+                startingAt(event(4, true, true), dec23), // 23 Dec, 16:00
+                startingAt(event(5, true, true), dec23.minusHours(3)))); // 23 Dec, 13:00
+    when(gcs.generateSignedUrl(anyString())).thenReturn("https://signed/img.jpg");
+
+    List<EventData> listed = service.getAllAsEventData();
+
+    assertThat(listed).extracting(EventData::getId).containsExactly(5L, 4L, 3L, 1L, 2L);
+  }
+
+  private static EventEntity startingAt(EventEntity e, LocalDateTime start) {
+    e.setStartTime(start);
+    return e;
   }
 }

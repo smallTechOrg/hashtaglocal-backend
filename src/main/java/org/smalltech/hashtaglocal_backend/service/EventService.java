@@ -2,6 +2,7 @@ package org.smalltech.hashtaglocal_backend.service;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -84,6 +85,12 @@ public class EventService {
         // image are rejected at import (older ones may still wait in the Ops review with a "No
         // image" flag) and are never listed here.
         .filter(e -> e.isActive() && e.getLocation() != null && e.getMedia() != null)
+        // Soonest first. The database returns rows in no particular order, which put later events
+        // above sooner ones in the app. Events without a start time go last; id breaks ties.
+        .sorted(
+            Comparator.comparing(
+                    EventEntity::getStartTime, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(EventEntity::getId, Comparator.nullsLast(Comparator.naturalOrder())))
         .map(
             e -> {
               EventApprovalEntity approval = approvalMap.get(e.getId());
