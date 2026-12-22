@@ -79,6 +79,7 @@ class IssueImportServiceTest {
     assertEquals(List.of(8L), savedJobs.get(1).getDataDumpIds());
     assertEquals(List.of(9L), savedJobs.get(2).getDataDumpIds());
     savedJobs.forEach(j -> assertEquals(IssueImportSource.BBMP, j.getSource()));
+    savedJobs.forEach(j -> assertEquals(BbmpIssueMapper.VERSION, j.getMapperVersion()));
     InOrder order = inOrder(runner);
     order.verify(runner).run(101L);
     order.verify(runner).run(102L);

@@ -74,6 +74,7 @@ class IssueImportControllerSecurityTest {
   void anonymousCallersAreRejected() throws Exception {
     mvc.perform(post(IMPORT)).andExpect(status().isUnauthorized());
     mvc.perform(get("/admin/issues/import/dumps/TYG")).andExpect(status().isUnauthorized());
+    mvc.perform(get("/admin/issues/import/jobs/TYG")).andExpect(status().isUnauthorized());
     verify(issueImportService, never()).startImport(any());
   }
 

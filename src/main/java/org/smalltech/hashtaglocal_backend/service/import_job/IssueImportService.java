@@ -51,7 +51,7 @@ public class IssueImportService {
    * @throws ResponseStatusException 404 when the platform has no new files
    */
   public ImportStartedResponseDTO startImport(IssueImportSource source) {
-    mappers.forSource(source);
+    int mapperVersion = mappers.forSource(source).version();
     if (jobRepository.existsBySourceAndStatus(source, IssueImportJob.JobStatus.RUNNING)) {
       throw new IllegalStateException("an import for " + source + " is already running");
     }
@@ -71,6 +71,7 @@ public class IssueImportService {
                   .status(IssueImportJob.JobStatus.RUNNING)
                   .startedAt(LocalDateTime.now())
                   .dataDumpIds(List.of(file.getId()))
+                  .mapperVersion(mapperVersion)
                   .build());
       jobIds.add(job.getId());
     }

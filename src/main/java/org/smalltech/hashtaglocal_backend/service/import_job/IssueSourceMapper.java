@@ -10,6 +10,12 @@ public interface IssueSourceMapper {
   IssueImportSource source();
 
   /**
+   * This mapper's version, saved on every job it runs. Raise it whenever the mapping or the dump
+   * format it reads changes, so each run shows which mapping it used.
+   */
+  int version();
+
+  /**
    * The records in a dump file.
    *
    * @throws IllegalArgumentException when the file is not in this platform's format

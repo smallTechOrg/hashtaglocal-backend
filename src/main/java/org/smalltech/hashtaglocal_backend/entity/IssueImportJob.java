@@ -67,6 +67,10 @@ public class IssueImportJob {
   @Column(name = "data_dump_ids", columnDefinition = "bigint[]")
   private List<Long> dataDumpIds;
 
+  /** The version of the platform's mapper this job used (null for jobs from before versions). */
+  @Column(name = "mapper_version")
+  private Integer mapperVersion;
+
   @Enumerated(EnumType.STRING)
   @Column(nullable = false, length = 50)
   @Builder.Default

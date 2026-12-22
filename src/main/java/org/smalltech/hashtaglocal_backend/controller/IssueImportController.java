@@ -59,6 +59,12 @@ public class IssueImportController {
     return ResponseEntity.status(HttpStatus.ACCEPTED).body(issueImportService.startImport(source));
   }
 
+  /** Access pattern "find all import jobs for a platform": the runs of a platform, newest first. */
+  @GetMapping("/issues/import/jobs/{source}")
+  public List<IssueImportJob> jobs(@PathVariable IssueImportSource source) {
+    return jobRepository.findBySourceOrderByStartedAtDesc(source);
+  }
+
   /** Part 3: see a job's status and counts. */
   @GetMapping("/issues/import/{jobId}")
   public IssueImportJob getJob(@PathVariable Long jobId) {

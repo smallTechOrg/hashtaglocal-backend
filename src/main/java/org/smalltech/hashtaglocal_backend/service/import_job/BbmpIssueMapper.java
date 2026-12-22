@@ -24,6 +24,14 @@ import org.springframework.stereotype.Component;
 @Component
 public class BbmpIssueMapper implements IssueSourceMapper {
 
+  /** Raise when this mapping or the dump format it reads changes. */
+  static final int VERSION = 1;
+
+  @Override
+  public int version() {
+    return VERSION;
+  }
+
   @Override
   public IssueImportSource source() {
     return IssueImportSource.BBMP;
