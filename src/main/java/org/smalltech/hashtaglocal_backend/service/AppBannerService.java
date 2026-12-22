@@ -214,12 +214,22 @@ public class AppBannerService {
   // ---------------------------------------------------------------------------
 
   /**
-   * When the waiting banner's start time has come, it takes over: the active banner is turned off
-   * and it turns active. One that is already past its end is just dropped. Done when a phone or Ops
-   * asks, and first in every Ops change (turn on, turn off, edit), so a takeover that is already
-   * due never lands after an admin's change. No background job is needed.
+   * Keeps the banners up to date with the clock: an active banner whose end time has passed is
+   * turned off (so Ops lists it as OFF, in history), then the waiting banner whose start time has
+   * come takes over: the active banner is turned off and it turns active. A waiting banner already
+   * past its end is just dropped. Done when a phone or Ops asks, and first in every Ops change
+   * (turn on, turn off, edit), so a takeover that is already due never lands after an admin's
+   * change. No background job is needed.
    */
   private void promoteDueBanner(Instant now) {
+    repository
+        .findFirstByActiveTrue()
+        .filter(b -> b.getEndsAt() != null && !b.getEndsAt().isAfter(now))
+        .ifPresent(
+            b -> {
+              b.setActive(false);
+              repository.save(b);
+            });
     repository
         .findFirstByScheduledTrue()
         .filter(b -> b.getStartsAt() == null || !b.getStartsAt().isAfter(now))

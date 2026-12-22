@@ -239,6 +239,20 @@ class AppBannerServiceTest {
   }
 
   @Test
+  void anActiveBannerPastItsEndIsTurnedOffAndListedAsOff() {
+    AppBannerEntity ended =
+        active(4).startsAt(NOW.minusSeconds(3600)).endsAt(NOW.minusSeconds(60)).build();
+    when(repository.findFirstByActiveTrue()).thenReturn(Optional.of(ended));
+    when(repository.findAllByOrderByIdDesc()).thenReturn(List.of(ended));
+
+    var listed = service.list();
+
+    assertFalse(ended.isActive());
+    assertEquals(BannerState.OFF, listed.get(0).state());
+    verify(repository).save(ended);
+  }
+
+  @Test
   void turningABannerOffKeepsItsStartAndRecordsWhenItEnded() {
     AppBannerEntity b = active(4).startsAt(NOW.minusSeconds(3600)).build();
     when(repository.findById(4L)).thenReturn(Optional.of(b));
