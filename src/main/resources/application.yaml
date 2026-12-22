@@ -67,6 +67,11 @@ jobs:
 app:
   geo:
     verify-radius-meters: 100
+  # Shared issue links (/share/issue/{id}): the page WhatsApp etc. read for the link preview.
+  share:
+    # Blank: worked out from the request (honours the load balancer's forwarded headers).
+    public-base-url: ${SHARE_PUBLIC_BASE_URL:}
+    web-base-url: ${SHARE_WEB_BASE_URL:https://local.smalltech.in}
 
 # Added: account deletion workflow config — admin-email receives deletion notifications;
 # from-email is used as the SMTP sender address
