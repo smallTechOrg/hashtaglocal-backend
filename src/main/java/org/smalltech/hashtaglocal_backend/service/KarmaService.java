@@ -167,6 +167,28 @@ public class KarmaService {
   }
 
   /**
+   * Award quiz karma for a correct answer, at most once per calendar day per user (the same day
+   * boundary as daily login). Answering several cities' quizzes the same day earns it once. The
+   * caller must hold the user row lock, or parallel requests could each pass the check.
+   *
+   * @return the points awarded, 0 if the user already earned quiz karma today
+   */
+  @Transactional
+  public int tryAwardQuizKarma(UserEntity user) {
+    LocalDateTime startOfToday = LocalDate.now().atTime(LocalTime.MIN);
+
+    boolean alreadyAwarded =
+        karmaTransactionRepository.existsByUserEntityIdAndTypeAndCreatedAtAfter(
+            user.getId(), KarmaTransactionType.QUIZ_CORRECT, startOfToday);
+
+    if (alreadyAwarded) {
+      return 0;
+    }
+
+    return awardEarnedKarma(user, KarmaTransactionType.QUIZ_CORRECT);
+  }
+
+  /**
    * Check and award daily login karma. Idempotent — only awards once per calendar day (UTC).
    *
    * @return true if karma was awarded (first login today), false if already awarded

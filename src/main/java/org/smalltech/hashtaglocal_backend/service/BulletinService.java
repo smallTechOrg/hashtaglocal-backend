@@ -3,13 +3,14 @@ package org.smalltech.hashtaglocal_backend.service;
 import java.time.LocalDate;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.smalltech.hashtaglocal_backend.entity.BulletinEntity;
 import org.smalltech.hashtaglocal_backend.entity.Locality;
 import org.smalltech.hashtaglocal_backend.entity.QuizAttemptEntity;
 import org.smalltech.hashtaglocal_backend.entity.QuizEntity;
 import org.smalltech.hashtaglocal_backend.entity.UserEntity;
 import org.smalltech.hashtaglocal_backend.exception.DownstreamServiceException;
 import org.smalltech.hashtaglocal_backend.mapper.BulletinViewMapper;
-import org.smalltech.hashtaglocal_backend.model.KarmaTransactionType;
+import org.smalltech.hashtaglocal_backend.model.enums.QuizStatus;
 import org.smalltech.hashtaglocal_backend.model.response.BulletinData;
 import org.smalltech.hashtaglocal_backend.model.response.QuizAttemptResultData;
 import org.smalltech.hashtaglocal_backend.repository.BulletinRepository;
@@ -86,16 +87,19 @@ public class BulletinService {
 
     // A correct answer earns karma straight away (no admin approval). The unique (user, quiz)
     // attempt above means this runs at most once per quiz, in the same transaction as the attempt.
+    // Only today's published quiz counts, and only once per user per day (KarmaService), so
+    // switching cities or replaying old quiz ids can't farm karma. The attempt itself is still
+    // recorded and the answer revealed either way.
     int karmaAwarded = 0;
-    if (isCorrect) {
+    if (isCorrect && isTodaysPublishedQuiz(quiz)) {
       UserEntity user =
           userRepository
-              .findById(userId)
+              .findByIdForUpdate(userId)
               .orElseThrow(
                   () ->
                       new DownstreamServiceException(
                           HttpStatus.NOT_FOUND, "NOT_FOUND", "Unknown user: " + userId));
-      karmaAwarded = karmaService.awardEarnedKarma(user, KarmaTransactionType.QUIZ_CORRECT);
+      karmaAwarded = karmaService.tryAwardQuizKarma(user);
     }
 
     return QuizAttemptResultData.builder()
@@ -106,6 +110,18 @@ public class BulletinService {
         .explanation(quiz.getExplanation())
         .karmaAwarded(karmaAwarded)
         .build();
+  }
+
+  /** The quiz linked on its locality's bulletin for today, and live (not pending or rejected). */
+  private boolean isTodaysPublishedQuiz(QuizEntity quiz) {
+    if (quiz.getStatus() != QuizStatus.PUBLISHED) {
+      return false;
+    }
+    return bulletinRepository
+        .findByLocalityIdAndDate(quiz.getLocality().getId(), LocalDate.now())
+        .map(BulletinEntity::getQuiz)
+        .filter(todays -> quiz.getId().equals(todays.getId()))
+        .isPresent();
   }
 
   private Long resolveLocalityId(Long localityId, String hashtag) {
