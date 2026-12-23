@@ -4,7 +4,6 @@ import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.smalltech.hashtaglocal_backend.entity.BulletinEntity;
-import org.smalltech.hashtaglocal_backend.entity.QuizAttemptEntity;
 import org.smalltech.hashtaglocal_backend.entity.QuizEntity;
 import org.smalltech.hashtaglocal_backend.model.response.BulletinData;
 import org.smalltech.hashtaglocal_backend.repository.QuizAttemptRepository;
@@ -83,15 +82,5 @@ public class BulletinViewMapper {
                     .explanation(quiz.getExplanation())
                     .build())
         .orElse(null);
-  }
-
-  /** Result payload for a just-submitted attempt. */
-  public static BulletinData.AttemptData toAttemptData(QuizAttemptEntity attempt, QuizEntity quiz) {
-    return BulletinData.AttemptData.builder()
-        .isCorrect(attempt.isCorrect())
-        .selectedOptionIndex(attempt.getSelectedOptionIndex())
-        .answerOptionIndex(quiz.getAnswerOptionIndex())
-        .explanation(quiz.getExplanation())
-        .build();
   }
 }

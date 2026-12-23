@@ -98,12 +98,6 @@ public class AccountDeletionRequestService {
     return mapToResponse(deletionRequest);
   }
 
-  public boolean hasPendingDeletionRequest(Long userId) {
-    return accountDeletionRequestRepository
-        .findByUserIdAndStatus(userId, AccountDeletionRequestStatus.PENDING)
-        .isPresent();
-  }
-
   private void sendAdminEmail(AccountDeletionRequestEntity deletionRequest) {
     if (adminEmail == null || adminEmail.isBlank()) {
       log.warn("ACCOUNT_DELETION_ADMIN_EMAIL is not configured; skipping account deletion email.");

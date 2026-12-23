@@ -36,16 +36,6 @@ public class EventService {
   private final EventApprovalRepository eventApprovalRepository;
   private final GCSService gcsService;
 
-  /**
-   * Returns all events in the database.
-   *
-   * <p>Read-only transaction — no locking overhead for a simple SELECT.
-   */
-  @Transactional(readOnly = true)
-  public List<EventEntity> getAll() {
-    return eventRepository.findAll();
-  }
-
   /** Persists a single event and returns the saved entity (with generated id). */
   @Transactional
   public EventEntity save(EventEntity event) {
