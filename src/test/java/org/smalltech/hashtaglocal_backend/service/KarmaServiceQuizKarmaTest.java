@@ -2,6 +2,7 @@ package org.smalltech.hashtaglocal_backend.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -45,6 +46,8 @@ class KarmaServiceQuizKarmaTest {
 
     assertEquals(5, awarded);
     assertEquals(5, user.getKarmaEarned());
+    // One atomic increment, not a read-modify-write of the entity.
+    verify(userRepository).addKarma(7L, 5, 0);
     ArgumentCaptor<KarmaTransactionEntity> saved =
         ArgumentCaptor.forClass(KarmaTransactionEntity.class);
     verify(karmaTransactionRepository).save(saved.capture());
@@ -64,5 +67,6 @@ class KarmaServiceQuizKarmaTest {
     assertEquals(0, awarded);
     assertEquals(0, user.getKarmaEarned());
     verify(karmaTransactionRepository, never()).save(any());
+    verify(userRepository, never()).addKarma(any(), anyInt(), anyInt());
   }
 }
