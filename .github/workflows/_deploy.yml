@@ -175,7 +175,7 @@ jobs:
           # Plain settings. A name with no variable keeps the app's own default
           # from application.yaml.
           for name in \
-            APP_FORWARDED_PREFIX \
+            APP_FORWARDED_PREFIX SHARE_PUBLIC_BASE_URL SHARE_WEB_BASE_URL \
             SCRAPER0_BASE_URL SCRAPER0_READ_TIMEOUT_S SCRAPER0_FRESHNESS_HOURS EVENTS_SCRAPE_CRON \
             PORTALISSUE_ENABLED PORTALISSUE_CRON \
             GOOGLE_STORAGE_BUCKET_NAME GOOGLE_OAUTH_CLIENT_ID GOOGLE_OAUTH_REDIRECT_URI \
