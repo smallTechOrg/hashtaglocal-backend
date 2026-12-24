@@ -92,6 +92,8 @@ jobs:
           echo "ROUTER0_SECRET=${SM_PREFIX}-router0-api-key" >> "$GITHUB_ENV"
           # The password of the #local account on the BBMP portal (SmartOne); BBMP_USERNAME is a GitHub setting.
           echo "BBMP_PASSWORD_SECRET=${SM_PREFIX}-bbmp-password" >> "$GITHUB_ENV"
+          # The mail0 (email service) token.
+          echo "MAIL0_TOKEN_SECRET=${SM_PREFIX}-mail0-token" >> "$GITHUB_ENV"
 
       # Docker layers are cached in GitHub Actions, so the dependency-download layer is reused until
       # build.gradle.kts / settings / the wrapper change. Without it every build re-downloads all
@@ -189,7 +191,7 @@ jobs:
             FEED_AUTO_ISSUE_REF_ENABLED FEED_NOTIFICATION_ENABLED \
             BULLETIN_ENABLED BULLETIN_NOTIFICATION_ENABLED BULLETIN_WEATHER_CRON \
             BULLETIN_WEATHER_PROVIDER BULLETIN_OPEN_METEO_URL \
-            BULLETIN_AI_REQUESTS_PER_MINUTE ROUTER0_BASE_URL ROUTER0_MODEL \
+            BULLETIN_AI_REQUESTS_PER_MINUTE ROUTER0_BASE_URL ROUTER0_MODEL MAIL0_BASE_URL \
             FLYWAY_BASELINE_VERSION; do
             value="$(var "$name")"
             [ -z "$value" ] || add "$name" "$value"
@@ -216,7 +218,7 @@ jobs:
           for name in $(echo "$VARS_JSON" | jq -r 'keys[]'); do
             case "$name" in github_token|GITHUB_TOKEN|GCS_KEY_JSON|FIREBASE_KEY_JSON|*_STAGING|*_PRODUCTION) continue ;; esac
             case "$name" in GROQ_*|GEMINI_*|QUIZ_*|OPENAI_*|OPENROUTER_*|ANTHROPIC_*|AI_CONFIG_*) continue ;; esac
-            case "$name" in ROUTER0_API_KEY|SPRING_DATASOURCE_PASSWORD|GOOGLE_MAPS_API_KEY|GOOGLE_OAUTH_CLIENT_SECRET|SCRAPER0_API_KEY|BBMP_PASSWORD|DATABASE_URL) continue ;; esac
+            case "$name" in ROUTER0_API_KEY|SPRING_DATASOURCE_PASSWORD|GOOGLE_MAPS_API_KEY|GOOGLE_OAUTH_CLIENT_SECRET|SCRAPER0_API_KEY|BBMP_PASSWORD|MAIL0_TOKEN|DATABASE_URL) continue ;; esac
             refuse_credential "$name"
             grep -q "^${name}:" "$env_file" && continue
             add "$name" "$(var "$name")"
@@ -226,7 +228,7 @@ jobs:
           # (or EXTRA_ENV_STAGING / EXTRA_ENV_PRODUCTION).
           extra="$(var EXTRA_ENV)"
           while IFS= read -r line; do
-            case "$line" in ''|'#'*|ROUTER0_API_KEY=*|SPRING_DATASOURCE_PASSWORD=*|GOOGLE_MAPS_API_KEY=*|GOOGLE_OAUTH_CLIENT_SECRET=*|SCRAPER0_API_KEY=*|BBMP_PASSWORD=*|DATABASE_URL=*) continue ;; esac
+            case "$line" in ''|'#'*|ROUTER0_API_KEY=*|SPRING_DATASOURCE_PASSWORD=*|GOOGLE_MAPS_API_KEY=*|GOOGLE_OAUTH_CLIENT_SECRET=*|SCRAPER0_API_KEY=*|BBMP_PASSWORD=*|MAIL0_TOKEN=*|DATABASE_URL=*) continue ;; esac
             refuse_credential "${line%%=*}"
             add "${line%%=*}" "${line#*=}"
           done <<< "$extra"
@@ -258,6 +260,14 @@ jobs:
             mounts+=",BBMP_PASSWORD=${BBMP_PASSWORD_SECRET}:latest"
           else
             echo "::warning::${BBMP_PASSWORD_SECRET} has no enabled version (or this deploy account cannot see it). BBMP reports need a login typed in the Ops form. See infra/cloud-run.md, BBMP login."
+          fi
+          # Likewise the mail0 token: without it new users get no welcome email.
+          state="$(gcloud secrets versions describe latest --secret "$MAIL0_TOKEN_SECRET" --project "$PROJECT_ID" --format='value(state)' 2>/dev/null || true)"
+          if [ "$state" = "ENABLED" ]; then
+            echo "Mounting ${MAIL0_TOKEN_SECRET}:latest as MAIL0_TOKEN"
+            mounts+=",MAIL0_TOKEN=${MAIL0_TOKEN_SECRET}:latest"
+          else
+            echo "::warning::${MAIL0_TOKEN_SECRET} has no enabled version (or this deploy account cannot see it). New users get no welcome email. See infra/cloud-run.md, mail0 token."
           fi
           echo "Secret references: ${mounts}"
           echo "SECRETS_ARG=--set-secrets=${mounts}" >> "$GITHUB_ENV"
