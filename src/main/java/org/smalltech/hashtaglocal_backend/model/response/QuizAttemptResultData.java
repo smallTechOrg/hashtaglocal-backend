@@ -16,4 +16,7 @@ public class QuizAttemptResultData {
 
   private Integer answerOptionIndex;
   private String explanation;
+
+  /** Karma credited for this attempt: 5 for a correct answer, 0 otherwise. */
+  private Integer karmaAwarded;
 }

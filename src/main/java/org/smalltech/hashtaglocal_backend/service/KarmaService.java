@@ -26,6 +26,19 @@ public class KarmaService {
   private final UserRepository userRepository;
 
   /**
+   * Change a user's karma with one atomic SQL increment. Never a read-modify-write of the entity: a
+   * concurrent request (a profile load saving the row it read earlier, a quiz answer, an admin
+   * approval) would overwrite it. The in-memory entity is updated too so the caller sees the new
+   * totals; the karma columns are not updatable through the entity, so that never gets written
+   * back.
+   */
+  private void addKarma(UserEntity user, int earned, int pending) {
+    userRepository.addKarma(user.getId(), earned, pending);
+    user.setKarmaEarned(user.getKarmaEarned() + earned);
+    user.setKarmaPending(user.getKarmaPending() + pending);
+  }
+
+  /**
    * Award pending karma points for an action that requires admin approval.
    *
    * @return the number of points awarded
@@ -45,8 +58,7 @@ public class KarmaService {
             .build();
     karmaTransactionRepository.save(txn);
 
-    user.setKarmaPending(user.getKarmaPending() + points);
-    userRepository.save(user);
+    addKarma(user, 0, points);
 
     log.info(
         "Awarded {} pending karma ({}) to user {} for action {}",
@@ -75,8 +87,7 @@ public class KarmaService {
             .build();
     karmaTransactionRepository.save(txn);
 
-    user.setKarmaEarned(user.getKarmaEarned() + points);
-    userRepository.save(user);
+    addKarma(user, points, 0);
 
     log.info("Awarded {} earned karma ({}) to user {}", points, type, user.getId());
     return points;
@@ -97,9 +108,7 @@ public class KarmaService {
       karmaTransactionRepository.save(txn);
 
       UserEntity user = txn.getUserEntity();
-      user.setKarmaPending(user.getKarmaPending() - txn.getPoints());
-      user.setKarmaEarned(user.getKarmaEarned() + txn.getPoints());
-      userRepository.save(user);
+      addKarma(user, txn.getPoints(), -txn.getPoints());
 
       log.info(
           "Confirmed {} karma ({}) for user {} on action {}",
@@ -125,8 +134,7 @@ public class KarmaService {
       karmaTransactionRepository.save(txn);
 
       UserEntity user = txn.getUserEntity();
-      user.setKarmaPending(user.getKarmaPending() - txn.getPoints());
-      userRepository.save(user);
+      addKarma(user, 0, -txn.getPoints());
 
       log.info(
           "Revoked {} karma ({}) for user {} on action {}",
@@ -156,14 +164,35 @@ public class KarmaService {
             .build();
     karmaTransactionRepository.save(txn);
 
-    issueReporter.setKarmaEarned(issueReporter.getKarmaEarned() + points);
-    userRepository.save(issueReporter);
+    addKarma(issueReporter, points, 0);
 
     log.info(
         "Awarded {} REPORTED_ISSUE_VERIFIED karma to user {} for verify action {}",
         points,
         issueReporter.getId(),
         verifyAction.getId());
+  }
+
+  /**
+   * Award quiz karma for a correct answer, at most once per calendar day per user (the same day
+   * boundary as daily login). Answering several cities' quizzes the same day earns it once. The
+   * caller must hold the user row lock, or parallel requests could each pass the check.
+   *
+   * @return the points awarded, 0 if the user already earned quiz karma today
+   */
+  @Transactional
+  public int tryAwardQuizKarma(UserEntity user) {
+    LocalDateTime startOfToday = LocalDate.now().atTime(LocalTime.MIN);
+
+    boolean alreadyAwarded =
+        karmaTransactionRepository.existsByUserEntityIdAndTypeAndCreatedAtAfter(
+            user.getId(), KarmaTransactionType.QUIZ_CORRECT, startOfToday);
+
+    if (alreadyAwarded) {
+      return 0;
+    }
+
+    return awardEarnedKarma(user, KarmaTransactionType.QUIZ_CORRECT);
   }
 
   /**

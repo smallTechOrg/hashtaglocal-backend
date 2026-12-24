@@ -5,5 +5,6 @@ public enum KarmaTransactionType {
   VERIFY,
   REPORTED_ISSUE_VERIFIED,
   RESOLVE,
-  DAILY_LOGIN
+  DAILY_LOGIN,
+  QUIZ_CORRECT
 }

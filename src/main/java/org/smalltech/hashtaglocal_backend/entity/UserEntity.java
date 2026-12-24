@@ -47,11 +47,13 @@ public class UserEntity {
   @Column(nullable = false, length = 100)
   private String locale;
 
-  @Column(nullable = false)
+  // Not updatable through the entity: karma changes only via UserRepository.addKarma (an atomic
+  // increment), so a whole-row save of a stale entity can never overwrite it. Inserts still set it.
+  @Column(nullable = false, updatable = false)
   @Builder.Default
   private int karmaEarned = 0;
 
-  @Column(nullable = false)
+  @Column(nullable = false, updatable = false)
   @Builder.Default
   private int karmaPending = 0;
 
