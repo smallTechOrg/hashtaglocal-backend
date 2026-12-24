@@ -1,9 +1,13 @@
 package org.smalltech.hashtaglocal_backend.service;
 
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -54,26 +58,48 @@ public class EventService {
   }
 
   /**
-   * Returns all {@code APPROVED} events that have a resolved location, mapped to {@link EventData}.
+   * The public event list: live {@code APPROVED} events, soonest first, mapped to {@link
+   * EventData}.
    *
-   * <p>Events that are still {@code PENDING} or have been {@code REJECTED} are excluded. Events
-   * without a linked {@link Location} (geocoding still pending) are also excluded. The
+   * <p>Live means not over yet: the end time is now or later, or, for an event with no end time,
+   * the start time is. So events happening right now are included, and events with neither time are
+   * not. Times are stored in UTC.
+   *
+   * <p>Events that are still {@code PENDING} or have been {@code REJECTED} are excluded, as are
+   * events without a linked {@link Location} (geocoding still pending) or a picture. The
    * admin-provided {@code displayName} is used as the event name when set.
+   *
+   * @param hashtag only events in this locality or one inside it (with or without '#', any case);
+   *     blank or {@code india} (the root) for all localities
    */
   @Transactional(readOnly = true)
-  public List<EventData> getAllAsEventData() {
+  public List<EventData> getLiveEventData(String hashtag) {
+    return getLiveEventData(hashtag, LocalDateTime.now(ZoneOffset.UTC));
+  }
+
+  List<EventData> getLiveEventData(String hashtag, LocalDateTime nowUtc) {
     List<EventApprovalEntity> approvals =
         eventApprovalRepository.findByStatus(EventApprovalStatus.APPROVED);
     if (approvals.isEmpty()) return List.of();
 
     Map<Long, EventApprovalEntity> approvalMap =
         approvals.stream().collect(Collectors.toMap(EventApprovalEntity::getEventId, a -> a));
+    String wantedTag = normaliseHashtag(hashtag);
+    boolean allLocalities = wantedTag.isEmpty() || ROOT_HASHTAG.equals(wantedTag);
 
     return eventRepository.findAllById(approvalMap.keySet()).stream()
         // Shown publicly only when active, geocoded and with a picture. Events imported without an
         // image are rejected at import (older ones may still wait in the Ops review with a "No
         // image" flag) and are never listed here.
         .filter(e -> e.isActive() && e.getLocation() != null && e.getMedia() != null)
+        .filter(e -> isLive(e, nowUtc))
+        .filter(e -> allLocalities || isInLocality(e, wantedTag))
+        // Soonest first. The database returns rows in no particular order, which put later events
+        // above sooner ones in the app. Events without a start time go last; id breaks ties.
+        .sorted(
+            Comparator.comparing(
+                    EventEntity::getStartTime, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(EventEntity::getId, Comparator.nullsLast(Comparator.naturalOrder())))
         .map(
             e -> {
               EventApprovalEntity approval = approvalMap.get(e.getId());
@@ -87,6 +113,27 @@ public class EventService {
               return base;
             })
         .toList();
+  }
+
+  private static final String ROOT_HASHTAG = "india";
+
+  /** Not over yet: ends now or later, or (no end time) starts now or later. */
+  static boolean isLive(EventEntity event, LocalDateTime nowUtc) {
+    LocalDateTime end = event.getEndTime() != null ? event.getEndTime() : event.getStartTime();
+    return end != null && !end.isBefore(nowUtc);
+  }
+
+  /** The event's locality, or any locality it sits inside, has this hashtag. */
+  private static boolean isInLocality(EventEntity event, String wantedTag) {
+    Locality locality = event.getLocation().getLocality();
+    return locality != null
+        && hashtagsWithAncestors(locality).stream()
+            .anyMatch(tag -> normaliseHashtag(tag).equals(wantedTag));
+  }
+
+  /** "#Bengaluru", "bengaluru " and "BENGALURU" all become "bengaluru". */
+  private static String normaliseHashtag(String hashtag) {
+    return hashtag == null ? "" : hashtag.trim().replaceFirst("^#", "").toLowerCase(Locale.ROOT);
   }
 
   /**

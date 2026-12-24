@@ -1,5 +1,6 @@
 package org.smalltech.hashtaglocal_backend.repository;
 
+import jakarta.persistence.LockModeType;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -7,6 +8,8 @@ import org.smalltech.hashtaglocal_backend.entity.Locality;
 import org.smalltech.hashtaglocal_backend.entity.UserEntity;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -14,6 +17,26 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface UserRepository extends JpaRepository<UserEntity, Long> {
   Optional<UserEntity> findByUsername(String username);
+
+  /**
+   * The user row, locked until the transaction ends. Used where a once-per-day karma check must not
+   * race against a parallel request for the same user.
+   */
+  /**
+   * Add to (or subtract from) a user's karma in one atomic statement. The only way karma changes:
+   * the entity's karma columns are not updatable, so a whole-row save can't overwrite them.
+   */
+  @Modifying(flushAutomatically = true)
+  @Query(
+      value =
+          "UPDATE users SET karma_earned = karma_earned + :earned,"
+              + " karma_pending = karma_pending + :pending WHERE id = :id",
+      nativeQuery = true)
+  int addKarma(@Param("id") Long id, @Param("earned") int earned, @Param("pending") int pending);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("SELECT u FROM UserEntity u WHERE u.id = :id")
+  Optional<UserEntity> findByIdForUpdate(@Param("id") Long id);
 
   /**
    * The distinct localities that saved users belong to ({@code users.location_id} → {@code

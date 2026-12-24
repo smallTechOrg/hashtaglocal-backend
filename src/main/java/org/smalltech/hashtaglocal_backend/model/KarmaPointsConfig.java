@@ -9,6 +9,7 @@ public final class KarmaPointsConfig {
   public static final int REPORTED_ISSUE_VERIFIED = 1;
   public static final int RESOLVE = 5;
   public static final int DAILY_LOGIN = 1;
+  public static final int QUIZ_CORRECT = 5;
 
   public static int pointsFor(KarmaTransactionType type) {
     return switch (type) {
@@ -17,6 +18,7 @@ public final class KarmaPointsConfig {
       case REPORTED_ISSUE_VERIFIED -> REPORTED_ISSUE_VERIFIED;
       case RESOLVE -> RESOLVE;
       case DAILY_LOGIN -> DAILY_LOGIN;
+      case QUIZ_CORRECT -> QUIZ_CORRECT;
     };
   }
 }
