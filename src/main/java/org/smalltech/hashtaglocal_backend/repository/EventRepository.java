@@ -3,8 +3,6 @@ package org.smalltech.hashtaglocal_backend.repository;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.smalltech.hashtaglocal_backend.entity.EventEntity;
-import org.smalltech.hashtaglocal_backend.model.EventPortalModel;
-import org.smalltech.hashtaglocal_backend.model.EventTypeModel;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
@@ -17,18 +15,6 @@ import org.springframework.stereotype.Repository;
  */
 @Repository
 public interface EventRepository extends JpaRepository<EventEntity, Long> {
-
-  /** Returns all events organised by the given organisation name (case-sensitive). */
-  List<EventEntity> findByOrganisation(String organisation);
-
-  /** Returns all events sourced from the given portal. */
-  List<EventEntity> findByPortal(EventPortalModel portal);
-
-  /** Returns all events matching the given activity type. */
-  List<EventEntity> findByType(EventTypeModel type);
-
-  /** Returns all events whose start time is on or after the given date-time. */
-  List<EventEntity> findByStartTimeGreaterThanEqual(LocalDateTime dateTime);
 
   /**
    * Returns all events (regardless of active status) that have a raw address but no geocoded
