@@ -5,7 +5,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,13 +18,21 @@ import org.smalltech.hashtaglocal_backend.model.IssueTypeModel;
 import org.springframework.stereotype.Component;
 
 /**
- * BBMP Sahaaya (SmartOne BLR) complaints, as the daily scrape saves them: {@code {"items": [...]}},
- * one scraper0 item per complaint, its fields under {@code data} (tech design, Integrations and
- * Data Mapping). The field names are the ones in the Data Mapping table; the doc says they are
- * still to be confirmed once scraper0 has the fetch_issues action.
+ * BBMP Sahaaya complaints, as the daily scrape saves them: {@code {"items": [...]}}, one item per
+ * complaint with the field names of the tech design's Data Mapping table ({@link
+ * IssueScrapeService}: track_issue's applicant details, the status, and the geocoded address as
+ * latitude/longitude). {@code created_at} is the portal's {@code DD/MM/YYYY HH:MM}, India time.
+ * Fields may also sit under {@code data}.
  */
 @Component
 public class BbmpIssueMapper implements IssueSourceMapper {
+
+  /** BBMP's dates are India time; the importer stores UTC. */
+  static final ZoneId PORTAL_ZONE = ZoneId.of("Asia/Kolkata");
+
+  private static final DateTimeFormatter PORTAL_DATE_TIME =
+      DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+  private static final DateTimeFormatter PORTAL_DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
   /** Raise when this mapping or the dump format it reads changes. */
   static final int VERSION = 1;
@@ -100,12 +110,31 @@ public class BbmpIssueMapper implements IssueSourceMapper {
     };
   }
 
-  /** An ISO-8601 time (in UTC, as the importer stores it) or a date (midnight). */
+  /**
+   * The portal's {@code DD/MM/YYYY HH:MM} or {@code DD/MM/YYYY} (India time), an ISO-8601 time, or
+   * an ISO date (midnight); returned in UTC, as the importer stores it.
+   */
   static LocalDateTime dateTime(String value) {
     if (value == null) {
       return null;
     }
     String v = value.trim();
+    try {
+      return LocalDateTime.parse(v, PORTAL_DATE_TIME)
+          .atZone(PORTAL_ZONE)
+          .withZoneSameInstant(ZoneOffset.UTC)
+          .toLocalDateTime();
+    } catch (DateTimeParseException ignored) {
+      // not the portal's date and time
+    }
+    try {
+      return LocalDate.parse(v, PORTAL_DATE)
+          .atStartOfDay(PORTAL_ZONE)
+          .withZoneSameInstant(ZoneOffset.UTC)
+          .toLocalDateTime();
+    } catch (DateTimeParseException ignored) {
+      // not the portal's date
+    }
     try {
       return LocalDateTime.ofInstant(Instant.parse(v), ZoneOffset.UTC);
     } catch (DateTimeParseException ignored) {
@@ -134,7 +163,8 @@ public class BbmpIssueMapper implements IssueSourceMapper {
       return null;
     }
     String value = node.asText().trim();
-    return value.isEmpty() ? null : value;
+    // The portal shows "--" for an empty field.
+    return value.isEmpty() || value.equals("--") ? null : value;
   }
 
   private static Double number(JsonNode data, String field) {

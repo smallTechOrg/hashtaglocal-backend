@@ -1,6 +1,7 @@
 package org.smalltech.hashtaglocal_backend.service.import_job;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -62,6 +63,33 @@ class BbmpIssueMapperTest {
     assertEquals(IssueStatusModel.OPEN, BbmpIssueMapper.status("OPEN"));
     assertEquals(IssueStatusModel.RESOLVED, BbmpIssueMapper.status("closed"));
     assertThrows(IllegalArgumentException.class, () -> BbmpIssueMapper.status("REOPENED"));
+  }
+
+  @Test
+  void mapsAComplaintAsTheScrapeSavesIt() throws Exception {
+    MappedIssue issue =
+        mapper.map(
+            read(
+                """
+                {"tracking_id": "21331079", "status": "OPEN",
+                 "category": "Solid Waste (Garbage) Related", "sub_category": "Garbage dump",
+                 "description": "Garbage on the road", "created_at": "21/12/2026 12:11",
+                 "ward": "Jakkur/17", "media_url": "--", "latitude": 13.07, "longitude": 77.6}
+                """));
+
+    assertEquals("21331079", issue.sourceIssueId());
+    assertEquals(IssueTypeModel.WASTE, issue.type());
+    assertEquals(IssueStatusModel.OPEN, issue.status());
+    // 12:11 India time is 06:41 UTC, as the importer stores dates.
+    assertEquals(LocalDateTime.of(2026, 12, 21, 6, 41), issue.createdAt());
+    assertEquals(13.07, issue.lat());
+    // The portal's "--" means no photo.
+    assertNull(issue.photoUrl());
+  }
+
+  @Test
+  void thePortalsDateWithoutTimeIsMidnightIndiaTime() {
+    assertEquals(LocalDateTime.of(2026, 12, 20, 18, 30), BbmpIssueMapper.dateTime("21/12/2026"));
   }
 
   @Test

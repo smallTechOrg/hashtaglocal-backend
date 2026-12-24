@@ -241,13 +241,22 @@ ai:
     api-key: ${ROUTER0_API_KEY:}
     model: ${ROUTER0_MODEL:claude-sonnet-5-5}
 
-# Issue importer (tech design "Issue Data Importer"): the daily BBMP scrape saves the complaints
-# to GCS through scraper0 (site smartoneblr-com, action fetch_issues). Off until scraper0 has that
-# action. On Cloud Run, Cloud Scheduler calls POST /jobs/scrape/BBMP instead of the cron.
+# Issue importer (tech design "Issue Data Importer"): the daily BBMP scrape looks up new Sahaaya
+# complaints one by one through scraper0 (site smartoneblr-com, action track_issue, which needs the
+# version that returns applicant_details), geocodes each address and saves them to GCS as a dump.
+# On Cloud Run, Cloud Scheduler calls POST /jobs/scrape/BBMP instead of the cron.
 issueimport:
   bbmp:
     enabled: ${ISSUEIMPORT_BBMP_ENABLED:false}
     cron: ${ISSUEIMPORT_BBMP_CRON:0 0 2 * * *}
+    # Complaint number the first scrape starts at; later runs continue after the highest number
+    # already saved in a BBMP dump. Required until the first dump exists.
+    start-number: ${ISSUEIMPORT_BBMP_START_NUMBER:}
+    # A run stops after this many lookups, after this many numbers in a row are not found (the
+    # newest complaint), or after this many minutes (under Cloud Scheduler's 30 min limit).
+    max-lookups: ${ISSUEIMPORT_BBMP_MAX_LOOKUPS:1500}
+    stop-after-missing: ${ISSUEIMPORT_BBMP_STOP_AFTER_MISSING:25}
+    max-run-minutes: ${ISSUEIMPORT_BBMP_MAX_RUN_MINUTES:25}
 
 # BBMP complaints: report and track go through scraper0 v2 (site smartoneblr-com, see scraper0 above).
 # Reporting uses the login stored here, or one the Ops form sends; tracking reads the public status page.
