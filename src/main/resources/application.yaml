@@ -241,6 +241,13 @@ ai:
     api-key: ${ROUTER0_API_KEY:}
     model: ${ROUTER0_MODEL:claude-sonnet-5-5}
 
+# Email to users (the welcome email) goes through mail0, smallTech's email service. No token = off.
+mail0:
+  base-url: ${MAIL0_BASE_URL:https://mail0.smalltech.in/v1}
+  # Secret: on Cloud Run it is mounted from Secret Manager (hashtaglocal-mail0-token,
+  # staging hashtaglocal-staging-mail0-token), never set as a plain env var.
+  token: ${MAIL0_TOKEN:}
+
 # BBMP complaints: report and track go through scraper0 v2 (site smartoneblr-com, see scraper0 above).
 # Reporting uses the login stored here, or one the Ops form sends; tracking reads the public status page.
 portalissue:

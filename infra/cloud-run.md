@@ -139,6 +139,21 @@ gcloud secrets add-iam-policy-binding hashtaglocal-router0-api-key --project ai-
 (staging: `hashtaglocal-staging-router0-api-key` and `hashtaglocal-deploy-staging@`), then deploy.
 The Ops Dashboard's **AI Provider** page shows *configured* and has a **Test** button.
 
+## mail0 token
+
+New users get a welcome email through mail0, smallTech's email service (`https://mail0.smalltech.in`). Its API
+token is in Secret Manager, mounted as `MAIL0_TOKEN`:
+
+| Environment | Secret | Readable by (`roles/secretmanager.secretAccessor`) |
+|---|---|---|
+| production | `hashtaglocal-mail0-token` | `hashtaglocal-backend-run@` |
+| staging | `hashtaglocal-staging-mail0-token` | `hashtaglocal-backend-run@` |
+
+As with the router0 key, the deploy mounts it only when the secret has an enabled version. Without it no welcome
+email is sent, and nothing else changes. To turn it on: the secrets are declared in smallTechOrg/infra; create a
+token on mail0's Tokens page (one per environment), add it as a version, and deploy. To turn it off, revoke the
+token there or disable the version and deploy.
+
 ## BBMP login
 
 The Ops Review page reports Bengaluru issues to the BBMP portal (SmartOne, through scraper0) with one
