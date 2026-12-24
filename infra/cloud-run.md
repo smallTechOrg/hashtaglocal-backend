@@ -67,6 +67,7 @@ Cloud Scheduler --(cron, OIDC token)--> POST /jobs/{name} --> the job runs insid
 | `portal-issue-tracking` | `/jobs/portal-issue-tracking` | `PORTALISSUE_CRON` | `0 0 1 * * *` | `PORTALISSUE_ENABLED=false` |
 | `session-cleanup` | `/jobs/session-cleanup` | `AUTH_SESSION_CLEANUP_CRON` | `0 0 3 * * *` | cron is `-` |
 | `feed-moderation-sweep` | `/jobs/feed-moderation-sweep` | `FEED_MODERATION_SWEEP_CRON` | `0 * * * * *` | cron is `-` |
+| `scrape-bbmp` | `/jobs/scrape/BBMP` | `ISSUEIMPORT_BBMP_CRON` | `0 0 2 * * *` | `ISSUEIMPORT_BBMP_ENABLED=false` (the default until scraper0 has `fetch_issues`) |
 
 - **The schedule lives in `smallTechOrg/infra`** (Terraform, `hashtaglocal.tf`). Change a cron there
   by pull request. The cron comes

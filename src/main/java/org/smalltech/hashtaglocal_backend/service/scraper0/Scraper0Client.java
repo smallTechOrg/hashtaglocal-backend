@@ -129,6 +129,21 @@ public class Scraper0Client {
   }
 
   /**
+   * Reads a list action and returns its {@code data} as scraper0 sent it, for items that are not
+   * events ({@code fetch_issues}): {@code POST /v2/sites/{site}/actions/{action}/read} with {@code
+   * options} and {@code timeout_s} = {@code scraper0.read-timeout-s}.
+   */
+  public JsonNode readRaw(String siteId, String action, Map<String, Object> options) {
+    int timeoutS = properties.getReadTimeoutS();
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("options", options == null ? Map.of() : options);
+    body.put("timeout_s", timeoutS);
+    Response response =
+        send(HttpMethod.POST, actionUri(siteId, action, "read"), body, null, timeoutS);
+    return expectData(response);
+  }
+
+  /**
    * Reads a lookup action ({@code track_issue}) and returns its {@code output}. A 202 (the lookup
    * timed out and is still running) is a {@link Scraper0Exception} with code {@code running}.
    */

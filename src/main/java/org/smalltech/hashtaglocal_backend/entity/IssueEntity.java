@@ -3,6 +3,7 @@ package org.smalltech.hashtaglocal_backend.entity;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import lombok.*;
+import org.smalltech.hashtaglocal_backend.model.IssueImportSource;
 import org.smalltech.hashtaglocal_backend.model.IssueStatusModel;
 import org.smalltech.hashtaglocal_backend.model.IssueTypeModel;
 
@@ -47,4 +48,9 @@ public class IssueEntity {
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "location_id")
   private Location location;
+
+  // The platform an imported issue came from; null for issues reported in our app
+  @Enumerated(EnumType.STRING)
+  @Column(length = 50)
+  private IssueImportSource source;
 }

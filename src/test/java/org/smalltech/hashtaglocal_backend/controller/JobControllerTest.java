@@ -13,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.smalltech.hashtaglocal_backend.job.BulletinWeatherJob;
 import org.smalltech.hashtaglocal_backend.job.EventIngestionCronJob;
+import org.smalltech.hashtaglocal_backend.job.IssueScrapeJob;
 import org.smalltech.hashtaglocal_backend.job.JobLock;
 import org.smalltech.hashtaglocal_backend.job.SessionCleanupJob;
 import org.smalltech.hashtaglocal_backend.security.JobInvokerVerifier;
@@ -25,6 +26,7 @@ class JobControllerTest {
   private JobLock lock;
   private SessionCleanupJob sessionCleanup;
   private ObjectProvider<BulletinWeatherJob> bulletin;
+  private ObjectProvider<IssueScrapeJob> issueScrape;
   private JobController controller;
 
   @SuppressWarnings("unchecked")
@@ -34,6 +36,7 @@ class JobControllerTest {
     lock = mock(JobLock.class);
     sessionCleanup = mock(SessionCleanupJob.class);
     bulletin = mock(ObjectProvider.class);
+    issueScrape = mock(ObjectProvider.class);
     when(verifier.verify("Bearer ok")).thenReturn("scheduler@example.com");
     when(verifier.verify(null)).thenThrow(new SecurityException("missing bearer token"));
     when(lock.runExclusive(any(), any(Runnable.class)))
@@ -50,7 +53,36 @@ class JobControllerTest {
             bulletin,
             mock(ObjectProvider.class),
             sessionCleanup,
-            mock(ObjectProvider.class));
+            mock(ObjectProvider.class),
+            issueScrape);
+  }
+
+  @Test
+  void scrapeBbmpRunsTheScrapeJobUnderTheLock() throws Exception {
+    IssueScrapeJob job = mock(IssueScrapeJob.class);
+    when(issueScrape.getIfAvailable()).thenReturn(job);
+    var response = controller.scrape("BBMP", "Bearer ok");
+    assertEquals(HttpStatus.OK, response.getStatusCode());
+    verify(lock).runExclusive(eq("scrape/BBMP"), any(Runnable.class));
+    verify(job).runBbmp();
+  }
+
+  @Test
+  void scrapeIsSkippedWhileTheBbmpScrapeIsSwitchedOff() throws Exception {
+    when(issueScrape.getIfAvailable()).thenReturn(null);
+    var response = controller.scrape("BBMP", "Bearer ok");
+    assertEquals("disabled", response.getBody().get("status"));
+    verify(lock, never()).runExclusive(any(), any());
+  }
+
+  @Test
+  void scrapeOfAPlatformWithNoScrapeIsNotFound() {
+    assertEquals(HttpStatus.NOT_FOUND, controller.scrape("TYG", "Bearer ok").getStatusCode());
+  }
+
+  @Test
+  void scrapeRefusesACallWithoutAValidToken() {
+    assertEquals(HttpStatus.UNAUTHORIZED, controller.scrape("BBMP", null).getStatusCode());
   }
 
   @Test
