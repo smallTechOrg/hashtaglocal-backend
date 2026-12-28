@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Complaint channels: where a city's civic body takes complaints. Ops edits them; the issue page
- * offers the ones for the issue's city ({@link #channelsFor}).
+ * offers the ones for the issue's #locality ({@link #channelsFor}).
  */
 @Service
 @RequiredArgsConstructor
@@ -35,14 +35,11 @@ public class ComplaintChannelService {
   private static final Pattern TWITTER_HANDLE = Pattern.compile("^[A-Za-z0-9_]{1,15}$");
   private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
 
-  /** Old or other names the geocoder may return for a city, mapped to the locality's name. */
-  private static final Map<String, String> CITY_ALIASES =
+  private static final Map<ComplaintPlatform, String> PLATFORM_NAMES =
       Map.of(
-          "bangalore", "bengaluru",
-          "bombay", "mumbai",
-          "calcutta", "kolkata",
-          "madras", "chennai",
-          "gurgaon", "gurugram");
+          ComplaintPlatform.WHATSAPP, "the WhatsApp number",
+          ComplaintPlatform.TWITTER, "the X handle",
+          ComplaintPlatform.EMAIL, "the email");
 
   private final ComplaintChannelRepository repository;
   private final LocalityRepository localityRepository;
@@ -55,6 +52,13 @@ public class ComplaintChannelService {
 
   public static class InvalidChannelException extends RuntimeException {
     public InvalidChannelException(String message) {
+      super(message);
+    }
+  }
+
+  /** The city already has this number, handle or email (unique per city and platform). */
+  public static class DuplicateChannelException extends RuntimeException {
+    public DuplicateChannelException(String message) {
       super(message);
     }
   }
@@ -93,13 +97,18 @@ public class ComplaintChannelService {
     try {
       return ComplaintChannelData.from(repository.saveAndFlush(channel));
     } catch (DataIntegrityViolationException e) {
-      throw new InvalidChannelException(
-          "This city already has that " + channel.getPlatform().name().toLowerCase(Locale.ROOT));
+      throw new DuplicateChannelException(
+          channel.getLocality().getName()
+              + " already has "
+              + PLATFORM_NAMES.get(channel.getPlatform())
+              + " "
+              + channel.getAddress());
     }
   }
 
   private void apply(ComplaintChannelEntity channel, ComplaintChannelInput input) {
-    String hashtag = input.localityHashtag().trim();
+    // Hashtags are stored in lower case (#pune), so "#Pune" finds it too.
+    String hashtag = input.localityHashtag().trim().toLowerCase(Locale.ROOT);
     Locality locality =
         localityRepository
             .findByHashtagFlexible(hashtag)
@@ -113,17 +122,33 @@ public class ComplaintChannelService {
   }
 
   /**
-   * WhatsApp: digits only, 91 in front of a 10-digit number. X: no '@'. Email: trimmed, lower case.
+   * WhatsApp: the country code and number as wa.me wants them (919689900002). Spaces, dashes and
+   * '+' are dropped, an international 00 or a domestic 0 in front is dropped, a 10-digit number
+   * gets 91, and "+91 0 96899 00002" loses the 0. Rejected: a result that still starts with 0
+   * (wa.me can't open it), an Indian (91) number that isn't 10 digits after the 91, and anything
+   * outside 11 to 15 digits. X: no '@'. Email: trimmed, lower case.
    */
   static String normaliseAddress(ComplaintPlatform platform, String raw) {
     String value = raw.trim();
     switch (platform) {
       case WHATSAPP -> {
         String digits = value.replaceAll("\\D", "");
+        if (digits.startsWith("00")) {
+          digits = digits.substring(2); // 0091 96899 00002: international prefix
+        } else if (digits.length() == 11 && digits.startsWith("0")) {
+          digits = digits.substring(1); // 096899 00002: domestic trunk prefix
+        }
+        if (digits.length() == 13 && digits.startsWith("910")) {
+          digits = "91" + digits.substring(3); // +91 0 96899 00002
+        }
+        boolean invalid = digits.startsWith("0"); // wa.me can't open it
         if (digits.length() == 10) {
           digits = "91" + digits;
         }
-        if (digits.length() < 11 || digits.length() > 15) {
+        if (invalid
+            || digits.length() < 11
+            || digits.length() > 15
+            || (digits.startsWith("91") && (digits.length() != 12 || digits.charAt(2) == '0'))) {
           throw new InvalidChannelException(
               "A WhatsApp number needs 10 digits, or the country code and the number");
         }
@@ -175,41 +200,20 @@ public class ComplaintChannelService {
   // ------------------------------------------------------------------ app
 
   /**
-   * The channels the issue page offers, at most one per platform.
-   *
-   * <p>Which city: the issue's geocoded city when a channel's locality has that name, otherwise the
-   * issue's locality. The geocoded city comes first because some locality polygons are rough:
-   * Kothrud (Pune) resolves to #pimpri-chinchwad and Hyderabad to #secunderabad, while the geocoder
-   * says "Pune" and "Hyderabad".
+   * The channels the issue page offers, at most one per platform: the active channels of the
+   * issue's #locality. Only the locality counts, not the geocoded city.
    *
    * <p>Which channel: one that lists the issue type beats one that takes every type (Mumbai's
    * garbage line beats its general chatbot for a WASTE issue). Ties go to the oldest.
    */
   @Transactional(readOnly = true)
-  public List<EscalationChannel> channelsFor(
-      Locality issueLocality, String geocodedCity, IssueTypeModel type) {
-    List<ComplaintChannelEntity> active = repository.findAllActiveWithLocality();
-
-    String city = cityKey(geocodedCity);
-    List<ComplaintChannelEntity> forCity =
-        city == null
-            ? List.of()
-            : active.stream().filter(c -> city.equals(localityKey(c.getLocality()))).toList();
-    if (forCity.isEmpty() && city != null) {
-      forCity = active.stream().filter(c -> city.equals(hashtagKey(c.getLocality()))).toList();
+  public List<EscalationChannel> channelsFor(Locality issueLocality, IssueTypeModel type) {
+    if (issueLocality == null || issueLocality.getId() == null) {
+      return List.of();
     }
-    List<ComplaintChannelEntity> candidates =
-        !forCity.isEmpty()
-            ? forCity
-            : issueLocality == null
-                ? List.of()
-                : active.stream()
-                    .filter(c -> c.getLocality().getId().equals(issueLocality.getId()))
-                    .toList();
-
     String typeName = type == null ? null : type.name();
     Map<ComplaintPlatform, ComplaintChannelEntity> best = new EnumMap<>(ComplaintPlatform.class);
-    candidates.stream()
+    repository.findActiveByLocalityId(issueLocality.getId()).stream()
         .filter(c -> c.takesEveryType() || c.listsType(typeName))
         .sorted(
             Comparator.comparing((ComplaintChannelEntity c) -> c.listsType(typeName) ? 0 : 1)
@@ -224,28 +228,5 @@ public class ComplaintChannelService {
                     new EscalationChannel(
                         c.getId(), c.getPlatform(), c.getAuthority(), c.getAddress())));
     return result;
-  }
-
-  /**
-   * Lower case, letters and digits only, aliases resolved: "Pimpri-Chinchwad" → "pimprichinchwad".
-   */
-  static String cityKey(String name) {
-    if (name == null) {
-      return null;
-    }
-    String key = name.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", "");
-    if (key.endsWith("city") && key.length() > 4) {
-      key = key.substring(0, key.length() - 4);
-    }
-    key = CITY_ALIASES.getOrDefault(key, key);
-    return key.isEmpty() ? null : key;
-  }
-
-  private static String localityKey(Locality locality) {
-    return cityKey(locality.getName());
-  }
-
-  private static String hashtagKey(Locality locality) {
-    return cityKey(locality.getHashtag());
   }
 }

@@ -1,5 +1,6 @@
 package org.smalltech.hashtaglocal_backend.model;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.AllArgsConstructor;
@@ -30,5 +31,6 @@ public class Issue {
    * Where the app can send this issue: the city's WhatsApp number (later X handle or email), at
    * most one per platform. Only on the issue detail endpoint; null in lists.
    */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
   private List<EscalationChannel> escalationChannels;
 }

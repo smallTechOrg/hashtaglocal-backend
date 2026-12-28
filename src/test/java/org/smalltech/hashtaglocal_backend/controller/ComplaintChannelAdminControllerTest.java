@@ -23,6 +23,7 @@ import org.smalltech.hashtaglocal_backend.model.response.ComplaintChannelData;
 import org.smalltech.hashtaglocal_backend.repository.UserAuthSessionRepository;
 import org.smalltech.hashtaglocal_backend.security.AccessTokenAuthFilter;
 import org.smalltech.hashtaglocal_backend.service.ComplaintChannelService;
+import org.smalltech.hashtaglocal_backend.service.ComplaintChannelService.DuplicateChannelException;
 import org.smalltech.hashtaglocal_backend.service.ComplaintChannelService.InvalidChannelException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -98,6 +99,55 @@ class ComplaintChannelAdminControllerTest {
         .andExpect(
             jsonPath("$.message")
                 .value("A WhatsApp number needs 10 digits, or the country code and the number"));
+  }
+
+  @Test
+  void namesTheMissingFieldInTheSameMessageShape() throws Exception {
+    mvc.perform(
+            post("/admin/complaint-channels")
+                .header("Authorization", ADMIN)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"locality_hashtag": "#pune", "authority": "PMC", "platform": "WHATSAPP"}
+                    """))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.message").value("address is required"));
+    verify(service, never()).create(any());
+  }
+
+  @Test
+  void explainsAnUnknownPlatform() throws Exception {
+    mvc.perform(
+            post("/admin/complaint-channels")
+                .header("Authorization", ADMIN)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"locality_hashtag": "#pune", "authority": "PMC",
+                     "platform": "SMS", "address": "9689900002"}
+                    """))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.message").value("platform must be WHATSAPP, TWITTER or EMAIL"));
+  }
+
+  @Test
+  void aDuplicateIsAConflict() throws Exception {
+    when(service.create(any()))
+        .thenThrow(
+            new DuplicateChannelException("Pune already has the WhatsApp number 919689900002"));
+    mvc.perform(
+            post("/admin/complaint-channels")
+                .header("Authorization", ADMIN)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(
+                    """
+                    {"locality_hashtag": "#pune", "authority": "PMC",
+                     "platform": "WHATSAPP", "address": "9689900002"}
+                    """))
+        .andExpect(status().isConflict())
+        .andExpect(
+            jsonPath("$.message").value("Pune already has the WhatsApp number 919689900002"));
   }
 
   private void session(String token, UserRole role) {

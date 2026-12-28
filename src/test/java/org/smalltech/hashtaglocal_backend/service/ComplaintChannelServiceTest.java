@@ -20,7 +20,9 @@ import org.smalltech.hashtaglocal_backend.model.enums.ComplaintPlatform;
 import org.smalltech.hashtaglocal_backend.model.request.ComplaintChannelInput;
 import org.smalltech.hashtaglocal_backend.repository.ComplaintChannelRepository;
 import org.smalltech.hashtaglocal_backend.repository.LocalityRepository;
+import org.smalltech.hashtaglocal_backend.service.ComplaintChannelService.DuplicateChannelException;
 import org.smalltech.hashtaglocal_backend.service.ComplaintChannelService.InvalidChannelException;
+import org.springframework.dao.DataIntegrityViolationException;
 
 class ComplaintChannelServiceTest {
 
@@ -39,60 +41,52 @@ class ComplaintChannelServiceTest {
     repository = mock(ComplaintChannelRepository.class);
     localities = mock(LocalityRepository.class);
     service = new ComplaintChannelService(repository, localities);
-    when(repository.findAllActiveWithLocality())
-        .thenReturn(
-            List.of(
-                channel(1L, PUNE, "PMC", "919689900002", null),
-                channel(2L, MUMBAI, "BMC", "918999228999", null),
-                channel(3L, MUMBAI, "BMC", "918169681697", List.of("WASTE")),
-                channel(4L, BENGALURU, "BBMP", "919448197197", List.of("WASTE", "HYGIENE")),
-                channel(5L, GREATER_NOIDA, "GNIDA", "918800203912", null)));
+    List<ComplaintChannelEntity> active =
+        List.of(
+            channel(1L, PUNE, "PMC", "919689900002", null),
+            channel(2L, MUMBAI, "BMC", "918999228999", null),
+            channel(3L, MUMBAI, "BMC", "918169681697", List.of("WASTE")),
+            channel(4L, BENGALURU, "BBMP", "919448197197", List.of("WASTE", "HYGIENE")),
+            channel(5L, GREATER_NOIDA, "GNIDA", "918800203912", null));
+    when(repository.findActiveByLocalityId(any()))
+        .thenAnswer(
+            inv ->
+                active.stream()
+                    .filter(c -> c.getLocality().getId().equals(inv.getArgument(0)))
+                    .toList());
   }
 
   // ---------------------------------------------------------------- matching
 
   @Test
-  void usesTheGeocodedCityOverARoughLocalityPolygon() {
-    // Kothrud is in Pune, but its locality polygon resolves to #pimpri-chinchwad.
-    List<EscalationChannel> channels = service.channelsFor(PIMPRI, "Pune", IssueTypeModel.POTHOLE);
+  void offersTheChannelOfTheIssueLocality() {
+    List<EscalationChannel> channels = service.channelsFor(PUNE, IssueTypeModel.POTHOLE);
     assertEquals(1, channels.size());
     assertEquals("919689900002", channels.get(0).address());
     assertEquals("PMC", channels.get(0).authority());
   }
 
   @Test
-  void fallsBackToTheIssueLocalityWithoutAGeocodedCity() {
-    assertEquals("919689900002", only(service.channelsFor(PUNE, null, IssueTypeModel.OTHER)));
+  void offersNothingForALocalityWithoutChannels() {
+    // A #pimpri-chinchwad issue never gets #pune's number, whatever its geocoded city says.
+    assertTrue(service.channelsFor(PIMPRI, IssueTypeModel.OTHER).isEmpty());
   }
 
   @Test
-  void offersNothingWhenTheGeocodedCityHasNoChannel() {
-    // A Pimpri-Chinchwad issue must not get Pune's number through anything.
-    assertTrue(service.channelsFor(PIMPRI, "Pimpri-Chinchwad", IssueTypeModel.OTHER).isEmpty());
+  void offersNothingWithoutALocality() {
+    assertTrue(service.channelsFor(null, IssueTypeModel.OTHER).isEmpty());
   }
 
   @Test
   void prefersTheLineForTheIssueTypeOverTheGeneralOne() {
-    assertEquals("918169681697", only(service.channelsFor(MUMBAI, "Mumbai", IssueTypeModel.WASTE)));
-    assertEquals(
-        "918999228999", only(service.channelsFor(MUMBAI, "Mumbai", IssueTypeModel.POTHOLE)));
+    assertEquals("918169681697", only(service.channelsFor(MUMBAI, IssueTypeModel.WASTE)));
+    assertEquals("918999228999", only(service.channelsFor(MUMBAI, IssueTypeModel.POTHOLE)));
   }
 
   @Test
-  void offersNothingWhenTheCityOnlyTakesOtherTypes() {
-    assertTrue(service.channelsFor(BENGALURU, "Bengaluru", IssueTypeModel.POTHOLE).isEmpty());
-    assertEquals(
-        "919448197197", only(service.channelsFor(BENGALURU, "Bengaluru", IssueTypeModel.HYGIENE)));
-  }
-
-  @Test
-  void matchesOldCityNamesAndSpacing() {
-    assertEquals(
-        "919448197197", only(service.channelsFor(null, "Bangalore", IssueTypeModel.WASTE)));
-    assertEquals(
-        "918800203912", only(service.channelsFor(null, "Greater Noida", IssueTypeModel.OTHER)));
-    assertEquals(
-        "919689900002", only(service.channelsFor(null, "Pune City", IssueTypeModel.OTHER)));
+  void offersNothingWhenTheLocalityOnlyTakesOtherTypes() {
+    assertTrue(service.channelsFor(BENGALURU, IssueTypeModel.POTHOLE).isEmpty());
+    assertEquals("919448197197", only(service.channelsFor(BENGALURU, IssueTypeModel.HYGIENE)));
   }
 
   // ---------------------------------------------------------------- saving
@@ -108,6 +102,31 @@ class ComplaintChannelServiceTest {
     assertThrows(
         InvalidChannelException.class,
         () -> ComplaintChannelService.normaliseAddress(ComplaintPlatform.WHATSAPP, "12345"));
+  }
+
+  @Test
+  void dropsALeadingZeroThatWaMeCannotOpen() {
+    for (String typed :
+        List.of("09689900002", "0091 96899 00002", "+91 0 96899 00002", "0 96899 00002")) {
+      assertEquals(
+          "919689900002",
+          ComplaintChannelService.normaliseAddress(ComplaintPlatform.WHATSAPP, typed),
+          typed);
+    }
+  }
+
+  @Test
+  void rejectsNumbersWaMeCannotOpen() {
+    for (String typed : List.of("000096899000", "91968990000", "9196899000021", "1234567")) {
+      assertThrows(
+          InvalidChannelException.class,
+          () -> ComplaintChannelService.normaliseAddress(ComplaintPlatform.WHATSAPP, typed),
+          typed);
+    }
+    // Other countries keep their own code.
+    assertEquals(
+        "447911123456",
+        ComplaintChannelService.normaliseAddress(ComplaintPlatform.WHATSAPP, "+44 7911 123456"));
   }
 
   @Test
@@ -146,6 +165,32 @@ class ComplaintChannelServiceTest {
                     new ComplaintChannelInput(
                         "#nowhere", "X", ComplaintPlatform.WHATSAPP, "9689900002", null, null)));
     assertEquals("No locality #nowhere", e.getMessage());
+  }
+
+  @Test
+  void findsTheCityWhateverTheCaseOfItsHashtag() {
+    when(localities.findByHashtagFlexible("#pune")).thenReturn(Optional.of(PUNE));
+    when(repository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+    var saved =
+        service.create(
+            new ComplaintChannelInput(
+                "#Pune", "PMC", ComplaintPlatform.WHATSAPP, "9689900002", null, null));
+    assertEquals("#pune", saved.localityHashtag());
+  }
+
+  @Test
+  void aDuplicateNamesTheCityAndTheNumber() {
+    when(localities.findByHashtagFlexible("#pune")).thenReturn(Optional.of(PUNE));
+    when(repository.saveAndFlush(any()))
+        .thenThrow(new DataIntegrityViolationException("uq_complaint_channels_locality_platform"));
+    DuplicateChannelException e =
+        assertThrows(
+            DuplicateChannelException.class,
+            () ->
+                service.create(
+                    new ComplaintChannelInput(
+                        "#pune", "PMC", ComplaintPlatform.WHATSAPP, "9689900002", null, null)));
+    assertEquals("Pune already has the WhatsApp number 919689900002", e.getMessage());
   }
 
   @Test

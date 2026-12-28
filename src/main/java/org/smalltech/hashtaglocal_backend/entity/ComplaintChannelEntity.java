@@ -12,6 +12,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.AllArgsConstructor;
@@ -29,7 +30,14 @@ import org.smalltech.hashtaglocal_backend.model.enums.ComplaintPlatform;
  * db/migration/V18__complaint_channels.sql}.
  */
 @Entity
-@Table(name = "complaint_channels")
+// Same name as the unique index V18 creates: where Flyway made it, Hibernate finds it by name and
+// leaves it; where Flyway is off (local runs, tests), Hibernate creates it.
+@Table(
+    name = "complaint_channels",
+    uniqueConstraints =
+        @UniqueConstraint(
+            name = "uq_complaint_channels_locality_platform_address",
+            columnNames = {"locality_id", "platform", "address"}))
 @Data
 @NoArgsConstructor
 @AllArgsConstructor

@@ -54,9 +54,9 @@ public class IssueViewMapper {
   private final ComplaintChannelService complaintChannelService;
 
   /**
-   * Maps an issue for its detail page: {@link #map(IssueEntity, Long)} plus the city's complaint
-   * channels ({@code escalation_channels}), which the app offers as "Escalate on WhatsApp". Lists
-   * leave them out.
+   * Maps an issue for its detail page: {@link #map(IssueEntity, Long)} plus the complaint channels
+   * of the issue's #locality ({@code escalation_channels}), which the app offers as "Escalate on
+   * WhatsApp". Lists leave them out.
    */
   public IssueResponseData mapDetail(IssueEntity entity, Long viewerUserId) {
     IssueResponseData data = map(entity, viewerUserId);
@@ -64,21 +64,8 @@ public class IssueViewMapper {
     data.getIssue()
         .setEscalationChannels(
             complaintChannelService.channelsFor(
-                locEntity == null ? null : locEntity.getLocality(),
-                geocodedCity(locEntity),
-                entity.getType()));
+                locEntity == null ? null : locEntity.getLocality(), entity.getType()));
     return data;
-  }
-
-  /** The city from the location's geocoded metadata, or null when it was never geocoded. */
-  private static String geocodedCity(org.smalltech.hashtaglocal_backend.entity.Location location) {
-    if (location != null
-        && location.getMetaData() != null
-        && location.getMetaData().get("city") instanceof String city
-        && !city.isBlank()) {
-      return city;
-    }
-    return null;
   }
 
   /** Maps an issue for an anonymous / unauthenticated viewer. Only approved media is included. */
