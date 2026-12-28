@@ -25,4 +25,10 @@ public class Issue {
   private String status;
   private int rank;
   private ViewerContext viewerContext;
+
+  /**
+   * Where the app can send this issue: the city's WhatsApp number (later X handle or email), at
+   * most one per platform. Only on the issue detail endpoint; null in lists.
+   */
+  private List<EscalationChannel> escalationChannels;
 }

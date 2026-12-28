@@ -57,7 +57,7 @@ public class IssueController {
       @PathVariable Long issueId, @AuthenticationPrincipal Long viewerUserId) {
     var issueEntity = issueQueryService.get(issueId, viewerUserId);
 
-    IssueResponseData issueResponse = issueViewMapper.map(issueEntity, viewerUserId);
+    IssueResponseData issueResponse = issueViewMapper.mapDetail(issueEntity, viewerUserId);
 
     return ResponseEntity.ok(
         NewAPIResponse.<IssueResponseData>builder().data(issueResponse).build());
