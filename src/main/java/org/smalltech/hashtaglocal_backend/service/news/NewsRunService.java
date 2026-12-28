@@ -119,7 +119,7 @@ public class NewsRunService {
 
   /** False when nothing worked. */
   private boolean run(NewsChannelEntity channel, Instant deadline) {
-    Found found = findNewPages(channel);
+    Found found = findNewPages(channel, deadline);
     List<String> notes = new ArrayList<>();
     if (found.failedSearches() > 0) {
       notes.add(found.failedSearches() + " searches failed: " + found.lastError());
@@ -168,7 +168,7 @@ public class NewsRunService {
       notes.add(unread.size() + " pages could not be read; the next run tries them again");
     }
 
-    boolean nothingWorked = found.allSearchesFailed() || (read == 0 && !unread.isEmpty());
+    boolean nothingWorked = found.allSearchesFailed() || (read == 0 && !found.pages().isEmpty());
     String status =
         nothingWorked
             ? NewsChannelEntity.STATUS_ERROR
@@ -192,8 +192,7 @@ public class NewsRunService {
   private static boolean needsFixing(RuntimeException e) {
     return e instanceof AiProviderException ai
         && !ai.isTemporary()
-        && ai.getFailure() != AiFailure.BAD_REQUEST
-        && ai.getFailure() != AiFailure.INVALID_RESPONSE;
+        && ai.getFailure() != AiFailure.BAD_REQUEST;
   }
 
   /** What the searches found: pages not read before, the best result of every search first. */
@@ -203,7 +202,7 @@ public class NewsRunService {
     }
   }
 
-  private Found findNewPages(NewsChannelEntity channel) {
+  private Found findNewPages(NewsChannelEntity channel, Instant deadline) {
     List<List<NewsPage>> results = new ArrayList<>();
     int failed = 0;
     String lastError = null;
@@ -212,6 +211,7 @@ public class NewsRunService {
         searches.findAllByChannelIdAndEnabledTrueOrderByIdAsc(channel.getId());
     for (NewsSearchEntity search : channelSearches) {
       try {
+        checkTime(deadline);
         List<NewsPage> pages =
             searchClient.search(
                 search.getQuery(), channel.getCountry(), search.siteList(), search.getPeriod());
@@ -230,6 +230,7 @@ public class NewsRunService {
             channel, clock.instant().minus(FOLLOW_UP_EVERY), MAX_FOLLOW_UPS);
     for (NewsStoryEntity story : followUps) {
       try {
+        checkTime(deadline);
         results.add(
             searchClient.search(
                 story.getHeadline(), channel.getCountry(), List.of(), NewsPeriod.WEEK));
@@ -255,6 +256,13 @@ public class NewsRunService {
     }
     return new Found(
         List.copyOf(pages.values()), channelSearches.size() + followUps.size(), failed, lastError);
+  }
+
+  /** When router0 hangs, a search takes three minutes to fail. */
+  private void checkTime(Instant deadline) {
+    if (!clock.instant().isBefore(deadline)) {
+      throw new SearchException("no time left");
+    }
   }
 
   private void record(NewsChannelEntity channel, String status, String note, int added) {

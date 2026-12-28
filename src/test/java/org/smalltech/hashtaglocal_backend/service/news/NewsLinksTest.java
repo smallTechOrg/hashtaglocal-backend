@@ -16,6 +16,7 @@ class NewsLinksTest {
     "https://x.com/blrcitytraffic/status/1?s=20&t=abc, https://x.com/blrcitytraffic/status/1",
     "https://example.com/?p=123, https://example.com?p=123",
     "https://forum.example/viewtopic.php?t=2&s=1, https://forum.example/viewtopic.php?t=2&s=1",
+    "https://paper.example/save-50%-now, https://paper.example/save-50%25-now",
     "https://paper.example/a|b [live] x, https://paper.example/a%7Cb%20%5Blive%5D%20x",
     "https://example.com/%E0%B2%AC%E0%B3%86?q=a%26b, https://example.com/%E0%B2%AC%E0%B3%86?q=a%26b",
   })
@@ -47,6 +48,8 @@ class NewsLinksTest {
     "https://m.facebook.com/story.php?id=1, facebook.com",
     "https://www.facebook.com/people/Someone/1000, facebook.com",
     "https://www.facebook.com/profile.php?id=1, facebook.com",
+    "https://www.facebook.com/pages/Someone/123, facebook.com",
+    "https://www.threads.com/t/abc, threads.com",
     "https://www.instagram.com/reel/abc, instagram.com",
     "https://www.instagram.com/bescom/p/abc, instagram.com/bescom",
     "https://www.youtube.com/watch?v=1, youtube.com",

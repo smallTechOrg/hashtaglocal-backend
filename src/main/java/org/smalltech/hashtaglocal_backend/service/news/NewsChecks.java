@@ -24,11 +24,14 @@ final class NewsChecks {
   /** …when at least this many carry meaning; names, dates and times are nobody's own wording. */
   static final int COPIED_ORDINARY_WORDS = 7;
 
-  /** A day in our own text: "3 January", "29 Dec". */
+  private static final String MONTH =
+      "(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?"
+          + "|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)";
+
+  /** A day in our own text: "3 January", "3rd Jan" or "January 3". */
   private static final Pattern DAY =
       Pattern.compile(
-          "\\b(\\d{1,2}) (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\b",
-          Pattern.CASE_INSENSITIVE);
+          "\\b(?:(\\d{1,2})(?:st|nd|rd|th)? " + MONTH + "|" + MONTH + " (\\d{1,2}))\\b");
 
   private static final List<String> MONTHS =
       List.of("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec");
@@ -99,7 +102,7 @@ final class NewsChecks {
     if (isCopied(answer.summary(), page.text()) || isCopied(answer.headline(), page.text())) {
       failed.add("The wording is too close to the page; write it in our own words");
     }
-    inventedDay(answer, page).ifPresent(day -> failed.add("The page does not say " + day));
+    inventedDay(answer, page, updated).ifPresent(day -> failed.add("The page does not say " + day));
     NewsVerdict verdict = failed.isEmpty() ? answer.verdict() : NewsVerdict.UNSURE;
     return new Result(verdict, answer.reason(), hashtag, failed);
   }
@@ -141,20 +144,33 @@ final class NewsChecks {
   }
 
   /**
-   * A day in our headline or summary that is neither in the page nor the story's first or last day.
-   * The AI sometimes gets the month wrong while its own dates are right.
+   * A day in our headline or summary that is neither in the page nor the first or last day of this
+   * story or the one it updates. The AI sometimes gets the month wrong while its own dates are
+   * right. Not for pages in other scripts, where we cannot read the months.
    */
-  private static Optional<String> inventedDay(NewsJudgement answer, NewsPage page) {
+  private static Optional<String> inventedDay(
+      NewsJudgement answer, NewsPage page, NewsStoryEntity updated) {
     List<String> words = words(page.text());
+    if (words.stream().filter(word -> word.matches("[a-z]+")).count() * 2 < words.size()) {
+      return Optional.empty();
+    }
+    List<LocalDate> known = new ArrayList<>();
+    known.add(answer.startsOn());
+    known.add(answer.endsOn());
+    if (updated != null) {
+      known.add(updated.getStartsOn());
+      known.add(updated.getEndsOn());
+    }
     return DAY.matcher(answer.headline() + ". " + answer.summary())
         .results()
         .filter(
-            day -> {
-              int number = Integer.parseInt(day.group(1));
-              int month = MONTHS.indexOf(day.group(2).toLowerCase(Locale.ROOT)) + 1;
-              return !isOn(answer.startsOn(), number, month)
-                  && !isOn(answer.endsOn(), number, month)
-                  && !mentions(words, number, month);
+            match -> {
+              boolean dayFirst = match.group(1) != null;
+              int day = Integer.parseInt(match.group(dayFirst ? 1 : 4));
+              String name = match.group(dayFirst ? 2 : 3).toLowerCase(Locale.ROOT);
+              int month = MONTHS.indexOf(name.substring(0, 3)) + 1;
+              return known.stream().noneMatch(date -> isOn(date, day, month))
+                  && !mentions(words, day, month);
             })
         .map(MatchResult::group)
         .findFirst();
@@ -164,8 +180,9 @@ final class NewsChecks {
     return date != null && date.getDayOfMonth() == day && date.getMonthValue() == month;
   }
 
-  /** "January 3", "3rd Jan", "03.01.2027" or "3/1". */
+  /** "January 3", "3rd Jan", "03.01.2027", "3/1" or "2027-01-03". */
   private static boolean mentions(List<String> words, int day, int month) {
+    String monthNumber = "0?" + month;
     for (int i = 0; i < words.size(); i++) {
       if (!words.get(i).matches("0?" + day + "(st|nd|rd|th)?")) {
         continue;
@@ -173,7 +190,10 @@ final class NewsChecks {
       int from = Math.max(0, i - 1 - WORDS_BETWEEN_DAY_AND_MONTH);
       int to = Math.min(words.size(), i + 2 + WORDS_BETWEEN_DAY_AND_MONTH);
       if (words.subList(from, to).stream().anyMatch(w -> w.startsWith(MONTHS.get(month - 1)))
-          || (i + 1 < words.size() && words.get(i + 1).matches("0?" + month))) {
+          || (i + 1 < words.size() && words.get(i + 1).matches(monthNumber))
+          || (i > 1
+              && words.get(i - 1).matches(monthNumber)
+              && words.get(i - 2).matches("20\\d\\d"))) {
         return true;
       }
     }

@@ -22,7 +22,8 @@ final class NewsLinks {
       Pattern.compile("(s|t|si|ref)", Pattern.CASE_INSENSITIVE);
 
   /** Not allowed in a link, but browsers accept them and search results contain them. */
-  private static final Pattern NEEDS_ESCAPING = Pattern.compile("[ \"<>\\\\^`{|}\\[\\]]");
+  private static final Pattern NEEDS_ESCAPING =
+      Pattern.compile("[ \"<>\\\\^`{|}\\[\\]]|%(?![0-9A-Fa-f]{2})");
 
   /** Social media sites, where the account matters, not the site. */
   private static final Map<String, String> SOCIAL =
@@ -71,6 +72,8 @@ final class NewsLinks {
           "s",
           "home",
           "people",
+          "pages",
+          "t",
           "profile.php",
           "permalink");
 

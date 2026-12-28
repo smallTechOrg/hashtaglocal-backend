@@ -129,10 +129,12 @@ class NewsImportService {
         });
   }
 
-  /** Where Ops disagreed with the filter. Clearing away a story that was over is no correction. */
+  /** Where Ops disagreed with the filter. That a story is over by now is no disagreement. */
   private List<NewsStoryEntity> corrections(Long channelId) {
     return stories.findCorrections(channelId, Limit.of(CORRECTIONS * 3)).stream()
         .filter(s -> !s.getHeadline().isBlank())
+        .filter(
+            s -> s.getReviewNote() == null || !s.getReviewNote().startsWith(NewsService.TAKEN_DOWN))
         .filter(
             s ->
                 !LocalDate.ofInstant(s.getReviewedAt(), TimeConstants.APP_ZONE)

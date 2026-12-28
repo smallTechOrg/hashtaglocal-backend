@@ -67,7 +67,7 @@ come before the verdict, so the verdict is based on them.
 |---|---|
 | The headline or summary is missing | `UNSURE` |
 | No quoted proof, or a quote is not in the page text | `UNSURE` |
-| Our text names a day that is neither in the page nor the story's first or last day | `UNSURE` |
+| Our text names a day that is neither in the page nor the story's first or last day (pages in our script only) | `UNSURE` |
 | It ends before it starts | `UNSURE` |
 | Posted by a social media account that is not marked official | `UNSURE` |
 | The page text was not available, only a short extract | `UNSURE` |
@@ -92,15 +92,15 @@ happens to the old one until Ops decides:
 
 - Ops sees the update with the old version next to it; an old version still waiting is not listed twice.
 - Approving a version retires every other one, so two versions are never public together.
-- Rejecting the update changes nothing. Taking down an approved one puts the version before it back in
-  the queue.
+- Rejecting an update changes nothing while another version is public or waiting. If none is, the one
+  that was public last waits again, so a true story is never lost with a wrong update.
 
 **Follow-ups.** Stories that run for days are searched again by headline every three days (at most five
 per run), so an extension or an early end is noticed.
 
 **It learns from Ops.** The latest corrections (a rejected story, a dropped page brought back) go into
-the next prompt as examples, with the note Ops wrote. Rejecting a story after its last day only clears it
-away and teaches nothing. Waiting stories leave the queue by themselves after their last day.
+the next prompt as examples, with the note Ops wrote. A story that was public and is taken down, or is
+rejected after its last day, teaches nothing: it may have been right. Waiting stories leave the queue by themselves after their last day.
 
 **Changes are measured.** `src/test/resources/news/labelled.yaml` holds made-up pages with the right
 answer. `NewsFilterLiveTest` runs them against the real AI and fails below 90% precision or recall. Run
@@ -194,7 +194,7 @@ runs are off unless `NEWS_CRON` is set, so a developer's machine never spends se
 News needs no new key: search and AI both use `ROUTER0_API_KEY`. If that router0 token has a list of
 allowed models, `web-search` must be on it. With no key the job logs that it is off and does nothing.
 
-A run stops starting new pages after 20 minutes or 120 pages per channel. After a rate limit or a short
+A run starts no new search or page after 20 minutes, and reads at most 120 pages per channel. After a rate limit or a short
 outage it waits and goes on; a page whose AI call failed is tried once more at the end, and a failed
 search once more at once. A page that was still not read is not stored, so the next run reads it if a
 search finds it again (nearly always: most searches look back a week, only the last-day ones do not).
@@ -210,5 +210,6 @@ production runs on a schedule; on staging, press "Run now" in Ops.
 
 - Publishing without Ops. Worth adding once the numbers from real reviews show it is safe.
 - Neighbourhood channels. Search works per city; neighbourhoods only need their hashtags to exist.
-- Adding a story by hand for a neighbourhood. Add it for the city, then change its hashtag.
+- Adding a story by hand for a neighbourhood. Only hashtags with a channel can be chosen.
+- Reading a page again when it changes at the same address. The follow-up search finds newer pages.
 - Notifications, images and comments on news.

@@ -41,7 +41,8 @@ class NewsFilter {
   private static final String RULES =
       """
       You choose the news for %1$s, a list that tells its residents only what changes what they do: \
-      how they travel, what will not work, what they can now use, what they must act on.
+      how they travel, what will not work, what they can now use, what they must act on, and which \
+      big works are planned or getting on in their city.
 
       Two rules come first: nothing wrong may be shown, and nothing important may be missed. A \
       person checks everything you keep.
@@ -54,10 +55,11 @@ class NewsFilter {
 
       1. scope: whom it matters to.
          WHOLE_PLACE: people from many parts of %1$s use it or feel it. Main roads that carry \
-      traffic across the city, highways, metro lines, the airport, large stations, cuts or works in \
-      many areas or a whole zone, big festivals, government services, weather.
-         ONE_AREA: mostly people who live in or go to one neighbourhood. An inner road, a local \
-      park, a cut in a few streets. Name the neighbourhood in "area".
+      traffic across the city, flyovers, highways, metro lines, the airport, large stations, cuts or \
+      works in several neighbourhoods or a whole zone, big festivals, government services, weather.
+         ONE_AREA: mostly people who live in or go to exactly one neighbourhood. An inner road, a \
+      local park, a cut in a few streets. Name that neighbourhood in "area". If you would name two or \
+      more, it is WHOLE_PLACE.
          ELSEWHERE: another place; state news without a direct effect here; or national news that \
       is the same for the whole country (a tax deadline, a national scheme).
          What counts is who is affected, not where it happens: a festival, match or rally that \
@@ -75,7 +77,9 @@ class NewsFilter {
       where or when and this page does. Everything else is false: extra details, tips, links, other \
       wording, background.
       4. verdict:
-         KEEP: it belongs, and the page clearly says what happens and where.
+         KEEP: it belongs, and the page clearly says what happens and where. The list under WHAT \
+      BELONGS decides that: big works that were decided, are delayed or make progress belong even \
+      when nobody has to do anything yet and dates are missing.
          DROP: it does not belong; it is already over (but when new_facts is true: KEEP, \
       and say that it is over); it clears by itself within hours (a jam, a \
       broken-down vehicle); the text does not say what happens where; or the page is not one story \

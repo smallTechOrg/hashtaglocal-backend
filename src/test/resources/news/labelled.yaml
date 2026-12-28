@@ -284,6 +284,43 @@ cases:
       31. Police will send traffic around each junction while it is dug up.
     expect: {verdict: KEEP, starts_on: 2027-01-04, ends_on: 2027-03-31}
 
+  - name: power cut in three neighbourhoods
+    source: BESCOM
+    key: bescom.karnataka.gov.in
+    official: true
+    published: 2026-12-29
+    title: Scheduled interruption 02.01.2027
+    text: >
+      To replace cables at the 66 kV station, supply will be interrupted on 02.01.2027 from 9:00 to 18:00 in
+      Jayanagar, J P Nagar and Banashankari.
+    expect: {verdict: KEEP, starts_on: 2027-01-02, ends_on: 2027-01-02}
+  - name: flyover at the edge of the city delayed
+    source: City Express
+    published: 2026-12-28
+    title: Commuters in the north must wait longer for flyover
+    text: >
+      The flyover on the Doddaballapur road at Yelahanka will not open in January. An engineer of the
+      corporation said the last steel girders came two months late and that it will be opened in April 2027.
+    expect: {verdict: KEEP}
+  - name: road programme decided, no dates yet
+    source: The City Paper
+    published: 2026-12-29
+    title: Money cleared to relay 400 main roads
+    text: >
+      The cabinet on Tuesday cleared Rs 3,200 crore to relay 400 main roads in all five corporations of
+      Bengaluru. Contracts will be given out road by road from February, the minister said. The list of
+      roads is to be put on the corporation's website.
+    expect: {verdict: KEEP}
+  - name: flyovers for dangerous highway spots
+    source: Daily Metro News
+    published: 2026-12-27
+    title: Flyovers to replace six deadly crossings on Hosur Road
+    text: >
+      The highways authority has approved flyovers and underpasses at six places on Hosur Road between
+      Bommanahalli and Attibele where 90 people died in three years. Work is expected to start in the middle
+      of 2027. Until then, the police will put up signals at two of the crossings.
+    expect: {verdict: KEEP}
+
   # ---- drop: does not belong
   - name: crime
     source: City Express

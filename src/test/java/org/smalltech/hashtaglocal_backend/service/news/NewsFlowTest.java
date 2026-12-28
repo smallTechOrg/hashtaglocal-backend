@@ -126,6 +126,26 @@ class NewsFlowTest {
         a.judgedBy());
   }
 
+  /** The filter is unsure and writes neither headline nor summary. */
+  private static NewsJudgement noText() {
+    NewsJudgement a = keep(null, null, null, false);
+    return new NewsJudgement(
+        NewsVerdict.UNSURE,
+        a.reason(),
+        a.scope(),
+        null,
+        a.category(),
+        null,
+        null,
+        null,
+        null,
+        null,
+        a.proof(),
+        null,
+        false,
+        a.judgedBy());
+  }
+
   private static NewsPage page(String url) {
     return new NewsPage(
         url, "Road closed", "The road will be closed.", true, LocalDate.of(2026, 12, 28));
@@ -397,6 +417,43 @@ class NewsFlowTest {
   }
 
   @Test
+  void aTrueStoryIsNotLostWithSeveralWrongUpdates() {
+    Long a = found("https://a.example/1", keep("Till 2 Jan", jan(2), null, false));
+    approved("https://a.example/1");
+    Long b = found("https://b.example/2", keep("Till 9 Jan", jan(9), a, true));
+    found("https://c.example/3", keep("Till 12 Jan", jan(12), b, true));
+    approved("https://c.example/3");
+    rejected("https://c.example/3", null);
+    // The one that was public comes back, not the update nobody approved.
+    assertThat(waiting()).containsExactly("Till 2 Jan");
+  }
+
+  @Test
+  void rejectingAnUpdateBringsNothingBackWhileAnotherVersionIsPublic() {
+    Long a = found("https://a.example/1", keep("Till 2 Jan", jan(2), null, false));
+    approved("https://a.example/1");
+    Long b = found("https://b.example/2", keep("Till 9 Jan", jan(9), a, true));
+    approved("https://b.example/2");
+    found("https://c.example/3", keep("Till 12 Jan", jan(12), b, true));
+    rejected("https://c.example/3", null);
+    assertThat(shown()).containsExactly("Till 9 Jan");
+    assertThat(waiting()).isEmpty();
+  }
+
+  @Test
+  void takingDownAnUpdateThatWasBroughtBackReturnsToTheOnePublicBefore() {
+    Long a = found("https://a.example/1", keep("Till 2 Jan", jan(2), null, false));
+    approved("https://a.example/1");
+    found("https://b.example/2", keep("Till 9 Jan", jan(9), a, true));
+    rejected("https://b.example/2", null);
+    found("https://c.example/3", keep("Till 12 Jan", jan(12), a, true));
+    approved("https://c.example/3");
+    approved("https://b.example/2");
+    rejected("https://b.example/2", null);
+    assertThat(waiting()).containsExactly("Till 12 Jan");
+  }
+
+  @Test
   void bringingARejectedUpdateBackReplacesTheOneThatTookOver() {
     Long a = found("https://a.example/1", keep("Till 2 Jan", jan(2), null, false));
     approved("https://a.example/1");
@@ -440,9 +497,11 @@ class NewsFlowTest {
     assertThat(update.getVerdict()).isEqualTo(NewsVerdict.UNSURE);
     assertThat(update.getHashtag()).isEqualTo("#testcity");
 
-    rejected("https://a.example/1", "never true");
-    found("https://c.example/3", answer(NewsVerdict.DROP, Scope.WHOLE_PLACE, null, null, a, true));
-    assertThat(story("https://c.example/3").getStatus()).isEqualTo(NewsStatus.DROPPED);
+    // Nobody sees a rejected story, so nothing has to be corrected.
+    Long c = found("https://c.example/3", keep("Never true", null, null, false));
+    rejected("https://c.example/3", "never true");
+    found("https://d.example/4", answer(NewsVerdict.DROP, Scope.WHOLE_PLACE, null, null, c, true));
+    assertThat(story("https://d.example/4").getStatus()).isEqualTo(NewsStatus.DROPPED);
   }
 
   @Test
@@ -509,6 +568,49 @@ class NewsFlowTest {
     found("https://a.example/1", keep("Ring Road shut", null, null, false));
     assertThat(waiting()).containsExactly("Ring Road shut");
     assertThat(stories.count()).isEqualTo(1);
+  }
+
+  @Test
+  void anEditOfADroppedStoryIsNotUndoneByTheNextRun() {
+    NewsPage extract = new NewsPage("https://a.example/1", "t", "Ring", false, null);
+    when(search.search(eq("roads"), any(), any(), any())).thenReturn(List.of(extract));
+    filterSays(
+        "https://a.example/1",
+        answer(NewsVerdict.DROP, Scope.WHOLE_PLACE, null, null, null, false));
+    run();
+    news.edit(
+        story("https://a.example/1").getId(),
+        new NewsAdminInput.Story(
+            null, "By Ops", "By Ops.", NewsCategory.TRAFFIC, "testcity", null, null, null, null));
+    found("https://a.example/1", keep("By the AI", null, null, false));
+    assertThat(story("https://a.example/1").getHeadline()).isEqualTo("By Ops");
+  }
+
+  @Test
+  void searchesThatHangDoNotOutlastTheServer() {
+    for (int i = 0; i < 12; i++) {
+      searches.save(NewsSearchEntity.builder().channelId(channel.getId()).query("q" + i).build());
+    }
+    Instant start = clock.now;
+    when(search.search(any(), any(), any(), any()))
+        .thenAnswer(
+            call -> {
+              clock.now = clock.now.plusSeconds(190);
+              throw new SearchException("router0 could not be reached");
+            });
+    assertThat(runs.run()).isFalse();
+    assertThat(Duration.between(start, clock.now)).isLessThan(Duration.ofMinutes(25));
+  }
+
+  @Test
+  void aRunWithoutTimeToReadAnythingIsReported() {
+    when(search.search(any(), any(), any(), any()))
+        .thenAnswer(
+            call -> {
+              clock.now = clock.now.plus(Duration.ofMinutes(21));
+              return List.of(page("https://a.example/1"));
+            });
+    assertThat(runs.run()).isFalse();
   }
 
   @Test
@@ -682,10 +784,18 @@ class NewsFlowTest {
     clock.now = clock.now.plus(Duration.ofDays(3));
     assertThat(waiting()).isEmpty();
     rejected("https://a.example/2", null);
+    // Was right, and ended early.
+    found("https://a.example/3", keep("Reopened since", jan(20), null, false));
+    approved("https://a.example/3");
+    rejected("https://a.example/3", "it reopened");
+    assertThat(story("https://a.example/3").getReviewNote()).isEqualTo("Taken down: it reopened");
+    // Nothing to learn from without a headline.
+    found("https://a.example/4", noText());
+    rejected("https://a.example/4", null);
 
-    found("https://a.example/3", keep("C", null, null, false));
+    found("https://a.example/5", keep("C", null, null, false));
     ArgumentCaptor<NewsFilter.Context> context = ArgumentCaptor.forClass(NewsFilter.Context.class);
-    verify(filter, times(3)).judge(any(), any(), context.capture());
+    verify(filter, times(5)).judge(any(), any(), context.capture());
     assertThat(context.getValue().corrections())
         .extracting(NewsStoryEntity::getHeadline)
         .containsExactly("Minister's wish");

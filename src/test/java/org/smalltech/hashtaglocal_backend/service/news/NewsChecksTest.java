@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.smalltech.hashtaglocal_backend.entity.NewsSourceEntity;
+import org.smalltech.hashtaglocal_backend.entity.NewsStoryEntity;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsCategory;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsVerdict;
 import org.smalltech.hashtaglocal_backend.service.news.NewsJudgement.Scope;
@@ -30,6 +31,7 @@ class NewsChecksTest {
   private String summary = "Ring Road is shut from Hebbal to K R Puram, 2 to 15 January.";
   private LocalDate startsOn = LocalDate.of(2027, 1, 2);
   private LocalDate endsOn = LocalDate.of(2027, 1, 15);
+  private NewsStoryEntity updated;
   private List<String> proof = List.of("Ring Road will be closed between Hebbal and K R Puram");
 
   private NewsChecks.Result check(NewsPage page, NewsSourceEntity source) {
@@ -55,7 +57,7 @@ class NewsChecksTest {
         source,
         "#bengaluru",
         tag -> List.of("#koramangala", "#bengaluru").contains(tag),
-        null,
+        updated,
         TODAY);
   }
 
@@ -141,8 +143,10 @@ class NewsChecksTest {
 
   @Test
   void aDayThePageDoesNotSayIsNoticed() {
-    summary = "Ring Road is shut from 2 February.";
-    assertThat(check(PAGE, PAPER).failed()).containsExactly("The page does not say 2 February");
+    for (String day : List.of("2 February", "2nd February", "February 2")) {
+      summary = "Ring Road is shut from " + day + ".";
+      assertThat(check(PAGE, PAPER).failed()).containsExactly("The page does not say " + day);
+    }
   }
 
   @ParameterizedTest
@@ -153,12 +157,49 @@ class NewsChecksTest {
         "11.01.2027",
         "11/1",
         "Jan 11",
-        "11 jan"
+        "11 jan",
+        "2027-01-11"
       })
   void aDayMayBeWrittenInManyWaysInThePage(String inPage) {
     summary = "Ring Road is shut from 2 to 15 January, and one lane opens on 11 January.";
     NewsPage page = new NewsPage(PAGE.url(), PAGE.title(), TEXT + " " + inPage, true, TODAY);
     assertThat(check(page, PAPER).failed()).isEmpty();
+  }
+
+  @Test
+  void aNumberBeforeAnotherWordIsNotADay() {
+    summary = "Ring Road is shut at 5 junctions, 15 separate sites and 3 markets.";
+    assertThat(check(PAGE, PAPER).failed()).isEmpty();
+  }
+
+  @Test
+  void anUpdateMayKeepADayOfTheOldStory() {
+    updated =
+        NewsStoryEntity.builder()
+            .hashtag("#bengaluru")
+            .startsOn(LocalDate.of(2026, 12, 20))
+            .endsOn(LocalDate.of(2027, 1, 8))
+            .build();
+    summary = "Shut since 20 December, Ring Road opens on 15 January instead of 8 January.";
+    startsOn = null;
+    assertThat(check(PAGE, PAPER).failed()).isEmpty();
+  }
+
+  @Test
+  void theLastDayNeedNotBeInThePage() {
+    startsOn = null;
+    endsOn = LocalDate.of(2027, 1, 20);
+    summary = "Ring Road is shut until 20 January.";
+    assertThat(check(PAGE, PAPER).failed()).isEmpty();
+  }
+
+  @Test
+  void daysAreNotComparedWithPagesInOtherScripts() {
+    proof = List.of("ರಸ್ತೆ ಬಂದ್");
+    summary = "Ring Road is shut, and one lane opens on 11 January.";
+    NewsPage kannada =
+        new NewsPage(PAGE.url(), "t", "ರಿಂಗ್ ರಸ್ತೆ ಬಂದ್, ಜನವರಿ 11ರಂದು ಒಂದು ಪಥ", true, TODAY);
+    assertThat(check(kannada, PAPER).failed()).isEmpty();
   }
 
   @Test
