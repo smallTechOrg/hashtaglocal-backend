@@ -67,6 +67,7 @@ Cloud Scheduler --(cron, OIDC token)--> POST /jobs/{name} --> the job runs insid
 | `portal-issue-tracking` | `/jobs/portal-issue-tracking` | `PORTALISSUE_CRON` | `0 0 1 * * *` | `PORTALISSUE_ENABLED=false` |
 | `session-cleanup` | `/jobs/session-cleanup` | `AUTH_SESSION_CLEANUP_CRON` | `0 0 3 * * *` | cron is `-` |
 | `feed-moderation-sweep` | `/jobs/feed-moderation-sweep` | `FEED_MODERATION_SWEEP_CRON` | `0 * * * * *` | cron is `-` |
+| `news` | `/jobs/news` | `NEWS_CRON` (in-process timer only) | `-` | no router0 key, or every channel is off in Ops → News → Setup |
 
 - **The schedule lives in `smallTechOrg/infra`** (Terraform, `hashtaglocal.tf`). Change a cron there
   by pull request. The cron comes
@@ -236,7 +237,7 @@ gcloud secrets add-iam-policy-binding hashtaglocal-bbmp-password --project ai-ag
    dashboard), so the old-scraper settings `PORTALISSUE_SCRAPE_URL`, `PORTALISSUE_REPORT_SCRAPE_URL` and
    `PORTALISSUE_AUTH_*` are retired and ignored. Optional: `BBMP_USERNAME`, the portal account the Ops
    Review page files with; its password is a Secret Manager secret (see [BBMP login](#bbmp-login)).
-   All AI (quizzes, bulletin texts, feed moderation) goes through router0. Its key is **not** a GitHub
+   All AI (quizzes, bulletin texts, feed moderation, News) and News' web search go through router0. Its key is **not** a GitHub
    setting: it is in Secret Manager (see [router0 key](#router0-key)); a `ROUTER0_API_KEY` set in GitHub
    is ignored, as are the retired `GROQ_*`, `GEMINI_*`, `QUIZ_*`, `OPENAI_*`, `OPENROUTER_*`,
    `ANTHROPIC_*` and `AI_CONFIG_*` settings. Optional: `ROUTER0_MODEL`, `ROUTER0_BASE_URL`. Without a

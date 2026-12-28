@@ -8,6 +8,7 @@ import org.smalltech.hashtaglocal_backend.entity.NewsSearchEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsSourceEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsStoryEntity;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsCategory;
+import org.smalltech.hashtaglocal_backend.model.enums.NewsPeriod;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsStatus;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsVerdict;
 
@@ -124,6 +125,7 @@ public final class NewsAdminData {
       Long id,
       String query,
       List<String> sites,
+      NewsPeriod period,
       boolean enabled,
       Instant lastRunAt,
       Integer lastResultCount,
@@ -134,6 +136,7 @@ public final class NewsAdminData {
           s.getId(),
           s.getQuery(),
           s.siteList(),
+          s.getPeriod(),
           s.isEnabled(),
           s.getLastRunAt(),
           s.getLastResultCount(),

@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.smalltech.hashtaglocal_backend.model.enums.NewsPeriod;
 import org.smalltech.hashtaglocal_backend.service.ai.Router0Properties;
 import org.smalltech.hashtaglocal_backend.service.news.NewsSearchClient.SearchException;
 import org.springframework.web.client.RestClient;
@@ -61,7 +62,7 @@ class NewsSearchClientTest {
   void asksForTheLastWeekWithThePageText() {
     answer = "{\"object\":\"search\",\"results\":[]}";
 
-    assertThat(client.search("road closed", "IN", List.of())).isEmpty();
+    assertThat(client.search("road closed", "IN", List.of(), NewsPeriod.WEEK)).isEmpty();
 
     assertThat(authorization.get()).isEqualTo("Bearer " + KEY);
     assertThat(sent.get().path("query").asText()).isEqualTo("road closed");
@@ -73,11 +74,13 @@ class NewsSearchClientTest {
   }
 
   @Test
-  void canSearchOnlySomeSites() {
+  void canSearchOnlySomeSitesForTheLastDay() {
     answer = "{\"results\":[]}";
-    client.search("power cut", "IN", List.of("bescom.karnataka.gov.in"));
+    client.search("power cut", "IN", List.of("bescom.karnataka.gov.in"), NewsPeriod.DAY);
     assertThat(sent.get().path("search_domain_filter").toString())
         .isEqualTo("[\"bescom.karnataka.gov.in\"]");
+    assertThat(sent.get().path("max_results").asInt()).isEqualTo(20);
+    assertThat(sent.get().path("search_recency_filter").asText()).isEqualTo("day");
   }
 
   @Test
@@ -91,7 +94,7 @@ class NewsSearchClientTest {
           {"title":"C","url":"javascript:alert(1)","snippet":"x","date":null,"raw_content":"x"}]}
         """;
 
-    assertThat(client.search("q", "IN", List.of()))
+    assertThat(client.search("q", "IN", List.of(), NewsPeriod.WEEK))
         .containsExactly(
             new NewsPage(
                 "https://a.com/1", "A", "the whole text", true, LocalDate.of(2026, 12, 28)),
@@ -105,7 +108,7 @@ class NewsSearchClientTest {
         "{\"error\":{\"code\":\"search_not_configured\",\"message\":\"No search key for "
             + KEY
             + "\"}}";
-    assertThatThrownBy(() -> client.search("q", "IN", List.of()))
+    assertThatThrownBy(() -> client.search("q", "IN", List.of(), NewsPeriod.WEEK))
         .isInstanceOf(SearchException.class)
         .hasMessageContaining("404")
         .hasMessageContaining("No search key")
@@ -115,17 +118,17 @@ class NewsSearchClientTest {
   @Test
   void anAnswerWithoutResultsIsAnErrorNotAnEmptyList() {
     answer = "{\"unexpected\":true}";
-    assertThatThrownBy(() -> client.search("q", "IN", List.of()))
+    assertThatThrownBy(() -> client.search("q", "IN", List.of(), NewsPeriod.WEEK))
         .isInstanceOf(SearchException.class);
     answer = "<html>gateway</html>";
-    assertThatThrownBy(() -> client.search("q", "IN", List.of()))
+    assertThatThrownBy(() -> client.search("q", "IN", List.of(), NewsPeriod.WEEK))
         .isInstanceOf(SearchException.class);
   }
 
   @Test
   void anUnreachableRouter0IsASearchError() {
     server.stop(0);
-    assertThatThrownBy(() -> client.search("q", "IN", List.of()))
+    assertThatThrownBy(() -> client.search("q", "IN", List.of(), NewsPeriod.WEEK))
         .isInstanceOf(SearchException.class)
         .hasMessageContaining("could not be reached");
   }

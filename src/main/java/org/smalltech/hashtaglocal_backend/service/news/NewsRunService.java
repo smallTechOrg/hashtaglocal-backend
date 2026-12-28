@@ -13,6 +13,7 @@ import org.smalltech.hashtaglocal_backend.config.TimeConstants;
 import org.smalltech.hashtaglocal_backend.entity.NewsChannelEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsSearchEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsStoryEntity;
+import org.smalltech.hashtaglocal_backend.model.enums.NewsPeriod;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsStatus;
 import org.smalltech.hashtaglocal_backend.repository.NewsChannelRepository;
 import org.smalltech.hashtaglocal_backend.repository.NewsSearchRepository;
@@ -30,10 +31,13 @@ import org.springframework.stereotype.Service;
 @Slf4j
 public class NewsRunService {
 
-  /** The search returns the last week; a page that says it is older than this is not read. */
+  /**
+   * The searches return the last week at most; a page that says it is older than this is not read.
+   */
   static final int MAX_AGE_DAYS = 14;
 
-  static final int MAX_PAGES = 80;
+  // A first run finds about 130 pages, a daily one far fewer. A page takes about 7 seconds.
+  static final int MAX_PAGES = 120;
   static final int MAX_FOLLOW_UPS = 5;
   private static final Duration FOLLOW_UP_EVERY = Duration.ofDays(3);
   // Cloud Scheduler and Cloud Run stop a job after 30 minutes.
@@ -161,7 +165,8 @@ public class NewsRunService {
     for (NewsSearchEntity search : channelSearches) {
       try {
         List<NewsPage> pages =
-            searchClient.search(search.getQuery(), channel.getCountry(), search.siteList());
+            searchClient.search(
+                search.getQuery(), channel.getCountry(), search.siteList(), search.getPeriod());
         results.add(pages);
         searches.recordRun(search.getId(), clock.instant(), pages.size(), null);
       } catch (SearchException e) {
@@ -177,7 +182,9 @@ public class NewsRunService {
             channel, clock.instant().minus(FOLLOW_UP_EVERY), MAX_FOLLOW_UPS);
     for (NewsStoryEntity story : followUps) {
       try {
-        results.add(searchClient.search(story.getHeadline(), channel.getCountry(), List.of()));
+        results.add(
+            searchClient.search(
+                story.getHeadline(), channel.getCountry(), List.of(), NewsPeriod.WEEK));
         importService.followedUp(story);
       } catch (SearchException e) {
         failed++;
@@ -187,7 +194,7 @@ public class NewsRunService {
 
     LocalDate oldest = LocalDate.now(clock).minusDays(MAX_AGE_DAYS);
     Map<String, NewsPage> pages = new LinkedHashMap<>();
-    for (int rank = 0; rank < NewsSearchClient.MAX_RESULTS; rank++) {
+    for (int rank = 0; rank < NewsSearchClient.SITE_RESULTS; rank++) {
       for (List<NewsPage> result : results) {
         if (rank < result.size()) {
           NewsPage page = result.get(rank);

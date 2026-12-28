@@ -63,6 +63,7 @@ public class NewsSetupService {
         input.sites() == null || input.sites().isEmpty()
             ? null
             : input.sites().stream().map(String::trim).collect(Collectors.joining(",")));
+    search.setPeriod(input.period());
     search.setEnabled(input.enabled());
     try {
       return NewsAdminData.Search.from(searches.saveAndFlush(search));

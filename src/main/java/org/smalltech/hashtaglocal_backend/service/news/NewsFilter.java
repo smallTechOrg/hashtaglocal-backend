@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
+import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.entity.NewsSourceEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsStoryEntity;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsCategory;
@@ -27,11 +28,12 @@ import org.springframework.stereotype.Component;
  * <p>Test every change to the prompt with {@code NewsFilterLiveTest}.
  */
 @Component
+@Slf4j
 class NewsFilter {
 
   static final int MAX_PAGE_CHARS = 10_000;
   private static final int MAX_TOKENS = 2000;
-  // The same page must get the same answer.
+  // As steady as the model can be; the newest Claude models ignore it.
   private static final double TEMPERATURE = 0.0;
   private static final DateTimeFormatter DAY =
       DateTimeFormatter.ofPattern("yyyy-MM-dd (EEEE)", Locale.ENGLISH);
@@ -52,32 +54,42 @@ class NewsFilter {
 
       1. scope: whom it matters to.
          WHOLE_PLACE: people from many parts of %1$s use it or feel it. Main roads that carry \
-      traffic across the city, highways, metro lines, the airport, large stations, cuts in many \
-      areas, big festivals, government services, weather.
+      traffic across the city, highways, metro lines, the airport, large stations, cuts or works in \
+      many areas or a whole zone, big festivals, government services, weather.
          ONE_AREA: mostly people who live in or go to one neighbourhood. An inner road, a local \
       park, a cut in a few streets. Name the neighbourhood in "area".
-         ELSEWHERE: another place, or state or national news without a direct effect here.
+         ELSEWHERE: another place; state news without a direct effect here; or national news that \
+      is the same for the whole country (a tax deadline, a national scheme).
+         What counts is who is affected, not where it happens: a festival, match or rally that \
+      draws people from across the city, or a blocked main road, is WHOLE_PLACE even when it is in \
+      one neighbourhood. If you cannot tell, use WHOLE_PLACE.
       2. starts_on and ends_on: YYYY-MM-DD, only when the page says so. Work out words like \
       "tomorrow" or "Sunday" from the day the page was published. If you have to guess, use null.
       3. same_as: the id of the current story that is about the same thing (the same closure, the \
       same power cut, the same festival), also when the words differ. Otherwise null.
-         new_facts: true only when the page changes something a reader of that story must know: \
-      another date, place or route, or that it was cancelled or is over. More background is not a \
-      new fact.
+         new_facts: true only when a reader of that story would now do the wrong thing: a date, \
+      place or route changed, it was extended, cancelled or is over, or that story does not say \
+      where or when and this page does. Everything else is false: extra details, tips, links, other \
+      wording, background.
       4. verdict:
          KEEP: it belongs, and the page clearly says what happens and where.
-         DROP: it does not belong, it is already over, or the page is not one story (a home page, \
-      a list of articles, a search page, a photo gallery).
+         DROP: it does not belong; it is already over; it clears by itself within hours (a jam, a \
+      broken-down vehicle); the text does not say what happens where; or the page is not one story \
+      (a home page, a list of articles, a search page, a photo gallery).
          UNSURE: it would matter to residents if true, but the page is unclear, contradicts \
       itself, only quotes a rumour, or you cannot tell whether it is still true today.
          If it belongs to the brief, a wrong DROP is worse than an UNSURE.
 
       HOW TO WRITE
       - headline: at most 80 characters. What happens and where.
-      - summary: one sentence, at most 200 characters: what, where, when, and what to do if the \
-      page says so. Write exact dates, never "today" or "tomorrow".
-      - Plain English, your own words. Never copy a phrase from the page. Never add anything the \
-      page does not say. Do not name the publisher.
+      - summary: one or two short sentences, at most 200 characters: what, where, when, and what to do if \
+      the page says so. Leave out what a resident does not need.
+      - Dates like "3 January", never "today" or "tomorrow". Add the year only when it is more than \
+      a year away.
+      - When new_facts is true, yours replaces the current story: keep from it what still holds.
+      - Plain English, your own words: apart from names, dates and numbers, never use five or more \
+      words in a row from the page. Never add anything the page does not say. Do not name \
+      the publisher.
       - Fill in headline and summary for DROP too, so a person can see what was left out.
       - proof: one to three quotes of at most 200 characters, copied exactly from the page text, \
       in the page's language: one that shows what happens, and one for the dates if you give any.
@@ -136,6 +148,7 @@ class NewsFilter {
     AiClient.AiCompletion reply =
         ai.complete(request)
             .orElseThrow(() -> new IllegalStateException("the news filter got no reply"));
+    log.debug("[NEWS] {} answered: {}", page.url(), reply.text());
     return parse(reply.text(), reply.generatedBy());
   }
 
@@ -222,7 +235,7 @@ class NewsFilter {
           date(json, "starts_on"),
           date(json, "ends_on"),
           proof.stream().filter(quote -> !quote.isBlank()).toList(),
-          json.path("same_as").canConvertToLong() ? json.path("same_as").asLong() : null,
+          id(json, "same_as"),
           json.path("new_facts").asBoolean(false),
           judgedBy);
     } catch (java.io.IOException | IllegalArgumentException e) {
@@ -240,6 +253,12 @@ class NewsFilter {
     } catch (IllegalArgumentException e) {
       return NewsCategory.OTHER;
     }
+  }
+
+  /** The AI writes an id as {@code 12} or as {@code "12"}. */
+  private static Long id(JsonNode json, String field) {
+    String value = text(json, field);
+    return value != null && value.matches("\\d{1,18}") ? Long.valueOf(value) : null;
   }
 
   private static LocalDate date(JsonNode json, String field) {

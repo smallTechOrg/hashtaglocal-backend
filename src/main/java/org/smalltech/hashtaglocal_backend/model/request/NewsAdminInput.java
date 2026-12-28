@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsCategory;
+import org.smalltech.hashtaglocal_backend.model.enums.NewsPeriod;
 
 /** Bodies of {@code /admin/news} requests (snake_case on the wire). */
 public final class NewsAdminInput {
@@ -40,6 +41,7 @@ public final class NewsAdminInput {
   public record Search(
       @NotBlank @Size(max = 300) String query,
       @Size(max = 50) List<@NotBlank @Size(max = 200) String> sites,
+      @NotNull NewsPeriod period,
       @NotNull Boolean enabled) {}
 
   public record Source(

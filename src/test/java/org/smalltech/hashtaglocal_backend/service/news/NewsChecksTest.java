@@ -97,9 +97,33 @@ class NewsChecksTest {
 
   @Test
   void copiedWordingIsNotShownAsOurs() {
-    summary = "Ring Road will be closed between Hebbal and K R Puram from 2 January.";
-    assertThat(check(PAGE, PAPER).failed())
-        .containsExactly("The wording is too close to the page; write it in our own words");
+    String page = "People were told to boil water at home until further notice after a pipe burst.";
+    assertThat(
+            NewsChecks.isCopied(
+                "Boil water at home until further notice after a pipe burst, officials say", page))
+        .isFalse(); // eleven words
+    assertThat(
+            NewsChecks.isCopied(
+                "They told people to boil water at home until further notice after a pipe burst",
+                page))
+        .isTrue();
+    summary = "Shops say the ring road will be closed soon.";
+    assertThat(check(PAGE, PAPER).failed()).isEmpty();
+  }
+
+  @Test
+  void namesDatesAndTimesAreNotCopying() {
+    String page = "Parking is banned on Queens Road, Cubbon Road and MG Road from 2 pm to 11 pm.";
+    assertThat(
+            NewsChecks.isCopied(
+                "No parking on Queens Road, Cubbon Road and MG Road from 2 pm to 11 pm", page))
+        .isFalse();
+    assertThat(
+            NewsChecks.isCopied(
+                "Closed to all vehicles from 8 pm on 31 December to 1 am on 1 January",
+                "MG Road will be closed to all vehicles from 8 pm on 31 December to 1 am on 1"
+                    + " January."))
+        .isFalse();
   }
 
   @Test

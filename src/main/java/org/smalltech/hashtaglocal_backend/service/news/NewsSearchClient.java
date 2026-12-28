@@ -9,8 +9,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.smalltech.hashtaglocal_backend.model.enums.NewsPeriod;
 import org.smalltech.hashtaglocal_backend.service.ai.Router0Properties;
 import org.smalltech.hashtaglocal_backend.service.ai.SecretRedactor;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -26,7 +28,11 @@ import org.springframework.web.client.RestClientResponseException;
 @Component
 class NewsSearchClient {
 
-  static final int MAX_RESULTS = 10;
+  /** After about ten results the whole web has little left that fits… */
+  static final int WEB_RESULTS = 10;
+
+  /** …a few chosen sites still do; this is also router0's limit. The price is the same. */
+  static final int SITE_RESULTS = 20;
 
   private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
   // router0 gives each provider 30 seconds and may try a second one.
@@ -54,16 +60,16 @@ class NewsSearchClient {
   }
 
   /**
-   * Pages from the last week that match, best first, with their text.
+   * Pages that match, best first, with their text.
    *
    * @param sites only these sites; empty for the whole web
    */
-  List<NewsPage> search(String query, String country, List<String> sites) {
+  List<NewsPage> search(String query, String country, List<String> sites, NewsPeriod period) {
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("query", query);
     body.put("country", country);
-    body.put("max_results", MAX_RESULTS);
-    body.put("search_recency_filter", "week");
+    body.put("max_results", sites.isEmpty() ? WEB_RESULTS : SITE_RESULTS);
+    body.put("search_recency_filter", period == NewsPeriod.DAY ? "day" : "week");
     body.put("include_raw_content", true);
     if (!sites.isEmpty()) {
       body.put("search_domain_filter", sites);
@@ -74,7 +80,8 @@ class NewsSearchClient {
       throw new SearchException(
           "router0 answered " + e.getStatusCode().value() + ": " + errorMessage(e));
     } catch (RestClientException e) {
-      throw new SearchException("router0 could not be reached");
+      Throwable cause = NestedExceptionUtils.getMostSpecificCause(e);
+      throw new SearchException("router0 could not be reached: " + cause.getMessage());
     } catch (java.io.IOException e) {
       throw new SearchException("router0's answer could not be read");
     }

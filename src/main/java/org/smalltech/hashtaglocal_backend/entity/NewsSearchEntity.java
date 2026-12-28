@@ -2,6 +2,8 @@ package org.smalltech.hashtaglocal_backend.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -15,6 +17,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
+import org.smalltech.hashtaglocal_backend.model.enums.NewsPeriod;
 
 /** One web search a {@link NewsChannelEntity news channel} runs every day. */
 @Entity
@@ -43,6 +46,11 @@ public class NewsSearchEntity {
   /** Only these sites, separated by commas; null = the whole web. */
   @Column(columnDefinition = "text")
   private String sites;
+
+  @Builder.Default
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 10)
+  private NewsPeriod period = NewsPeriod.WEEK;
 
   @Builder.Default
   @Column(nullable = false)

@@ -134,7 +134,7 @@ class NewsFlowTest {
     for (String url : urls) {
       found.add(page(url));
     }
-    when(search.search(eq("roads"), any(), any())).thenReturn(found);
+    when(search.search(eq("roads"), any(), any(), any())).thenReturn(found);
   }
 
   private void filterSays(String url, NewsJudgement answer) {
@@ -228,7 +228,7 @@ class NewsFlowTest {
   @Test
   void oneFailedSearchDoesNotStopTheOthers() {
     searches.save(NewsSearchEntity.builder().channelId(channel.getId()).query("power").build());
-    when(search.search(eq("power"), any(), any()))
+    when(search.search(eq("power"), any(), any(), any()))
         .thenThrow(new SearchException("router0 is down"));
     searchFinds("https://a.example/1");
     filterSays("https://a.example/1", keep("A", null, null, false));
@@ -412,19 +412,19 @@ class NewsFlowTest {
     db.clear();
 
     run();
-    verify(search, never()).search(eq("Ring Road shut"), anyString(), any());
+    verify(search, never()).search(eq("Ring Road shut"), anyString(), any(), any());
 
     clock.now = clock.now.plus(Duration.ofDays(3)).plusSeconds(60);
-    when(search.search(eq("Ring Road shut"), any(), any())).thenReturn(List.of());
+    when(search.search(eq("Ring Road shut"), any(), any(), any())).thenReturn(List.of());
     run();
     run();
-    verify(search, times(1)).search(eq("Ring Road shut"), anyString(), any());
+    verify(search, times(1)).search(eq("Ring Road shut"), anyString(), any(), any());
   }
 
   @Test
   void oldPagesAreNotRead() {
     NewsPage old = new NewsPage("https://a.example/1", "t", "x", true, LocalDate.of(2026, 11, 1));
-    when(search.search(any(), any(), any())).thenReturn(List.of(old));
+    when(search.search(any(), any(), any(), any())).thenReturn(List.of(old));
     run();
     verify(filter, never()).judge(any(), any(), any());
   }
@@ -433,7 +433,7 @@ class NewsFlowTest {
   void nothingHappensWithoutAKey() {
     when(filter.isConfigured()).thenReturn(false);
     run();
-    verify(search, never()).search(any(), any(), any());
+    verify(search, never()).search(any(), any(), any(), any());
     assertThat(channel.getLastRunAt()).isNull();
   }
 

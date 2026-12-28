@@ -6,6 +6,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 import org.smalltech.hashtaglocal_backend.entity.NewsSourceEntity;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsVerdict;
 import org.smalltech.hashtaglocal_backend.service.news.NewsJudgement.Scope;
@@ -13,8 +14,11 @@ import org.smalltech.hashtaglocal_backend.service.news.NewsJudgement.Scope;
 /** Rules about the filter's answer that must not depend on the AI. See NEWS_DESIGN.md section 3. */
 final class NewsChecks {
 
-  /** This many words in a row from the page count as copied. */
-  static final int COPIED_WORDS = 10;
+  /** This many words in a row from the page count as copied… */
+  static final int COPIED_WORDS = 12;
+
+  /** …when at least this many carry meaning; names, dates and times are nobody's own wording. */
+  static final int COPIED_ORDINARY_WORDS = 7;
 
   private NewsChecks() {}
 
@@ -109,9 +113,13 @@ final class NewsChecks {
       return false;
     }
     String page = " " + String.join(" ", words(pageText)) + " ";
-    List<String> words = words(ours);
+    List<String> words = split(ours).toList();
     for (int i = 0; i + COPIED_WORDS <= words.size(); i++) {
-      if (page.contains(" " + String.join(" ", words.subList(i, i + COPIED_WORDS)) + " ")) {
+      List<String> run = words.subList(i, i + COPIED_WORDS);
+      long ordinary =
+          run.stream().filter(w -> w.length() > 3 && Character.isLowerCase(w.charAt(0))).count();
+      if (ordinary >= COPIED_ORDINARY_WORDS
+          && page.contains(" " + String.join(" ", run).toLowerCase(Locale.ROOT) + " ")) {
         return true;
       }
     }
@@ -120,8 +128,10 @@ final class NewsChecks {
 
   /** Lower-case words without punctuation; markdown links and emphasis disappear with it. */
   private static List<String> words(String text) {
-    return Arrays.stream(text.toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{M}\\p{N}]+"))
-        .filter(word -> !word.isEmpty())
-        .toList();
+    return split(text.toLowerCase(Locale.ROOT)).toList();
+  }
+
+  private static Stream<String> split(String text) {
+    return Arrays.stream(text.split("[^\\p{L}\\p{M}\\p{N}]+")).filter(word -> !word.isEmpty());
   }
 }

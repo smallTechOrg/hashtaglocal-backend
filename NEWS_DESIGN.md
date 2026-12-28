@@ -18,8 +18,8 @@ news_searches ──> router0 /v1/search ──> new pages only ──> filter (
 
 Once a day, for each enabled channel (first one: `#bengaluru`):
 
-1. **Search.** Run the channel's searches ("Bengaluru road closed traffic diversion", …) for the last
-   week, with the page text. #local does not know or care which provider answered; that is router0's job.
+1. **Search.** Run the channel's searches ("Bengaluru road closed traffic diversion", …), with the page
+   text. #local does not know or care which provider answered; that is router0's job.
 2. **Skip what was seen.** A page already in `news_stories` for this channel is not read again.
 3. **Filter.** One AI call per new page answers fixed questions: what happens, where, who is affected,
    from when until when, and is it one of the stories we already have. Then it decides: `KEEP`, `DROP`
@@ -27,6 +27,10 @@ Once a day, for each enabled channel (first one: `#bengaluru`):
 4. **Check.** Code checks the answer (section 3). A failed check turns `KEEP` into `UNSURE`.
 5. **Review.** Ops approves every story before it is public. `UNSURE` ones carry a note saying why.
 6. **Expire.** A story leaves the app after its last day.
+
+Three kinds of search work together, found by comparing real results with a week of the papers' own feeds:
+the main city papers by name (nearly every result fits), topics on the whole web for the last week, and
+the last day only for what is useful at once (tomorrow's power cuts drown in a week-long search).
 
 Nothing is thrown away silently: dropped pages stay in Ops with the reason, and one click brings a
 story back. That is how we find what the filter wrongly left out.
@@ -60,14 +64,14 @@ come before the verdict, so the verdict is based on them.
 | No quoted proof, or a quote is not in the page text | `UNSURE` |
 | Posted by a social media account that is not marked official | `UNSURE` |
 | The page text was not available, only a short extract | `UNSURE` |
-| The summary repeats 10 or more words in a row from the page | `UNSURE` |
+| The summary repeats a whole phrase from the page (12 words, names and dates aside) | `UNSURE` |
 | The last day has passed | `DROP` |
 | About another place, or only about a neighbourhood we have no hashtag for | `DROP` |
 
 **Same story, once.** The AI sees the channel's current stories and says when a page is about one of
-them. With no new facts the page is stored as a `DUPLICATE` and only adds a source. With new facts (a
-closure is extended) it becomes a new story that replaces the old one when Ops approves it; until then
-the old one stays.
+them. Normally the page is stored as a `DUPLICATE` and only adds a source. Only when a reader of the old
+story would now do the wrong thing (a closure is extended, cancelled or over) does it become a new story,
+which replaces the old one when Ops approves it; until then the old one stays.
 
 **Follow-ups.** Stories that run for days are searched again by headline every three days (at most five
 per run), so an extension or an early end is noticed.
@@ -75,7 +79,7 @@ per run), so an extension or an early end is noticed.
 **It learns from Ops.** The latest corrections (a rejected story, a dropped page brought back) go into
 the next prompt as examples, with the note Ops wrote.
 
-**Changes are measured.** `src/test/resources/news/labelled.json` holds made-up pages with the right
+**Changes are measured.** `src/test/resources/news/labelled.yaml` holds made-up pages with the right
 answer. `NewsFilterLiveTest` runs them against the real AI and fails below 90% precision or recall. Run
 it before changing the prompt or the model:
 
@@ -88,7 +92,7 @@ NEWS_FILTER_LIVE=1 ./gradlew test --tests '*NewsFilterLiveTest'
 | Table | One row per | Holds |
 |---|---|---|
 | `news_channels` | hashtag we collect news for | brief (what belongs), country, on/off, last run |
-| `news_searches` | search of a channel | query, optional list of sites, on/off, last run |
+| `news_searches` | search of a channel | query, optional list of sites, period (last day or week), on/off, last run |
 | `news_sources` | website or social media account | name, `official`, `show_in_app` |
 | `news_stories` | page read | our headline and summary, category, place, dates, verdict, reason, status |
 
@@ -109,7 +113,7 @@ code. Migration `V19__news.sql` creates the tables and the `#bengaluru` channel.
 `show_until` is the last day of the event. With no known end it is seven days after the start (or after
 the day we found it). Ops can change it.
 
-**Copyright.** We store and show our own headline and one-sentence summary, the source's name and the
+**Copyright.** We store and show our own headline and short summary, the source's name and the
 link. The page text is never stored. Short quotes used as proof are stored for Ops only. `show_in_app`
 turns a source off everywhere at once, for example when a publisher objects.
 
@@ -122,7 +126,7 @@ GET /api/v1/news?hashtag=bengaluru
 {"data": {"news": [{
   "id": 12,
   "headline": "Airport road diversions until 21 March",
-  "summary": "…one sentence…",
+  "summary": "…one or two short sentences…",
   "category": "TRAFFIC",
   "place": "Ballari Road",
   "starts_on": "2026-12-28", "ends_on": "2027-03-21",   // either may be null
@@ -143,12 +147,12 @@ Ops (`ROLE_ADMIN`; plain JSON, no `data` wrapper; errors are `{"message": …}`)
 ```
 GET  /admin/news/stories?status=PENDING&page=0&size=50   {"stories": [...], "total": 3}
 POST /admin/news/stories                                  add a story the search missed (approved at once)
-PUT  /admin/news/stories/{id}                             edit headline, summary, category, hashtag, place, dates
+PUT  /admin/news/stories/{id}                             edit headline, summary, category, hashtag, place, dates; returns the story
 POST /admin/news/stories/{id}/approve                     from any status except REPLACED
 POST /admin/news/stories/{id}/reject    {"note": "…"}     from any status except REPLACED
 GET  /admin/news/channels                                 channels with their searches and last run
 PUT  /admin/news/channels/{id}          {"brief", "enabled"}
-POST /admin/news/channels/{id}/searches {"query", "sites": [], "enabled"}
+POST /admin/news/channels/{id}/searches {"query", "sites": [], "period": "DAY"|"WEEK", "enabled"}
 PUT  /admin/news/searches/{id}          DELETE /admin/news/searches/{id}
 GET  /admin/news/sources
 PUT  /admin/news/sources/{id}           {"name", "official", "show_in_app"}
@@ -163,11 +167,12 @@ runs are off unless `NEWS_CRON` is set, so a developer's machine never spends se
 News needs no new key: search and AI both use `ROUTER0_API_KEY`. If that router0 token has a list of
 allowed models, `web-search` must be on it. With no key the job logs that it is off and does nothing.
 
-A run stops starting new pages after 20 minutes or 80 pages per channel. A page that was not read, or
+A run stops starting new pages after 20 minutes or 120 pages per channel. A page that was not read, or
 whose AI call failed, is not stored, so the next run picks it up.
 
-Cost for one city: about 12 searches a day plus follow-ups, roughly 500 search credits a month, and one
-AI call per new page.
+Cost for one city: 13 searches a day plus up to five follow-ups, at most 540 search credits a month, and
+one AI call per new page (about 1.5 US cents). Tavily's free plan has 1,000 credits a month, so only
+production runs on a schedule; on staging, press "Run now" in Ops.
 
 ## 7. Left out on purpose
 

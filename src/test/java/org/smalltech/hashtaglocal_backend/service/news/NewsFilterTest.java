@@ -74,6 +74,13 @@ class NewsFilterTest {
   }
 
   @Test
+  void theSameStoryCanBeANumberOrText() {
+    assertThat(filter.parse(REPLY.replace(":7,", ":\"7\","), "m").sameAs()).isEqualTo(7);
+    assertThat(filter.parse(REPLY.replace(":7,", ":null,"), "m").sameAs()).isNull();
+    assertThat(filter.parse(REPLY.replace(":7,", ":\"none\","), "m").sameAs()).isNull();
+  }
+
+  @Test
   void anUnknownCategoryIsOther() {
     assertThat(filter.parse(REPLY.replace("TRAFFIC", "TRAFIC"), "m").category())
         .isEqualTo(NewsCategory.OTHER);

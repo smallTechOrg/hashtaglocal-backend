@@ -28,6 +28,8 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: true
     baseline-version: ${FLYWAY_BASELINE_VERSION:1}
+    # Two open pull requests can carry V18 and V19 and be deployed in either order.
+    out-of-order: true
   # Added: SMTP settings for sending admin notification emails on account deletion requests
   mail:
     host: ${SPRING_MAIL_HOST:}
