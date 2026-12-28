@@ -10,6 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.job.BulletinWeatherJob;
 import org.smalltech.hashtaglocal_backend.job.EventIngestionCronJob;
 import org.smalltech.hashtaglocal_backend.job.JobLock;
+import org.smalltech.hashtaglocal_backend.job.NewsJob;
 import org.smalltech.hashtaglocal_backend.job.PortalIssueTrackingJob;
 import org.smalltech.hashtaglocal_backend.job.SessionCleanupJob;
 import org.smalltech.hashtaglocal_backend.security.JobInvokerVerifier;
@@ -53,7 +54,8 @@ public class JobController {
       ObjectProvider<BulletinWeatherJob> bulletinWeather,
       ObjectProvider<PortalIssueTrackingJob> portalIssueTracking,
       SessionCleanupJob sessionCleanup,
-      ObjectProvider<FeedModerationServiceImpl> feedModeration) {
+      ObjectProvider<FeedModerationServiceImpl> feedModeration,
+      NewsJob news) {
     this.verifier = verifier;
     this.lock = lock;
     jobs.put("event-ingestion", () -> eventIngestion::run);
@@ -63,6 +65,7 @@ public class JobController {
     jobs.put("session-cleanup", () -> sessionCleanup::run);
     jobs.put(
         "feed-moderation-sweep", optional(feedModeration, FeedModerationServiceImpl::sweepStuck));
+    jobs.put(NewsJob.NAME, () -> news::run);
   }
 
   @PostMapping("/{name}")

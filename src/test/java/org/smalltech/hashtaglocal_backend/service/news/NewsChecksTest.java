@@ -1,0 +1,147 @@
+package org.smalltech.hashtaglocal_backend.service.news;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.LocalDate;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.smalltech.hashtaglocal_backend.entity.NewsSourceEntity;
+import org.smalltech.hashtaglocal_backend.model.enums.NewsCategory;
+import org.smalltech.hashtaglocal_backend.model.enums.NewsVerdict;
+import org.smalltech.hashtaglocal_backend.service.news.NewsJudgement.Scope;
+
+class NewsChecksTest {
+
+  private static final LocalDate TODAY = LocalDate.of(2026, 12, 29);
+  private static final String TEXT =
+      "**Ring Road** will be *closed* between Hebbal and K R Puram from 2 January, the police said."
+          + " The work goes on until 15 January.";
+  private static final NewsPage PAGE =
+      new NewsPage("https://paper.example/1", "Ring Road shut", TEXT, true, TODAY);
+  private static final NewsSourceEntity PAPER =
+      NewsSourceEntity.builder().key("paper.example").name("Paper").build();
+
+  private NewsVerdict verdict = NewsVerdict.KEEP;
+  private Scope scope = Scope.WHOLE_PLACE;
+  private String area;
+  private String summary = "Ring Road is shut from Hebbal to K R Puram, 2 to 15 January.";
+  private LocalDate startsOn = LocalDate.of(2027, 1, 2);
+  private LocalDate endsOn = LocalDate.of(2027, 1, 15);
+  private List<String> proof = List.of("Ring Road will be closed between Hebbal and K R Puram");
+
+  private NewsChecks.Result check(NewsPage page, NewsSourceEntity source) {
+    NewsJudgement answer =
+        new NewsJudgement(
+            verdict,
+            "Affects many commuters",
+            scope,
+            area,
+            NewsCategory.TRAFFIC,
+            "Ring Road closed",
+            summary,
+            "Ring Road",
+            startsOn,
+            endsOn,
+            proof,
+            null,
+            false,
+            "router0/test");
+    return NewsChecks.check(
+        answer, page, source, "#bengaluru", tag -> tag.equals("#koramangala"), TODAY);
+  }
+
+  @Test
+  void aGoodStoryIsKept() {
+    NewsChecks.Result result = check(PAGE, PAPER);
+    assertThat(result.verdict()).isEqualTo(NewsVerdict.KEEP);
+    assertThat(result.hashtag()).isEqualTo("#bengaluru");
+    assertThat(result.failed()).isEmpty();
+  }
+
+  @Test
+  void proofMustBeInThePage() {
+    proof = List.of("Ring Road will be closed for a month");
+    assertThat(check(PAGE, PAPER).verdict()).isEqualTo(NewsVerdict.UNSURE);
+    proof = List.of();
+    assertThat(check(PAGE, PAPER).failed()).containsExactly("The proof was not found in the page");
+  }
+
+  @Test
+  void proofMayLeaveWordsOutAndDifferInPunctuation() {
+    proof = List.of("“Ring road will be closed ... from 2 January”", "until 15 January");
+    assertThat(check(PAGE, PAPER).verdict()).isEqualTo(NewsVerdict.KEEP);
+  }
+
+  @Test
+  void proofWorksInOtherScripts() {
+    assertThat(
+            NewsChecks.proofIsInPage(List.of("ರಸ್ತೆ ಬಂದ್"), "ಬೆಂಗಳೂರು: ರಿಂಗ್ ರಸ್ತೆ ಬಂದ್ ಆಗಲಿದೆ."))
+        .isTrue();
+    assertThat(NewsChecks.proofIsInPage(List.of("ರಸ್ತೆ ಬಂದ್"), "ಬೆಂಗಳೂರು ಮೆಟ್ರೋ")).isFalse();
+  }
+
+  @Test
+  void aSocialMediaPostNeedsAnOfficialAccount() {
+    NewsSourceEntity account =
+        NewsSourceEntity.builder().key("x.com/someone").name("someone on X").build();
+    assertThat(check(PAGE, account).verdict()).isEqualTo(NewsVerdict.UNSURE);
+    account.setOfficial(true);
+    assertThat(check(PAGE, account).verdict()).isEqualTo(NewsVerdict.KEEP);
+  }
+
+  @Test
+  void aShortExtractIsNotEnough() {
+    NewsPage extract = new NewsPage(PAGE.url(), PAGE.title(), TEXT, false, TODAY);
+    assertThat(check(extract, PAPER).verdict()).isEqualTo(NewsVerdict.UNSURE);
+  }
+
+  @Test
+  void copiedWordingIsNotShownAsOurs() {
+    summary = "Ring Road will be closed between Hebbal and K R Puram from 2 January.";
+    assertThat(check(PAGE, PAPER).failed())
+        .containsExactly("The wording is too close to the page; write it in our own words");
+  }
+
+  @Test
+  void whatIsOverIsDropped() {
+    startsOn = null;
+    endsOn = TODAY.minusDays(1);
+    assertThat(check(PAGE, PAPER).verdict()).isEqualTo(NewsVerdict.DROP);
+    endsOn = TODAY;
+    assertThat(check(PAGE, PAPER).verdict()).isEqualTo(NewsVerdict.KEEP);
+  }
+
+  @Test
+  void anotherPlaceIsDropped() {
+    scope = Scope.ELSEWHERE;
+    assertThat(check(PAGE, PAPER).verdict()).isEqualTo(NewsVerdict.DROP);
+  }
+
+  @Test
+  void aNeighbourhoodStoryNeverGoesUnderTheCity() {
+    scope = Scope.ONE_AREA;
+    area = "HSR Layout";
+    NewsChecks.Result unknown = check(PAGE, PAPER);
+    assertThat(unknown.verdict()).isEqualTo(NewsVerdict.DROP);
+    assertThat(unknown.reason()).isEqualTo("Only about HSR Layout");
+
+    area = "Koramangala";
+    NewsChecks.Result known = check(PAGE, PAPER);
+    assertThat(known.verdict()).isEqualTo(NewsVerdict.KEEP);
+    assertThat(known.hashtag()).isEqualTo("#koramangala");
+  }
+
+  @Test
+  void aDropStaysADropAndUnsureStaysUnsure() {
+    verdict = NewsVerdict.DROP;
+    assertThat(check(PAGE, PAPER).verdict()).isEqualTo(NewsVerdict.DROP);
+    verdict = NewsVerdict.UNSURE;
+    assertThat(check(PAGE, PAPER).verdict()).isEqualTo(NewsVerdict.UNSURE);
+  }
+
+  @Test
+  void datesMustMakeSense() {
+    startsOn = LocalDate.of(2027, 2, 1);
+    assertThat(check(PAGE, PAPER).failed()).containsExactly("It ends before it starts");
+  }
+}

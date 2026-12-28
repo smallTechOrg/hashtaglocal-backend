@@ -1,0 +1,90 @@
+package org.smalltech.hashtaglocal_backend.repository;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
+import org.smalltech.hashtaglocal_backend.entity.NewsStoryEntity;
+import org.smalltech.hashtaglocal_backend.model.enums.NewsStatus;
+import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+@Repository
+public interface NewsStoryRepository extends JpaRepository<NewsStoryEntity, Long> {
+
+  boolean existsByChannelIdAndUrl(Long channelId, String url);
+
+  Page<NewsStoryEntity> findAllByStatus(NewsStatus status, Pageable pageable);
+
+  List<NewsStoryEntity> findAllByDuplicateOfIdInOrderByIdAsc(Collection<Long> storyIds);
+
+  /** The public stories, newest first. */
+  @Query(
+      "SELECT s FROM NewsStoryEntity s WHERE s.status = org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.APPROVED"
+          + " AND s.showUntil >= :today AND (:hashtag IS NULL OR s.hashtag = :hashtag)"
+          + " ORDER BY s.createdAt DESC, s.id DESC")
+  List<NewsStoryEntity> findPublic(
+      @Param("hashtag") String hashtag, @Param("today") LocalDate today);
+
+  /**
+   * The stories a new page may be about: waiting, public or rejected ones that have not expired. A
+   * story with an update waiting for review is left out, so the next page is compared with the
+   * update.
+   */
+  @Query(
+      "SELECT s FROM NewsStoryEntity s WHERE s.channelId = :channelId AND s.showUntil >= :today"
+          + " AND s.status IN (org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.PENDING,"
+          + " org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.APPROVED, org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.REJECTED)"
+          + " AND NOT EXISTS (SELECT u.id FROM NewsStoryEntity u WHERE u.replacesId = s.id"
+          + " AND u.status = org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.PENDING)"
+          + " ORDER BY s.id")
+  List<NewsStoryEntity> findCurrent(
+      @Param("channelId") Long channelId, @Param("today") LocalDate today);
+
+  /** Where Ops disagreed with the filter, latest first. */
+  @Query(
+      "SELECT s FROM NewsStoryEntity s WHERE s.channelId = :channelId AND ("
+          + "(s.status = org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.REJECTED"
+          + " AND s.verdict <> org.smalltech.hashtaglocal_backend.model.enums.NewsVerdict.DROP)"
+          + " OR (s.status = org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.APPROVED"
+          + " AND s.verdict = org.smalltech.hashtaglocal_backend.model.enums.NewsVerdict.DROP))"
+          + " ORDER BY s.reviewedAt DESC")
+  List<NewsStoryEntity> findCorrections(@Param("channelId") Long channelId, Limit limit);
+
+  /**
+   * Public stories that go on after today and were not checked for changes since {@code before}.
+   */
+  @Query(
+      "SELECT s FROM NewsStoryEntity s WHERE s.channelId = :channelId"
+          + " AND s.status = org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.APPROVED AND s.showUntil > :today"
+          + " AND COALESCE(s.followedUpAt, s.createdAt) < :before"
+          + " ORDER BY COALESCE(s.followedUpAt, s.createdAt)")
+  List<NewsStoryEntity> findDueForFollowUp(
+      @Param("channelId") Long channelId,
+      @Param("today") LocalDate today,
+      @Param("before") Instant before,
+      Limit limit);
+
+  /**
+   * Marks a story replaced if it still has the status we saw. Zero when Ops changed it meanwhile.
+   */
+  @Transactional
+  @Modifying
+  @Query(
+      "UPDATE NewsStoryEntity s SET"
+          + " s.status = org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.REPLACED"
+          + " WHERE s.id = :id AND s.status = :expected")
+  int markReplaced(@Param("id") Long id, @Param("expected") NewsStatus expected);
+
+  @Transactional
+  @Modifying
+  @Query("UPDATE NewsStoryEntity s SET s.followedUpAt = :at WHERE s.id = :id")
+  void markFollowedUp(@Param("id") Long id, @Param("at") Instant at);
+}

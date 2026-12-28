@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.smalltech.hashtaglocal_backend.job.BulletinWeatherJob;
 import org.smalltech.hashtaglocal_backend.job.EventIngestionCronJob;
 import org.smalltech.hashtaglocal_backend.job.JobLock;
+import org.smalltech.hashtaglocal_backend.job.NewsJob;
 import org.smalltech.hashtaglocal_backend.job.SessionCleanupJob;
 import org.smalltech.hashtaglocal_backend.security.JobInvokerVerifier;
 import org.springframework.beans.factory.ObjectProvider;
@@ -50,7 +51,8 @@ class JobControllerTest {
             bulletin,
             mock(ObjectProvider.class),
             sessionCleanup,
-            mock(ObjectProvider.class));
+            mock(ObjectProvider.class),
+            mock(NewsJob.class));
   }
 
   @Test

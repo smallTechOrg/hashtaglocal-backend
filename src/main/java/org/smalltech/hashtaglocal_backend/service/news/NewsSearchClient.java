@@ -1,0 +1,137 @@
+package org.smalltech.hashtaglocal_backend.service.news;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.smalltech.hashtaglocal_backend.service.ai.Router0Properties;
+import org.smalltech.hashtaglocal_backend.service.ai.SecretRedactor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
+
+/**
+ * Searches the web through router0's {@code POST /v1/search}, with the same key as all other AI
+ * calls. Which search provider answers is router0's business.
+ */
+@Component
+class NewsSearchClient {
+
+  static final int MAX_RESULTS = 10;
+
+  private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
+  // router0 gives each provider 30 seconds and may try a second one.
+  private static final Duration READ_TIMEOUT = Duration.ofSeconds(90);
+
+  /** A search that failed; the message is safe to show to Ops. */
+  static class SearchException extends RuntimeException {
+    SearchException(String message) {
+      super(message);
+    }
+  }
+
+  private final Router0Properties router0;
+  private final RestClient restClient;
+  private final ObjectMapper objectMapper;
+
+  NewsSearchClient(
+      Router0Properties router0, RestClient.Builder restClientBuilder, ObjectMapper objectMapper) {
+    SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+    requestFactory.setConnectTimeout(CONNECT_TIMEOUT);
+    requestFactory.setReadTimeout(READ_TIMEOUT);
+    this.router0 = router0;
+    this.restClient = restClientBuilder.clone().requestFactory(requestFactory).build();
+    this.objectMapper = objectMapper;
+  }
+
+  /**
+   * Pages from the last week that match, best first, with their text.
+   *
+   * @param sites only these sites; empty for the whole web
+   */
+  List<NewsPage> search(String query, String country, List<String> sites) {
+    Map<String, Object> body = new LinkedHashMap<>();
+    body.put("query", query);
+    body.put("country", country);
+    body.put("max_results", MAX_RESULTS);
+    body.put("search_recency_filter", "week");
+    body.put("include_raw_content", true);
+    if (!sites.isEmpty()) {
+      body.put("search_domain_filter", sites);
+    }
+    try {
+      return pages(objectMapper.readTree(send(body)));
+    } catch (RestClientResponseException e) {
+      throw new SearchException(
+          "router0 answered " + e.getStatusCode().value() + ": " + errorMessage(e));
+    } catch (RestClientException e) {
+      throw new SearchException("router0 could not be reached");
+    } catch (java.io.IOException e) {
+      throw new SearchException("router0's answer could not be read");
+    }
+  }
+
+  /** Sends the search; the key goes in a header, never in the URL. */
+  String send(Map<String, Object> body) {
+    return restClient
+        .post()
+        .uri(router0.getBaseUrl().replaceFirst("/+$", "") + "/search")
+        .header(HttpHeaders.AUTHORIZATION, "Bearer " + router0.getApiKey())
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(body)
+        .retrieve()
+        .body(String.class);
+  }
+
+  static List<NewsPage> pages(JsonNode response) {
+    if (!response.path("results").isArray()) {
+      throw new SearchException("router0's answer has no results list");
+    }
+    List<NewsPage> pages = new ArrayList<>();
+    for (JsonNode result : response.path("results")) {
+      String text = result.path("raw_content").asText("");
+      boolean fullText = !text.isBlank();
+      String shown = fullText ? text : result.path("snippet").asText("");
+      NewsLinks.clean(result.path("url").asText(null))
+          .ifPresent(
+              url ->
+                  pages.add(
+                      new NewsPage(
+                          url,
+                          result.path("title").asText(""),
+                          shown,
+                          fullText,
+                          date(result.path("date").asText(null)))));
+    }
+    return pages;
+  }
+
+  private static LocalDate date(String value) {
+    try {
+      return value == null ? null : LocalDate.parse(value);
+    } catch (DateTimeParseException e) {
+      return null;
+    }
+  }
+
+  private String errorMessage(RestClientResponseException e) {
+    String message = "";
+    try {
+      message =
+          objectMapper.readTree(e.getResponseBodyAsString()).path("error").path("message").asText();
+    } catch (java.io.IOException ignored) {
+      // Not JSON: the status says enough.
+    }
+    String safe = SecretRedactor.redact(message, router0.getApiKey());
+    return safe.length() <= 300 ? safe : safe.substring(0, 300);
+  }
+}

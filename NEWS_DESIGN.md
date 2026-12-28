@@ -1,0 +1,176 @@
+# News: design
+
+News shows a resident the few things happening in their city that change what they do: a closed road,
+a power cut, a festival that brings crowds, a new government service. Everything else is left out.
+
+Two rules decide every trade-off below:
+
+1. **Nothing wrong is shown.**
+2. **Nothing important is missed.**
+
+Linear: SMA-282. Search comes from router0's `POST /v1/search` (SMA-284).
+
+## 1. How a story gets into the app
+
+```
+news_searches ──> router0 /v1/search ──> new pages only ──> filter (AI) ──> checks (code) ──> Ops ──> app
+```
+
+Once a day, for each enabled channel (first one: `#bengaluru`):
+
+1. **Search.** Run the channel's searches ("Bengaluru road closed traffic diversion", …) for the last
+   week, with the page text. #local does not know or care which provider answered; that is router0's job.
+2. **Skip what was seen.** A page already in `news_stories` for this channel is not read again.
+3. **Filter.** One AI call per new page answers fixed questions: what happens, where, who is affected,
+   from when until when, and is it one of the stories we already have. Then it decides: `KEEP`, `DROP`
+   or `UNSURE`.
+4. **Check.** Code checks the answer (section 3). A failed check turns `KEEP` into `UNSURE`.
+5. **Review.** Ops approves every story before it is public. `UNSURE` ones carry a note saying why.
+6. **Expire.** A story leaves the app after its last day.
+
+Nothing is thrown away silently: dropped pages stay in Ops with the reason, and one click brings a
+story back. That is how we find what the filter wrongly left out.
+
+## 2. Hashtags are strict
+
+A story is filed under the hashtag it is about, and only that one.
+
+- `#bengaluru`: matters to the city as a whole (main roads, metro lines, the airport, citywide power or
+  water, big festivals, government services).
+- `#koramangala`: matters mostly to people who live in or go to Koramangala.
+
+A Koramangala-only story is **not** shown on `#bengaluru`. If the app has a locality with the
+neighbourhood's hashtag, the story is filed there; if not, it is dropped with the reason "only about
+Koramangala", and Ops can still see it. When neighbourhood hashtags are added, this starts working
+without a code change.
+
+`#india` lists the stories of every place, as it already does for issues and events. Each story shows
+its own hashtag.
+
+## 3. The filter
+
+`NewsFilter` sends the rules, the channel's brief and Ops' latest corrections as the system prompt, and
+the page as data (escaped, inside tags, never as instructions). The reply is one JSON object. The facts
+come before the verdict, so the verdict is based on them.
+
+`NewsChecks` then applies rules that must not depend on the AI:
+
+| Check | Result |
+|---|---|
+| No quoted proof, or a quote is not in the page text | `UNSURE` |
+| Posted by a social media account that is not marked official | `UNSURE` |
+| The page text was not available, only a short extract | `UNSURE` |
+| The summary repeats 10 or more words in a row from the page | `UNSURE` |
+| The last day has passed | `DROP` |
+| About another place, or only about a neighbourhood we have no hashtag for | `DROP` |
+
+**Same story, once.** The AI sees the channel's current stories and says when a page is about one of
+them. With no new facts the page is stored as a `DUPLICATE` and only adds a source. With new facts (a
+closure is extended) it becomes a new story that replaces the old one when Ops approves it; until then
+the old one stays.
+
+**Follow-ups.** Stories that run for days are searched again by headline every three days (at most five
+per run), so an extension or an early end is noticed.
+
+**It learns from Ops.** The latest corrections (a rejected story, a dropped page brought back) go into
+the next prompt as examples, with the note Ops wrote.
+
+**Changes are measured.** `src/test/resources/news/labelled.json` holds made-up pages with the right
+answer. `NewsFilterLiveTest` runs them against the real AI and fails below 90% precision or recall. Run
+it before changing the prompt or the model:
+
+```
+NEWS_FILTER_LIVE=1 ./gradlew test --tests '*NewsFilterLiveTest'
+```
+
+## 4. Data
+
+| Table | One row per | Holds |
+|---|---|---|
+| `news_channels` | hashtag we collect news for | brief (what belongs), country, on/off, last run |
+| `news_searches` | search of a channel | query, optional list of sites, on/off, last run |
+| `news_sources` | website or social media account | name, `official`, `show_in_app` |
+| `news_stories` | page read | our headline and summary, category, place, dates, verdict, reason, status |
+
+The brief, searches and sources are data, so covering another city or subject means adding rows, not
+code. Migration `V19__news.sql` creates the tables and the `#bengaluru` channel.
+
+`news_stories.status`:
+
+| Status | Meaning |
+|---|---|
+| `PENDING` | waits for Ops (verdict `KEEP` or `UNSURE`) |
+| `APPROVED` | public until `show_until` |
+| `REJECTED` | Ops said no |
+| `DROPPED` | the filter said no; Ops can bring it back |
+| `DUPLICATE` | another page about `duplicate_of_id` |
+| `REPLACED` | a newer version was approved |
+
+`show_until` is the last day of the event. With no known end it is seven days after the start (or after
+the day we found it). Ops can change it.
+
+**Copyright.** We store and show our own headline and one-sentence summary, the source's name and the
+link. The page text is never stored. Short quotes used as proof are stored for Ops only. `show_in_app`
+turns a source off everywhere at once, for example when a publisher objects.
+
+## 5. API
+
+Public, no login:
+
+```
+GET /api/v1/news?hashtag=bengaluru
+{"data": {"news": [{
+  "id": 12,
+  "headline": "Airport road diversions until 21 March",
+  "summary": "…one sentence…",
+  "category": "TRAFFIC",
+  "place": "Ballari Road",
+  "starts_on": "2026-12-28", "ends_on": "2027-03-21",   // either may be null
+  "published_on": "2026-12-28",                           // may be null
+  "hashtags": ["#bengaluru", "#india"],                   // its own hashtag first
+  "sources": [{"name": "The Hindu", "url": "https://…"}]  // at least one; the first is the main one
+}]}}
+```
+
+`hashtag` works with or without `#`, in any case. Empty or `india` lists every place. Newest first. Only
+approved stories that have not expired and have at least one source with `show_in_app`.
+
+`category` is one of `TRAFFIC`, `TRANSPORT`, `POWER`, `WATER`, `WORKS`, `SERVICE`, `FESTIVAL`, `WEATHER`,
+`SAFETY`, `OTHER`. Clients show an unknown value as "Other".
+
+Ops (`ROLE_ADMIN`; plain JSON, no `data` wrapper; errors are `{"message": …}`):
+
+```
+GET  /admin/news/stories?status=PENDING&page=0&size=50   {"stories": [...], "total": 3}
+POST /admin/news/stories                                  add a story the search missed (approved at once)
+PUT  /admin/news/stories/{id}                             edit headline, summary, category, hashtag, place, dates
+POST /admin/news/stories/{id}/approve                     from any status except REPLACED
+POST /admin/news/stories/{id}/reject    {"note": "…"}     from any status except REPLACED
+GET  /admin/news/channels                                 channels with their searches and last run
+PUT  /admin/news/channels/{id}          {"brief", "enabled"}
+POST /admin/news/channels/{id}/searches {"query", "sites": [], "enabled"}
+PUT  /admin/news/searches/{id}          DELETE /admin/news/searches/{id}
+GET  /admin/news/sources
+PUT  /admin/news/sources/{id}           {"name", "official", "show_in_app"}
+POST /admin/news/run                                      runs now, answers when done; 409 when already running
+```
+
+## 6. Running it
+
+Cloud Scheduler calls `POST /jobs/news` once a day (the schedule lives in smallTechOrg/infra). In-process
+runs are off unless `NEWS_CRON` is set, so a developer's machine never spends search credits by itself.
+
+News needs no new key: search and AI both use `ROUTER0_API_KEY`. If that router0 token has a list of
+allowed models, `web-search` must be on it. With no key the job logs that it is off and does nothing.
+
+A run stops starting new pages after 20 minutes or 80 pages per channel. A page that was not read, or
+whose AI call failed, is not stored, so the next run picks it up.
+
+Cost for one city: about 12 searches a day plus follow-ups, roughly 500 search credits a month, and one
+AI call per new page.
+
+## 7. Left out on purpose
+
+- Publishing without Ops. Worth adding once the numbers from real reviews show it is safe.
+- Neighbourhood channels. Search works per city; neighbourhoods only need their hashtags to exist.
+- Notifications, images and comments on news.
