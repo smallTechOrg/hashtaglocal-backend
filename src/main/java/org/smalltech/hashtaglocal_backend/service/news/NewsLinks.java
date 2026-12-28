@@ -15,8 +15,14 @@ final class NewsLinks {
   private static final int MAX_LENGTH = 2000;
 
   private static final Pattern TRACKING =
-      Pattern.compile(
-          "(utm_.*|fbclid|gclid|igsh|igshid|s|t|ref|ref_src)", Pattern.CASE_INSENSITIVE);
+      Pattern.compile("(utm_.*|fbclid|gclid|igsh|igshid|ref_src)", Pattern.CASE_INSENSITIVE);
+
+  /** Tracking on social media only; elsewhere they can name the page ("viewtopic.php?t=2"). */
+  private static final Pattern SOCIAL_TRACKING =
+      Pattern.compile("(s|t|si|ref)", Pattern.CASE_INSENSITIVE);
+
+  /** Not allowed in a link, but browsers accept them and search results contain them. */
+  private static final Pattern NEEDS_ESCAPING = Pattern.compile("[ \"<>\\\\^`{|}\\[\\]]");
 
   /** Social media sites, where the account matters, not the site. */
   private static final Map<String, String> SOCIAL =
@@ -63,7 +69,10 @@ final class NewsLinks {
           "live",
           "playlist",
           "s",
-          "home");
+          "home",
+          "people",
+          "profile.php",
+          "permalink");
 
   private NewsLinks() {}
 
@@ -76,19 +85,24 @@ final class NewsLinks {
       return Optional.empty();
     }
     try {
-      URI uri = URI.create(raw.trim());
+      URI uri =
+          URI.create(
+              NEEDS_ESCAPING
+                  .matcher(raw.trim())
+                  .replaceAll(m -> "%%%02X".formatted((int) m.group().charAt(0))));
       String scheme = uri.getScheme();
       String host = uri.getHost();
       if (host == null || !("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))) {
         return Optional.empty();
       }
+      boolean social = isSocial(site(host));
       // The raw parts keep their %-escapes, so links with other scripts or spaces stay valid.
       String path = uri.getRawPath() == null ? "" : uri.getRawPath().replaceFirst("/+$", "");
       String query =
           uri.getRawQuery() == null
               ? ""
               : Arrays.stream(uri.getRawQuery().split("&"))
-                  .filter(p -> !p.isEmpty() && !TRACKING.matcher(p.split("=", 2)[0]).matches())
+                  .filter(p -> !p.isEmpty() && !isTracking(p.split("=", 2)[0], social))
                   .collect(Collectors.joining("&"));
       String link =
           scheme.toLowerCase(Locale.ROOT)
@@ -103,21 +117,29 @@ final class NewsLinks {
     }
   }
 
+  private static boolean isTracking(String parameter, boolean social) {
+    return TRACKING.matcher(parameter).matches()
+        || (social && SOCIAL_TRACKING.matcher(parameter).matches());
+  }
+
+  /** "www.thehindu.com" becomes "thehindu.com", and "old.reddit.com" "reddit.com". */
+  private static String site(String host) {
+    String site = host.toLowerCase(Locale.ROOT).replaceFirst("^(www|m|mobile|amp|web)\\.", "");
+    for (String social : SOCIAL.keySet()) {
+      if (site.endsWith("." + social)) {
+        site = social;
+      }
+    }
+    return SAME_SITE.getOrDefault(site, site);
+  }
+
   /**
    * {@code thehindu.com} for a website, {@code x.com/blrcitytraffic} for a social media account, or
    * just {@code instagram.com} when the link does not say whose post it is.
    */
   static String sourceKey(String link) {
     URI uri = URI.create(link);
-    String site =
-        uri.getHost().toLowerCase(Locale.ROOT).replaceFirst("^(www|m|mobile|amp|web)\\.", "");
-    // in.linkedin.com, en-gb.facebook.com, old.reddit.com
-    for (String social : SOCIAL.keySet()) {
-      if (site.endsWith("." + social)) {
-        site = social;
-      }
-    }
-    site = SAME_SITE.getOrDefault(site, site);
+    String site = site(uri.getHost());
     if (!SOCIAL.containsKey(site)) {
       return site;
     }

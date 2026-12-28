@@ -3,6 +3,7 @@ package org.smalltech.hashtaglocal_backend.controller;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -25,6 +26,7 @@ class JobControllerTest {
   private JobInvokerVerifier verifier;
   private JobLock lock;
   private SessionCleanupJob sessionCleanup;
+  private NewsJob news;
   private ObjectProvider<BulletinWeatherJob> bulletin;
   private JobController controller;
 
@@ -34,6 +36,7 @@ class JobControllerTest {
     verifier = mock(JobInvokerVerifier.class);
     lock = mock(JobLock.class);
     sessionCleanup = mock(SessionCleanupJob.class);
+    news = mock(NewsJob.class);
     bulletin = mock(ObjectProvider.class);
     when(verifier.verify("Bearer ok")).thenReturn("scheduler@example.com");
     when(verifier.verify(null)).thenThrow(new SecurityException("missing bearer token"));
@@ -52,7 +55,15 @@ class JobControllerTest {
             mock(ObjectProvider.class),
             sessionCleanup,
             mock(ObjectProvider.class),
-            mock(NewsJob.class));
+            news);
+  }
+
+  @Test
+  void aNewsRunThatFailedIsReported() throws Exception {
+    assertEquals(HttpStatus.OK, controller.run("news", "Bearer ok").getStatusCode());
+    doThrow(new IllegalStateException("nothing collected")).when(news).run();
+    assertEquals(
+        HttpStatus.INTERNAL_SERVER_ERROR, controller.run("news", "Bearer ok").getStatusCode());
   }
 
   @Test

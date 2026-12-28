@@ -2,13 +2,12 @@ package org.smalltech.hashtaglocal_backend.service.news;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.smalltech.hashtaglocal_backend.config.TimeConstants;
@@ -85,9 +84,11 @@ public class NewsService {
 
   private static NewsListResponseData.Story publicStory(
       NewsStoryEntity s, List<NewsStoryEntity> others) {
-    // Nobody reviews the other pages, so only those that passed every check are named.
+    // Only pages that passed every check, and that Ops saw next to the story when approving it.
     Stream<NewsStoryEntity> sure =
-        others.stream().filter(other -> other.getVerdict() == NewsVerdict.KEEP);
+        others.stream()
+            .filter(other -> other.getVerdict() == NewsVerdict.KEEP)
+            .filter(other -> other.getCreatedAt().isBefore(s.getReviewedAt()));
     return new NewsListResponseData.Story(
         s.getId(),
         s.getHeadline(),
@@ -127,7 +128,7 @@ public class NewsService {
   // Ops
   // ---------------------------------------------------------------------------
 
-  /** Stories with this status, newest first. */
+  /** Stories with this status, newest first; for {@code PENDING}, those Ops should look at. */
   @Transactional(readOnly = true)
   public NewsAdminData.StoryPage list(NewsStatus status, int page, int size) {
     PageRequest request =
@@ -135,7 +136,10 @@ public class NewsService {
             Math.max(page, 0),
             Math.clamp(size, 1, MAX_PAGE_SIZE),
             Sort.by(Sort.Direction.DESC, "createdAt", "id"));
-    Page<NewsStoryEntity> found = stories.findAllByStatus(status, request);
+    Page<NewsStoryEntity> found =
+        status == NewsStatus.PENDING
+            ? stories.findWaiting(LocalDate.now(clock), request)
+            : stories.findAllByStatus(status, request);
     return new NewsAdminData.StoryPage(toAdmin(found.getContent()), found.getTotalElements());
   }
 
@@ -147,6 +151,7 @@ public class NewsService {
             .orElseThrow(() -> new NewsException(HttpStatus.BAD_REQUEST, "The link is not valid"));
     NewsStoryEntity story = new NewsStoryEntity();
     apply(story, input);
+    requireComplete(story);
     NewsChannelEntity channel =
         channels
             .findByHashtag(story.getHashtag())
@@ -156,11 +161,12 @@ public class NewsService {
                         HttpStatus.BAD_REQUEST, "There is no news for " + story.getHashtag()));
     if (stories.existsByChannelIdAndUrl(channel.getId(), url)) {
       throw new NewsException(
-          HttpStatus.CONFLICT, "This page was read before; look for it in Dropped or Rejected");
+          HttpStatus.CONFLICT, "This page was read before; look for it in the other lists");
     }
     String key = NewsLinks.sourceKey(url);
     story.setChannelId(channel.getId());
     story.setUrl(url);
+    story.setCreatedAt(clock.instant());
     story.setSource(
         sources
             .findByKey(key)
@@ -181,25 +187,68 @@ public class NewsService {
     return toAdmin(stories.save(story));
   }
 
-  /** Makes a story public, from any status. A story it updates leaves the app. */
+  /** Makes a story public, from any status. Every other version of it leaves the app. */
   @Transactional
   public NewsAdminData.Story approve(Long id, Long adminId) {
     NewsStoryEntity story = find(id);
-    if (story.getShowUntil().isBefore(LocalDate.now(clock))) {
-      throw new NewsException(
-          HttpStatus.CONFLICT, "Its last day has passed; change the dates before approving it");
-    }
-    if (story.getReplacesId() != null) {
-      stories.markReplaced(story.getReplacesId(), NewsStatus.APPROVED);
-    }
+    requireComplete(story);
+    retireOtherVersions(story);
     story.setDuplicateOfId(null);
     return review(story, NewsStatus.APPROVED, null, adminId);
   }
 
-  /** Keeps a story out of the app, or takes it out. */
+  /** Keeps a story out of the app, or takes it out. The version it replaced waits for Ops again. */
   @Transactional
   public NewsAdminData.Story reject(Long id, String note, Long adminId) {
-    return review(find(id), NewsStatus.REJECTED, blankToNull(note), adminId);
+    NewsStoryEntity story = find(id);
+    if (story.getStatus() == NewsStatus.APPROVED) {
+      earlierVersions(story).stream()
+          .filter(version -> version.getStatus() == NewsStatus.REPLACED)
+          .findFirst()
+          .ifPresent(version -> version.setStatus(NewsStatus.PENDING));
+    }
+    return review(story, NewsStatus.REJECTED, blankToNull(note), adminId);
+  }
+
+  /** What a story updates, and what that one updated, latest first. */
+  private List<NewsStoryEntity> earlierVersions(NewsStoryEntity story) {
+    List<NewsStoryEntity> earlier = new ArrayList<>();
+    Long id = story.getReplacesId();
+    while (id != null) {
+      NewsStoryEntity version = stories.findById(id).orElseThrow();
+      earlier.add(version);
+      id = version.getReplacesId();
+    }
+    return earlier;
+  }
+
+  /** The versions before {@code story}, and any public one after it, become {@code REPLACED}. */
+  private void retireOtherVersions(NewsStoryEntity story) {
+    List<NewsStoryEntity> earlier = earlierVersions(story);
+    earlier.stream()
+        .filter(version -> version.getStatus() == NewsStatus.PENDING)
+        .forEach(version -> version.setStatus(NewsStatus.REPLACED));
+    List<NewsStoryEntity> versions = List.of(earlier.isEmpty() ? story : earlier.getLast());
+    while (!versions.isEmpty()) {
+      versions.stream()
+          .filter(version -> version.getStatus() == NewsStatus.APPROVED && version != story)
+          .forEach(version -> version.setStatus(NewsStatus.REPLACED));
+      versions =
+          stories.findAllByReplacesIdIn(versions.stream().map(NewsStoryEntity::getId).toList());
+    }
+  }
+
+  private void requireComplete(NewsStoryEntity story) {
+    if (story.getHeadline().isBlank() || story.getSummary().isBlank()) {
+      throw new NewsException(HttpStatus.CONFLICT, "Edit it first: write a headline and summary");
+    }
+    if (story.getHashtag().isBlank()) {
+      throw new NewsException(HttpStatus.CONFLICT, "Edit it first: say which hashtag it is about");
+    }
+    if (story.getShowUntil().isBefore(LocalDate.now(clock))) {
+      throw new NewsException(
+          HttpStatus.CONFLICT, "Its last day has passed; change the dates before approving it");
+    }
   }
 
   private NewsAdminData.Story review(
@@ -251,19 +300,25 @@ public class NewsService {
 
   private List<NewsAdminData.Story> toAdmin(List<NewsStoryEntity> list) {
     Map<Long, List<NewsStoryEntity>> others = otherPages(list);
-    List<Long> oldIds =
-        list.stream().map(NewsStoryEntity::getReplacesId).filter(Objects::nonNull).toList();
-    Map<Long, NewsStoryEntity> old =
-        stories.findAllById(oldIds).stream()
-            .collect(Collectors.toMap(NewsStoryEntity::getId, Function.identity()));
     return list.stream()
         .map(
             s ->
                 NewsAdminData.Story.from(
                     s,
                     toSources(others.getOrDefault(s.getId(), List.of()).stream()),
-                    s.getReplacesId() == null ? null : old.get(s.getReplacesId())))
+                    leavesWhenApproved(s)))
         .toList();
+  }
+
+  /** The earlier version that is public or waiting; null when there is none. */
+  private NewsStoryEntity leavesWhenApproved(NewsStoryEntity story) {
+    return earlierVersions(story).stream()
+        .filter(
+            version ->
+                version.getStatus() == NewsStatus.APPROVED
+                    || version.getStatus() == NewsStatus.PENDING)
+        .findFirst()
+        .orElse(null);
   }
 
   /** "Bengaluru", "#bengaluru " and "#BENGALURU" all become {@code #bengaluru}; blank is null. */

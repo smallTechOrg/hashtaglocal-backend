@@ -26,7 +26,6 @@ import org.mockito.ArgumentCaptor;
 import org.smalltech.hashtaglocal_backend.config.TimeConstants;
 import org.smalltech.hashtaglocal_backend.entity.NewsChannelEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsSearchEntity;
-import org.smalltech.hashtaglocal_backend.entity.NewsSourceEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsStoryEntity;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsCategory;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsStatus;
@@ -96,13 +95,35 @@ class NewsFlowTest {
   void setUp() {
     NewsImportService imports =
         new NewsImportService(
-            filter, stories, sources, localities, new TransactionTemplate(transactions), clock);
-    runs = new NewsRunService(channels, searches, search, imports, filter, clock);
+            filter, stories, sources, localities, new TransactionTemplate(transactions), db, clock);
+    runs =
+        new NewsRunService(
+            channels, searches, search, imports, filter, clock, Duration.ofMillis(20));
     news = new NewsService(stories, sources, channels, clock);
     channel =
         channels.save(NewsChannelEntity.builder().hashtag("#testcity").brief("Roads").build());
     searches.save(NewsSearchEntity.builder().channelId(channel.getId()).query("roads").build());
     when(filter.isConfigured()).thenReturn(true);
+  }
+
+  private NewsJudgement answer(
+      NewsVerdict verdict, Scope scope, String area, LocalDate endsOn, Long sameAs, boolean isNew) {
+    NewsJudgement a = keep("Something", endsOn, sameAs, isNew);
+    return new NewsJudgement(
+        verdict,
+        a.reason(),
+        scope,
+        area,
+        a.category(),
+        a.headline(),
+        a.summary(),
+        a.place(),
+        null,
+        endsOn,
+        a.proof(),
+        sameAs,
+        isNew,
+        a.judgedBy());
   }
 
   private static NewsPage page(String url) {
@@ -153,7 +174,38 @@ class NewsFlowTest {
     return stories.findAll().stream().filter(s -> s.getUrl().equals(url)).findFirst().orElseThrow();
   }
 
+  /** One run that finds only this page; returns its story's id. */
+  private Long found(String url, NewsJudgement answer) {
+    searchFinds(url);
+    filterSays(url, answer);
+    run();
+    return story(url).getId();
+  }
+
+  private void rejected(String url, String note) {
+    news.reject(story(url).getId(), note, 1L);
+    db.flush();
+    db.clear();
+  }
+
+  private List<String> shown() {
+    return news.publicStories("testcity").stream()
+        .map(NewsListResponseData.Story::headline)
+        .toList();
+  }
+
+  private List<String> waiting() {
+    return news.list(NewsStatus.PENDING, 0, 50).stories().stream()
+        .map(NewsAdminData.Story::headline)
+        .toList();
+  }
+
+  private static LocalDate jan(int day) {
+    return LocalDate.of(2027, 1, day);
+  }
+
   private Long approved(String url) {
+    clock.now = clock.now.plusSeconds(60);
     Long id = story(url).getId();
     news.approve(id, 1L);
     db.flush();
@@ -242,17 +294,19 @@ class NewsFlowTest {
   }
 
   @Test
-  void aSecondPageAboutTheSameStoryOnlyAddsASource() {
-    searchFinds("https://a.example/1");
-    filterSays("https://a.example/1", keep("Ring Road shut", null, null, false));
-    run();
-    Long id = approved("https://a.example/1");
+  void otherPagesAboutAStoryAddTheSourcesThatOpsSaw() {
+    Long id = found("https://a.example/1", keep("Ring Road shut", null, null, false));
+    found("https://b.example/2", keep("Closure on Ring Road", null, id, false));
+    found(
+        "https://c.example/3",
+        answer(NewsVerdict.UNSURE, Scope.WHOLE_PLACE, null, null, id, false));
+    approved("https://a.example/1");
+    found("https://spam.example/4", keep("Ring Road shut!", null, id, false));
 
-    searchFinds("https://b.example/2");
-    filterSays("https://b.example/2", keep("Closure on Ring Road", null, id, false));
-    run();
-
-    assertThat(story("https://b.example/2").getStatus()).isEqualTo(NewsStatus.DUPLICATE);
+    for (String url :
+        List.of("https://b.example/2", "https://c.example/3", "https://spam.example/4")) {
+      assertThat(story(url).getStatus()).isEqualTo(NewsStatus.DUPLICATE);
+    }
     assertThat(news.publicStories("testcity"))
         .singleElement()
         .satisfies(
@@ -288,17 +342,248 @@ class NewsFlowTest {
   }
 
   @Test
-  void anUpdateReplacesAStoryNobodyReviewedYet() {
+  void anUpdateOfAWaitingStoryStandsInForItUntilItIsRejected() {
+    Long first = found("https://a.example/1", keep("Shut till 2 Jan", jan(2), null, false));
+    found("https://a.example/2", keep("Shut till 9 Jan", jan(9), first, true));
+    assertThat(waiting()).containsExactly("Shut till 9 Jan");
+    assertThat(news.list(NewsStatus.PENDING, 0, 50).stories().getFirst().replaces().headline())
+        .isEqualTo("Shut till 2 Jan");
+
+    rejected("https://a.example/2", "wrong road");
+    assertThat(waiting()).containsExactly("Shut till 2 Jan");
+    approved("https://a.example/2"); // changed their mind
+    assertThat(shown()).containsExactly("Shut till 9 Jan");
+    assertThat(waiting()).isEmpty();
+  }
+
+  @Test
+  void anUncertainUpdateIsLinkedTooSoTwoVersionsAreNeverPublic() {
+    Long first = found("https://a.example/1", keep("Shut till 2 Jan", jan(2), null, false));
+    NewsJudgement unsure = answer(NewsVerdict.UNSURE, Scope.WHOLE_PLACE, null, jan(9), first, true);
+    found("https://b.example/2", unsure);
+    approved("https://a.example/1");
+    approved("https://b.example/2");
+    assertThat(shown()).containsExactly("Something");
+  }
+
+  @Test
+  void anUpdateOfARejectedUpdateStillReplacesThePublicStory() {
+    Long a = found("https://a.example/1", keep("Till 2 Jan", jan(2), null, false));
+    approved("https://a.example/1");
+    Long b = found("https://b.example/2", keep("Till 9 Jan", jan(9), a, true));
+    rejected("https://b.example/2", null);
+    found("https://c.example/3", keep("Till 12 Jan", jan(12), b, true));
+    assertThat(news.list(NewsStatus.PENDING, 0, 50).stories().getFirst().replaces().headline())
+        .isEqualTo("Till 2 Jan");
+    approved("https://c.example/3");
+    assertThat(shown()).containsExactly("Till 12 Jan");
+  }
+
+  @Test
+  void takingAnUpdateDownPutsTheOldStoryBackInTheQueue() {
+    Long a = found("https://a.example/1", keep("Till 2 Jan", jan(2), null, false));
+    approved("https://a.example/1");
+    found("https://b.example/2", keep("Till 9 Jan", jan(9), a, true));
+    approved("https://b.example/2");
+    assertThatThrownBy(() -> news.approve(a, 1L))
+        .isInstanceOfSatisfying(
+            NewsException.class, e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.CONFLICT));
+
+    rejected("https://b.example/2", null);
+    assertThat(shown()).isEmpty();
+    assertThat(waiting()).containsExactly("Till 2 Jan");
+    approved("https://a.example/1");
+    assertThat(shown()).containsExactly("Till 2 Jan");
+  }
+
+  @Test
+  void bringingARejectedUpdateBackReplacesTheOneThatTookOver() {
+    Long a = found("https://a.example/1", keep("Till 2 Jan", jan(2), null, false));
+    approved("https://a.example/1");
+    found("https://b.example/2", keep("Till 9 Jan", jan(9), a, true));
+    rejected("https://b.example/2", null);
+    found("https://c.example/3", keep("Till 12 Jan", jan(12), a, true));
+    approved("https://c.example/3");
+    approved("https://b.example/2");
+    assertThat(shown()).containsExactly("Till 9 Jan");
+  }
+
+  @Test
+  void newsThatItIsOverReachesOpsAndEndsTheOldStory() {
+    Long a = found("https://a.example/1", keep("Shut till 10 Jan", jan(10), null, false));
+    approved("https://a.example/1");
+    LocalDate yesterday = LocalDate.of(2026, 12, 28);
+    found("https://b.example/2", keep("Reopened early", yesterday, a, true));
+    assertThat(waiting()).containsExactly("Reopened early");
+    assertThat(story("https://b.example/2").getChecks()).contains("Already over");
+
+    clock.now = clock.now.plus(Duration.ofDays(2)); // Ops need not be quick
+    approved("https://b.example/2");
+    assertThat(shown()).containsExactly("Reopened early");
+  }
+
+  @Test
+  void aDroppedPageThatIsOverCannotGoPublicByOneClick() {
+    LocalDate yesterday = LocalDate.of(2026, 12, 28);
+    Long id = found("https://a.example/1", keep("Shut till yesterday", yesterday, null, false));
+    assertThat(story("https://a.example/1").getStatus()).isEqualTo(NewsStatus.DROPPED);
+    assertThatThrownBy(() -> news.approve(id, 1L)).hasMessageContaining("last day has passed");
+  }
+
+  @Test
+  void aDropThatChangesACurrentStoryReachesOpsUnderThatStorysHashtag() {
+    Long a = found("https://a.example/1", keep("Shut till 10 Jan", jan(10), null, false));
+    approved("https://a.example/1");
+    found("https://b.example/2", answer(NewsVerdict.DROP, Scope.ONE_AREA, "Hebbal", null, a, true));
+    NewsStoryEntity update = story("https://b.example/2");
+    assertThat(update.getStatus()).isEqualTo(NewsStatus.PENDING);
+    assertThat(update.getVerdict()).isEqualTo(NewsVerdict.UNSURE);
+    assertThat(update.getHashtag()).isEqualTo("#testcity");
+
+    rejected("https://a.example/1", "never true");
+    found("https://c.example/3", answer(NewsVerdict.DROP, Scope.WHOLE_PLACE, null, null, a, true));
+    assertThat(story("https://c.example/3").getStatus()).isEqualTo(NewsStatus.DROPPED);
+  }
+
+  @Test
+  void anUpdateThatExpiredWhileWaitingDoesNotHideThePublicStoryFromTheFilter() {
+    Long a =
+        found("https://a.example/1", keep("Till March", LocalDate.of(2027, 3, 21), null, false));
+    approved("https://a.example/1");
+    found("https://b.example/2", keep("Open one day", LocalDate.of(2026, 12, 30), a, true));
+    clock.now = clock.now.plus(Duration.ofDays(3));
+    assertThat(stories.findCurrent(channel.getId(), LocalDate.now(clock)))
+        .extracting(NewsStoryEntity::getHeadline)
+        .containsExactly("Till March");
+  }
+
+  @Test
+  void aRunSeesWhatOpsDecidedMeanwhile() {
+    Long first = found("https://a.example/1", keep("First", null, null, false));
+    searchFinds("https://a.example/2", "https://a.example/3");
+    filterSays("https://a.example/3", keep("Third", null, null, false));
+    when(filter.judge(argThat(p -> p != null && p.url().endsWith("/2")), any(), any()))
+        .thenAnswer(
+            call -> {
+              db.createNativeQuery("UPDATE news_stories SET headline = 'Edited' WHERE id = :id")
+                  .setParameter("id", first)
+                  .executeUpdate();
+              return keep("Second", null, null, false);
+            });
+    run();
+    ArgumentCaptor<NewsFilter.Context> context = ArgumentCaptor.forClass(NewsFilter.Context.class);
+    verify(filter, times(3)).judge(any(), any(), context.capture());
+    assertThat(context.getValue().currentStories())
+        .extracting(NewsStoryEntity::getHeadline)
+        .containsExactly("Edited", "Second");
+  }
+
+  @Test
+  void aNeighbourhoodStoryNeverAppearsUnderTheCity() {
+    found(
+        "https://a.example/1",
+        answer(NewsVerdict.KEEP, Scope.ONE_AREA, "HSR Layout", null, null, false));
+    NewsStoryEntity dropped = story("https://a.example/1");
+    assertThat(dropped.getStatus()).isEqualTo(NewsStatus.DROPPED);
+    assertThat(dropped.getReason()).isEqualTo("Only about HSR Layout");
+    approved("https://a.example/1");
+    assertThat(shown()).isEmpty();
+    assertThat(news.publicStories("hsrlayout")).hasSize(1);
+
+    found("https://a.example/2", answer(NewsVerdict.KEEP, Scope.ONE_AREA, null, null, null, false));
+    Long unnamed = story("https://a.example/2").getId();
+    assertThatThrownBy(() -> news.approve(unnamed, 1L)).hasMessageContaining("which hashtag");
+  }
+
+  @Test
+  void aPageDroppedOnAnExtractIsReadAgainWhenItsTextIsThere() {
+    NewsPage extract = new NewsPage("https://a.example/1", "t", "Ring", false, null);
+    when(search.search(eq("roads"), any(), any(), any())).thenReturn(List.of(extract));
+    filterSays(
+        "https://a.example/1",
+        answer(NewsVerdict.DROP, Scope.WHOLE_PLACE, null, null, null, false));
+    run();
+    run();
+    verify(filter, times(1)).judge(any(), any(), any());
+
+    found("https://a.example/1", keep("Ring Road shut", null, null, false));
+    assertThat(waiting()).containsExactly("Ring Road shut");
+    assertThat(stories.count()).isEqualTo(1);
+  }
+
+  @Test
+  void onePageTheAiRefusesDoesNotStopTheRunAndIsTriedTwice() {
+    searchFinds("https://a.example/bad", "https://a.example/good");
+    when(filter.judge(argThat(p -> p != null && p.url().endsWith("bad")), any(), any()))
+        .thenThrow(new AiProviderException("rejected the request", AiFailure.BAD_REQUEST));
+    filterSays("https://a.example/good", keep("Good", null, null, false));
+    run();
+    assertThat(waiting()).containsExactly("Good");
+    verify(filter, times(3)).judge(any(), any(), any());
+    assertThat(channel.getLastStatus()).isEqualTo("partial");
+    assertThat(channel.getLastNote()).contains("2 new pages, 1 read").contains("1 pages could not");
+  }
+
+  @Test
+  void aRateLimitOnlyDelaysTheRun() {
     searchFinds("https://a.example/1");
-    filterSays("https://a.example/1", keep("Shut till 2 Jan", null, null, false));
+    when(filter.judge(any(), any(), any()))
+        .thenThrow(new AiProviderException("try again shortly", AiFailure.RATE_LIMITED))
+        .thenReturn(keep("A", null, null, false));
+    long start = System.nanoTime();
     run();
-    Long first = story("https://a.example/1").getId();
-    searchFinds("https://a.example/2");
-    filterSays("https://a.example/2", keep("Shut till 9 Jan", null, first, true));
+    assertThat(Duration.ofNanos(System.nanoTime() - start)).isGreaterThan(Duration.ofMillis(20));
+    assertThat(waiting()).containsExactly("A");
+    assertThat(channel.getLastStatus()).isEqualTo("ok");
+  }
+
+  private static String[] pages(int count) {
+    return java.util.stream.IntStream.range(0, count)
+        .mapToObj(i -> "https://a.example/" + i)
+        .toArray(String[]::new);
+  }
+
+  @Test
+  void aRunStopsAfterFiveFailuresInARow() {
+    searchFinds(pages(8));
+    when(filter.judge(any(), any(), any())).thenThrow(new IllegalStateException("bad reply"));
+    assertThat(runs.run()).isFalse();
+    verify(filter, times(5)).judge(any(), any(), any());
+  }
+
+  @Test
+  void aRunLeavesTheRestForTheNextOne() {
+    // 20 results a search at most, so several searches.
+    int searchCount = NewsRunService.MAX_PAGES / 20 + 1;
+    for (int i = 0; i < searchCount; i++) {
+      searches.save(NewsSearchEntity.builder().channelId(channel.getId()).query("q" + i).build());
+      int from = i * 20;
+      List<NewsPage> found =
+          java.util.stream.IntStream.range(from, from + 20)
+              .mapToObj(n -> page("https://a.example/" + n))
+              .toList();
+      when(search.search(eq("q" + i), any(), any(), any())).thenReturn(found);
+    }
+    when(filter.judge(any(), any(), any()))
+        .thenAnswer(call -> answer(NewsVerdict.DROP, Scope.WHOLE_PLACE, null, null, null, false));
     run();
-    assertThat(news.list(NewsStatus.PENDING, 0, 50).stories())
-        .extracting(NewsAdminData.Story::headline)
-        .containsExactly("Shut till 9 Jan");
+    assertThat(stories.count()).isEqualTo(NewsRunService.MAX_PAGES);
+    assertThat(channel.getLastNote()).contains("20 pages left for the next run");
+    run();
+    assertThat(stories.count()).isEqualTo(NewsRunService.MAX_PAGES + 20);
+  }
+
+  @Test
+  void aRunStopsInTimeForTheServer() {
+    searchFinds(pages(3));
+    when(filter.judge(any(), any(), any()))
+        .thenAnswer(
+            call -> {
+              clock.now = clock.now.plus(Duration.ofMinutes(11));
+              return keep("A", null, null, false);
+            });
+    run();
+    assertThat(channel.getLastNote()).contains("3 new pages, 2 read").contains("1 pages left");
   }
 
   @Test
@@ -359,9 +644,23 @@ class NewsFlowTest {
     run();
     NewsStoryEntity dropped = story("https://a.example/1");
     assertThat(dropped.getStatus()).isEqualTo(NewsStatus.DROPPED);
-    assertThat(dropped.getHeadline()).isEqualTo("Road closed"); // the page's title
     assertThat(channel.getLastNewCount()).isZero();
 
+    // The page's own title and the filter's reason are for Ops only.
+    assertThatThrownBy(() -> news.approve(dropped.getId(), 1L))
+        .hasMessageContaining("write a headline and summary");
+    news.edit(
+        dropped.getId(),
+        new NewsAdminInput.Story(
+            dropped.getUrl(),
+            "Ring Road shut",
+            "Use the flyover.",
+            NewsCategory.TRAFFIC,
+            "testcity",
+            null,
+            null,
+            null,
+            null));
     approved("https://a.example/1");
     assertThat(news.publicStories("testcity")).hasSize(1);
 
@@ -376,19 +675,36 @@ class NewsFlowTest {
   }
 
   @Test
-  void turningASourceOffHidesItsStoriesButKeepsOthersThatReportIt() {
-    searchFinds("https://a.example/1");
-    filterSays("https://a.example/1", keep("A", null, null, false));
-    run();
-    Long id = approved("https://a.example/1");
-    NewsSourceEntity source = sources.findByKey("a.example").orElseThrow();
-    source.setShowInApp(false);
-    sources.saveAndFlush(source);
-    assertThat(news.publicStories("testcity")).isEmpty();
+  void theFilterLearnsFromRejectedStoriesButNotFromOnesThatWereOver() {
+    found("https://a.example/1", keep("Minister's wish", jan(5), null, false));
+    found("https://a.example/2", keep("Good but late", LocalDate.of(2026, 12, 30), null, false));
+    rejected("https://a.example/1", "only talk");
+    clock.now = clock.now.plus(Duration.ofDays(3));
+    assertThat(waiting()).isEmpty();
+    rejected("https://a.example/2", null);
 
-    searchFinds("https://b.example/2");
-    filterSays("https://b.example/2", keep("A too", null, id, false));
-    run();
+    found("https://a.example/3", keep("C", null, null, false));
+    ArgumentCaptor<NewsFilter.Context> context = ArgumentCaptor.forClass(NewsFilter.Context.class);
+    verify(filter, times(3)).judge(any(), any(), context.capture());
+    assertThat(context.getValue().corrections())
+        .extracting(NewsStoryEntity::getHeadline)
+        .containsExactly("Minister's wish");
+  }
+
+  @Test
+  void turningASourceOffHidesItsStoriesButKeepsOthersThatReportIt() {
+    Long id = found("https://a.example/1", keep("A", null, null, false));
+    approved("https://a.example/1");
+    NewsSetupService setup = new NewsSetupService(channels, searches, sources);
+    Long source = sources.findByKey("a.example").orElseThrow().getId();
+    setup.updateSource(source, new NewsAdminInput.Source("A Paper", false, false));
+    db.flush();
+    db.clear();
+    assertThat(sources.findByKey("a.example").orElseThrow().getName()).isEqualTo("A Paper");
+    assertThat(shown()).isEmpty();
+
+    found("https://b.example/2", keep("A too", null, id, false));
+    approved("https://a.example/1"); // Ops now saw the second source as well
     assertThat(news.publicStories("testcity"))
         .singleElement()
         .satisfies(
@@ -405,20 +721,18 @@ class NewsFlowTest {
         "https://a.example/1", keep("Ring Road shut", LocalDate.of(2027, 3, 1), null, false));
     run();
     approved("https://a.example/1");
-    // The database sets created_at from the real clock.
-    db.createQuery("UPDATE NewsStoryEntity s SET s.createdAt = :at")
-        .setParameter("at", clock.now)
-        .executeUpdate();
-    db.clear();
 
     run();
     verify(search, never()).search(eq("Ring Road shut"), anyString(), any(), any());
 
     clock.now = clock.now.plus(Duration.ofDays(3)).plusSeconds(60);
-    when(search.search(eq("Ring Road shut"), any(), any(), any())).thenReturn(List.of());
+    when(search.search(eq("Ring Road shut"), any(), any(), any()))
+        .thenThrow(new SearchException("router0 is down"))
+        .thenReturn(List.of());
+    run(); // failed, so it stays due
     run();
     run();
-    verify(search, times(1)).search(eq("Ring Road shut"), anyString(), any(), any());
+    verify(search, times(2)).search(eq("Ring Road shut"), anyString(), any(), any());
   }
 
   @Test
@@ -470,5 +784,17 @@ class NewsFlowTest {
     clock.now = clock.now.plus(Duration.ofDays(5));
     Long id = story("https://a.example/1").getId();
     assertThatThrownBy(() -> news.approve(id, 1L)).hasMessageContaining("last day has passed");
+    NewsAdminInput.Story past =
+        new NewsAdminInput.Story(
+            "https://paper.example/9",
+            "H",
+            "S",
+            NewsCategory.WATER,
+            "testcity",
+            null,
+            null,
+            LocalDate.of(2026, 12, 1),
+            null);
+    assertThatThrownBy(() -> news.add(past, 1L)).hasMessageContaining("last day has passed");
   }
 }

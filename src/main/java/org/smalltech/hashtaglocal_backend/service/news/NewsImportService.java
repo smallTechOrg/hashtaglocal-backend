@@ -1,10 +1,10 @@
 package org.smalltech.hashtaglocal_backend.service.news;
 
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Optional;
 import org.smalltech.hashtaglocal_backend.config.TimeConstants;
 import org.smalltech.hashtaglocal_backend.entity.NewsChannelEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsSourceEntity;
@@ -36,6 +36,7 @@ class NewsImportService {
   private final NewsSourceRepository sources;
   private final LocalityRepository localities;
   private final TransactionTemplate transaction;
+  private final EntityManager entityManager;
   private final Clock clock;
 
   @Autowired
@@ -44,8 +45,16 @@ class NewsImportService {
       NewsStoryRepository stories,
       NewsSourceRepository sources,
       LocalityRepository localities,
-      TransactionTemplate transaction) {
-    this(filter, stories, sources, localities, transaction, Clock.system(TimeConstants.APP_ZONE));
+      TransactionTemplate transaction,
+      EntityManager entityManager) {
+    this(
+        filter,
+        stories,
+        sources,
+        localities,
+        transaction,
+        entityManager,
+        Clock.system(TimeConstants.APP_ZONE));
   }
 
   NewsImportService(
@@ -54,17 +63,26 @@ class NewsImportService {
       NewsSourceRepository sources,
       LocalityRepository localities,
       TransactionTemplate transaction,
+      EntityManager entityManager,
       Clock clock) {
     this.filter = filter;
     this.stories = stories;
     this.sources = sources;
     this.localities = localities;
     this.transaction = transaction;
+    this.entityManager = entityManager;
     this.clock = clock;
   }
 
+  /**
+   * Whether the page still has to be read: it was never read, or it was dropped on a short extract
+   * and now has its full text.
+   */
   boolean isNew(NewsChannelEntity channel, NewsPage page) {
-    return !stories.existsByChannelIdAndUrl(channel.getId(), page.url());
+    return !stories.existsByChannelIdAndUrl(channel.getId(), page.url())
+        || (page.fullText()
+            && stories.existsByChannelIdAndUrlAndStatusAndChecks(
+                channel.getId(), page.url(), NewsStatus.DROPPED, NewsChecks.EXTRACT_ONLY));
   }
 
   /**
@@ -73,6 +91,9 @@ class NewsImportService {
    * @throws RuntimeException when the AI fails; nothing is stored, so the next run tries again
    */
   NewsStoryEntity importPage(NewsChannelEntity channel, NewsPage page) {
+    // A run started from Ops is one web request, which would otherwise keep showing the stories as
+    // they were when it began, without what Ops approved, edited or rejected meanwhile.
+    entityManager.clear();
     LocalDate today = LocalDate.now(clock);
     NewsSourceEntity source = source(page.url());
     List<NewsStoryEntity> current = stories.findCurrent(channel.getId(), today);
@@ -85,7 +106,10 @@ class NewsImportService {
                 channel.getBrief(),
                 today,
                 current,
-                stories.findCorrections(channel.getId(), Limit.of(CORRECTIONS))));
+                corrections(channel.getId())));
+    NewsStoryEntity same =
+        current.stream().filter(s -> s.getId().equals(answer.sameAs())).findFirst().orElse(null);
+    boolean updates = same != null && answer.newFacts() && same.getStatus() != NewsStatus.REJECTED;
     NewsChecks.Result result =
         NewsChecks.check(
             answer,
@@ -93,11 +117,28 @@ class NewsImportService {
             source,
             channel.getHashtag(),
             hashtag -> localities.findByHashtagFlexible(hashtag).isPresent(),
+            updates ? same : null,
             today);
-    Optional<NewsStoryEntity> same =
-        current.stream().filter(s -> s.getId().equals(answer.sameAs())).findFirst();
+    NewsStoryEntity story = story(channel, page, source, answer, result, today);
+    link(story, same, answer.newFacts());
     return transaction.execute(
-        status -> save(story(channel, page, source, answer, result, today), answer, same));
+        status -> {
+          stories.deletePage(
+              channel.getId(), page.url(), NewsStatus.DROPPED, NewsChecks.EXTRACT_ONLY);
+          return stories.save(story);
+        });
+  }
+
+  /** Where Ops disagreed with the filter. Clearing away a story that was over is no correction. */
+  private List<NewsStoryEntity> corrections(Long channelId) {
+    return stories.findCorrections(channelId, Limit.of(CORRECTIONS * 3)).stream()
+        .filter(s -> !s.getHeadline().isBlank())
+        .filter(
+            s ->
+                !LocalDate.ofInstant(s.getReviewedAt(), TimeConstants.APP_ZONE)
+                    .isAfter(s.getShowUntil()))
+        .limit(CORRECTIONS)
+        .toList();
   }
 
   private NewsSourceEntity source(String url) {
@@ -118,6 +159,11 @@ class NewsImportService {
       NewsChecks.Result result,
       LocalDate today) {
     String title = page.title().isBlank() ? page.url() : page.title();
+    // That a current story is over is itself news for a few days.
+    boolean saysItIsOver =
+        result.verdict() != NewsVerdict.DROP
+            && answer.endsOn() != null
+            && answer.endsOn().isBefore(today);
     return NewsStoryEntity.builder()
         .channelId(channel.getId())
         .source(source)
@@ -126,17 +172,18 @@ class NewsImportService {
         .publishedOn(page.publishedOn())
         .hashtag(result.hashtag())
         .category(answer.category())
-        .headline(cut(answer.headline() == null ? title : answer.headline(), 160))
-        .summary(cut(answer.summary() == null ? result.reason() : answer.summary(), 500))
+        .headline(answer.headline() == null ? "" : cut(answer.headline(), 160))
+        .summary(answer.summary() == null ? "" : cut(answer.summary(), 500))
         .place(cut(answer.place(), 200))
         .startsOn(answer.startsOn())
         .endsOn(answer.endsOn())
-        .showUntil(showUntil(answer.startsOn(), answer.endsOn(), today))
+        .showUntil(showUntil(answer.startsOn(), saysItIsOver ? null : answer.endsOn(), today))
         .verdict(result.verdict())
         .reason(cut(result.reason(), 500))
         .checks(result.failed().isEmpty() ? null : String.join("\n", result.failed()))
         .proof(answer.proof().isEmpty() ? null : String.join("\n", answer.proof()))
         .judgedBy(cut(answer.judgedBy(), 100))
+        .createdAt(clock.instant())
         .build();
   }
 
@@ -149,38 +196,24 @@ class NewsImportService {
     return from.plusDays(DAYS_WITHOUT_END);
   }
 
-  private NewsStoryEntity save(
-      NewsStoryEntity story, NewsJudgement answer, Optional<NewsStoryEntity> same) {
+  /** Sets the status, and ties the page to {@code same}, the current story it is about. */
+  private static void link(NewsStoryEntity story, NewsStoryEntity same, boolean newFacts) {
     if (story.getVerdict() == NewsVerdict.DROP) {
       story.setStatus(NewsStatus.DROPPED);
-      return stories.save(story);
+      return;
     }
-    if (same.isPresent() && !answer.newFacts()) {
+    if (same != null && !newFacts) {
       story.setStatus(NewsStatus.DUPLICATE);
-      story.setDuplicateOfId(same.get().getId());
-      return stories.save(story);
+      story.setDuplicateOfId(same.getId());
+      return;
     }
+    // An update changes nothing about the older version until Ops approves it.
     story.setStatus(NewsStatus.PENDING);
-    same.ifPresent(old -> linkUpdate(story, old));
-    return stories.save(story);
-  }
-
-  /** {@code story} has news about {@code old}. */
-  private void linkUpdate(NewsStoryEntity story, NewsStoryEntity old) {
-    switch (old.getStatus()) {
-      case APPROVED -> story.setReplacesId(old.getId());
-      case PENDING -> {
-        // An uncertain page may not push out a story: then Ops sees both.
-        if (story.getVerdict() == NewsVerdict.KEEP) {
-          // Nobody approved the old version, so the newer one takes its place now, unless Ops
-          // approved it while this page was being read.
-          boolean replaced = stories.markReplaced(old.getId(), NewsStatus.PENDING) > 0;
-          story.setReplacesId(replaced ? old.getReplacesId() : old.getId());
-        }
-      }
-      default -> {
-        String note = old.getReviewNote() == null ? "" : ": " + old.getReviewNote();
-        String check = "Ops rejected an earlier version (story " + old.getId() + ")" + note;
+    if (same != null) {
+      story.setReplacesId(same.getId());
+      if (same.getStatus() == NewsStatus.REJECTED) {
+        String note = same.getReviewNote() == null ? "" : ": " + same.getReviewNote();
+        String check = "Ops rejected an earlier version (story " + same.getId() + ")" + note;
         story.setChecks(story.getChecks() == null ? check : story.getChecks() + "\n" + check);
       }
     }

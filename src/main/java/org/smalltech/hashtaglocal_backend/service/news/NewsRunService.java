@@ -4,10 +4,14 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.config.TimeConstants;
 import org.smalltech.hashtaglocal_backend.entity.NewsChannelEntity;
@@ -17,6 +21,7 @@ import org.smalltech.hashtaglocal_backend.model.enums.NewsPeriod;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsStatus;
 import org.smalltech.hashtaglocal_backend.repository.NewsChannelRepository;
 import org.smalltech.hashtaglocal_backend.repository.NewsSearchRepository;
+import org.smalltech.hashtaglocal_backend.service.ai.AiFailure;
 import org.smalltech.hashtaglocal_backend.service.ai.AiProviderException;
 import org.smalltech.hashtaglocal_backend.service.news.NewsSearchClient.SearchException;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,6 +48,8 @@ public class NewsRunService {
   // Cloud Scheduler and Cloud Run stop a job after 30 minutes.
   private static final Duration TIME_LIMIT = Duration.ofMinutes(20);
   private static final int MAX_FAILURES_IN_A_ROW = 5;
+  // After a rate limit or a short outage; longer after each failure, about three minutes in all.
+  private static final Duration RETRY_WAIT = Duration.ofSeconds(20);
 
   private final NewsChannelRepository channels;
   private final NewsSearchRepository searches;
@@ -50,6 +57,7 @@ public class NewsRunService {
   private final NewsImportService importService;
   private final NewsFilter filter;
   private final Clock clock;
+  private final Duration retryWait;
 
   @Autowired
   NewsRunService(
@@ -64,7 +72,8 @@ public class NewsRunService {
         searchClient,
         importService,
         filter,
-        Clock.system(TimeConstants.APP_ZONE));
+        Clock.system(TimeConstants.APP_ZONE),
+        RETRY_WAIT);
   }
 
   NewsRunService(
@@ -73,72 +82,93 @@ public class NewsRunService {
       NewsSearchClient searchClient,
       NewsImportService importService,
       NewsFilter filter,
-      Clock clock) {
+      Clock clock,
+      Duration retryWait) {
     this.channels = channels;
     this.searches = searches;
     this.searchClient = searchClient;
     this.importService = importService;
     this.filter = filter;
     this.clock = clock;
+    this.retryWait = retryWait;
   }
 
-  /** Runs every enabled channel. A channel that fails is recorded and the next one still runs. */
-  public void run() {
+  /**
+   * Runs every enabled channel. A channel that fails is recorded and the next one still runs.
+   *
+   * @return false when a channel got nothing done, so someone has to look
+   */
+  public boolean run() {
     if (!filter.isConfigured()) {
       log.warn("[NEWS] Skipped: ROUTER0_API_KEY is not set, so there is no search and no AI");
-      return;
+      return true;
     }
     Instant deadline = clock.instant().plus(TIME_LIMIT);
+    boolean allWorked = true;
     for (NewsChannelEntity channel : channels.findAllByEnabledTrueOrderByIdAsc()) {
       try {
-        run(channel, deadline);
+        allWorked &= run(channel, deadline);
       } catch (RuntimeException e) {
         log.error("[NEWS] {} failed", channel.getHashtag(), e);
         record(channel, NewsChannelEntity.STATUS_ERROR, "The run stopped: " + e.getMessage(), 0);
+        allWorked = false;
       }
     }
+    return allWorked;
   }
 
-  private void run(NewsChannelEntity channel, Instant deadline) {
+  /** False when nothing worked. */
+  private boolean run(NewsChannelEntity channel, Instant deadline) {
     Found found = findNewPages(channel);
     List<String> notes = new ArrayList<>();
     if (found.failedSearches() > 0) {
       notes.add(found.failedSearches() + " searches failed: " + found.lastError());
     }
 
+    // A page that fails gets a second try at the end: a page found by a last-day search may not be
+    // found again tomorrow.
+    Deque<NewsPage> queue = new ArrayDeque<>(found.pages());
+    Set<String> unread = new HashSet<>();
+    int calls = 0;
     int read = 0;
     int added = 0;
-    int failed = 0;
     int failedInARow = 0;
-    for (NewsPage page : found.pages()) {
-      if (read + failed == MAX_PAGES || clock.instant().isAfter(deadline)) {
-        notes.add((found.pages().size() - read - failed) + " pages left for the next run");
-        break;
-      }
+    while (!queue.isEmpty() && calls < MAX_PAGES && clock.instant().isBefore(deadline)) {
+      NewsPage page = queue.poll();
+      calls++;
       try {
         NewsStoryEntity story = importService.importPage(channel, page);
         read++;
+        unread.remove(page.url());
         failedInARow = 0;
         if (story.getStatus() == NewsStatus.PENDING) {
           added++;
         }
         log.info("[NEWS] {} {} {}", channel.getHashtag(), story.getStatus(), page.url());
       } catch (RuntimeException e) {
-        failed++;
         failedInARow++;
+        if (unread.add(page.url())) {
+          queue.add(page);
+        }
         log.warn("[NEWS] Could not read {}: {}", page.url(), e.getMessage());
-        boolean needsFixing = e instanceof AiProviderException ai && !ai.isTemporary();
-        if (needsFixing || failedInARow == MAX_FAILURES_IN_A_ROW) {
+        if (needsFixing(e) || failedInARow == MAX_FAILURES_IN_A_ROW) {
           notes.add("Stopped early: " + e.getMessage());
           break;
         }
+        if (e instanceof AiProviderException ai && ai.isTemporary()) {
+          pause(retryWait.multipliedBy(failedInARow));
+        }
       }
     }
-    if (failed > 0) {
-      notes.add(failed + " pages could not be read; the next run tries them again");
+    int left = found.pages().size() - read - unread.size();
+    if (left > 0) {
+      notes.add(left + " pages left for the next run");
+    }
+    if (!unread.isEmpty()) {
+      notes.add(unread.size() + " pages could not be read; the next run tries them again");
     }
 
-    boolean nothingWorked = found.allSearchesFailed() || (read == 0 && failed > 0);
+    boolean nothingWorked = found.allSearchesFailed() || (read == 0 && !unread.isEmpty());
     String status =
         nothingWorked
             ? NewsChannelEntity.STATUS_ERROR
@@ -146,6 +176,24 @@ public class NewsRunService {
     notes.addFirst(
         "%d new pages, %d read, %d for review".formatted(found.pages().size(), read, added));
     record(channel, status, String.join(". ", notes), added);
+    return !nothingWorked;
+  }
+
+  private static void pause(Duration time) {
+    try {
+      Thread.sleep(time);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException("The server is shutting down", e);
+    }
+  }
+
+  /** True for a problem that every page will have, such as a rejected key or used-up credit. */
+  private static boolean needsFixing(RuntimeException e) {
+    return e instanceof AiProviderException ai
+        && !ai.isTemporary()
+        && ai.getFailure() != AiFailure.BAD_REQUEST
+        && ai.getFailure() != AiFailure.INVALID_RESPONSE;
   }
 
   /** What the searches found: pages not read before, the best result of every search first. */

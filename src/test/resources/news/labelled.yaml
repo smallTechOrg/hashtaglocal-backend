@@ -55,7 +55,17 @@ cases:
       Traffic on Mysuru Road is likely to come to a halt tomorrow as thousands of farmers walk from
       Kengeri to Freedom Park. Police said the road between Kengeri and the city railway station will be
       closed between 9 am and 4 pm. Commuters going to Mysuru have been asked to use Kanakapura Road.
-    expect: {verdict: KEEP, starts_on: 2026-12-29}
+    # The day a search result gives can be one too early, so "tomorrow" alone needs a look.
+    expect: {verdict: UNSURE, starts_on: 2026-12-29, ends_on: 2026-12-29}
+  - name: tomorrow with the date next to it
+    source: City Express
+    published: 2026-12-28
+    title: Mysuru Road to be blocked tomorrow for farmers' march
+    text: >
+      Traffic on Mysuru Road is likely to come to a halt tomorrow, December 29, as thousands of farmers
+      walk from Kengeri to Freedom Park. Police said the road between Kengeri and the city railway station
+      will be closed between 9 am and 4 pm. Commuters going to Mysuru should use Kanakapura Road.
+    expect: {verdict: KEEP, starts_on: 2026-12-29, ends_on: 2026-12-29}
   - name: long roadwork without an end date
     source: The City Paper
     published: 2026-12-27
@@ -215,6 +225,15 @@ cases:
       Drivers to the airport can breathe again: the closed loop of the Hebbal flyover was opened to traffic on
       Tuesday morning, twelve days earlier than planned, after the repair of the joints was finished.
     expect: {verdict: KEEP, same_as: 101, new_facts: true}
+  - name: service called off
+    source: Daily Metro News
+    published: 2026-12-29
+    title: No late trains on New Year's Eve after all
+    text: >
+      Namma Metro has withdrawn its plan to run trains until 2 am on New Year's night. The Purple and Green
+      lines will stop at 11 pm on December 31 as on any other day, the corporation said on Tuesday, because
+      it did not get enough police cover for the stations.
+    expect: {verdict: KEEP, same_as: 102, new_facts: true}
   - name: closure extended
     source: City Express
     published: 2026-12-29

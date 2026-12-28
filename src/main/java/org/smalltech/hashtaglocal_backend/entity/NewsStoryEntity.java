@@ -18,7 +18,6 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsCategory;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsStatus;
@@ -39,7 +38,7 @@ import org.smalltech.hashtaglocal_backend.model.enums.NewsVerdict;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder(toBuilder = true)
+@Builder
 public class NewsStoryEntity {
 
   @Id
@@ -53,7 +52,7 @@ public class NewsStoryEntity {
   @JoinColumn(name = "source_id", nullable = false)
   private NewsSourceEntity source;
 
-  /** The page, in the form of {@code LinkUrls.canonicalize}. */
+  /** The page, without tracking parameters ({@code NewsLinks.clean}). */
   @Column(nullable = false, length = 2000)
   private String url;
 
@@ -64,7 +63,7 @@ public class NewsStoryEntity {
   @Column(name = "published_on")
   private LocalDate publishedOn;
 
-  /** The hashtag the story is about, with the '#'. */
+  /** The hashtag the story is about, with the '#'; empty when the filter could not name it. */
   @Column(nullable = false, length = 100)
   private String hashtag;
 
@@ -72,6 +71,7 @@ public class NewsStoryEntity {
   @Column(nullable = false, length = 20)
   private NewsCategory category;
 
+  /** Empty when the filter wrote none; then Ops must, before the story can be public. */
   @Column(nullable = false, length = 160)
   private String headline;
 
@@ -119,7 +119,7 @@ public class NewsStoryEntity {
   @Column(name = "duplicate_of_id")
   private Long duplicateOfId;
 
-  /** The story this one updates; it becomes {@code REPLACED} when this one is approved. */
+  /** The version this one updates; it becomes {@code REPLACED} when this one is approved. */
   @Column(name = "replaces_id")
   private Long replacesId;
 
@@ -136,7 +136,6 @@ public class NewsStoryEntity {
   @Column(name = "followed_up_at")
   private Instant followedUpAt;
 
-  @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
 

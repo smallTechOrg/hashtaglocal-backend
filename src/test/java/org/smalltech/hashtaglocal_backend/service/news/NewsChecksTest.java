@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.LocalDate;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.smalltech.hashtaglocal_backend.entity.NewsSourceEntity;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsCategory;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsVerdict;
@@ -24,6 +26,7 @@ class NewsChecksTest {
   private NewsVerdict verdict = NewsVerdict.KEEP;
   private Scope scope = Scope.WHOLE_PLACE;
   private String area;
+  private String headline = "Ring Road closed";
   private String summary = "Ring Road is shut from Hebbal to K R Puram, 2 to 15 January.";
   private LocalDate startsOn = LocalDate.of(2027, 1, 2);
   private LocalDate endsOn = LocalDate.of(2027, 1, 15);
@@ -37,7 +40,7 @@ class NewsChecksTest {
             scope,
             area,
             NewsCategory.TRAFFIC,
-            "Ring Road closed",
+            headline,
             summary,
             "Ring Road",
             startsOn,
@@ -47,7 +50,13 @@ class NewsChecksTest {
             false,
             "router0/test");
     return NewsChecks.check(
-        answer, page, source, "#bengaluru", tag -> tag.equals("#koramangala"), TODAY);
+        answer,
+        page,
+        source,
+        "#bengaluru",
+        tag -> List.of("#koramangala", "#bengaluru").contains(tag),
+        null,
+        TODAY);
   }
 
   @Test
@@ -62,8 +71,11 @@ class NewsChecksTest {
   void proofMustBeInThePage() {
     proof = List.of("Ring Road will be closed for a month");
     assertThat(check(PAGE, PAPER).verdict()).isEqualTo(NewsVerdict.UNSURE);
-    proof = List.of();
-    assertThat(check(PAGE, PAPER).failed()).containsExactly("The proof was not found in the page");
+    for (List<String> nothing : List.of(List.<String>of(), List.of("..."), List.of("“—”"))) {
+      proof = nothing;
+      assertThat(check(PAGE, PAPER).failed())
+          .containsExactly("The proof was not found in the page");
+    }
   }
 
   @Test
@@ -109,6 +121,44 @@ class NewsChecksTest {
         .isTrue();
     summary = "Shops say the ring road will be closed soon.";
     assertThat(check(PAGE, PAPER).failed()).isEmpty();
+  }
+
+  @Test
+  void aCopiedHeadlineIsNoticedToo() {
+    headline =
+        "People should boil their water at home until further notice after a pipe burst nearby";
+    NewsPage page = new NewsPage(PAGE.url(), PAGE.title(), TEXT + " " + headline, true, TODAY);
+    assertThat(check(page, PAPER).failed())
+        .containsExactly("The wording is too close to the page; write it in our own words");
+  }
+
+  @Test
+  void theCityNamedAsANeighbourhoodNeedsALook() {
+    scope = Scope.ONE_AREA;
+    area = "Bengaluru";
+    assertThat(check(PAGE, PAPER).verdict()).isEqualTo(NewsVerdict.UNSURE);
+  }
+
+  @Test
+  void aDayThePageDoesNotSayIsNoticed() {
+    summary = "Ring Road is shut from 2 February.";
+    assertThat(check(PAGE, PAPER).failed()).containsExactly("The page does not say 2 February");
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "January 10 and 11",
+        "10th, 11th and 12th January",
+        "11.01.2027",
+        "11/1",
+        "Jan 11",
+        "11 jan"
+      })
+  void aDayMayBeWrittenInManyWaysInThePage(String inPage) {
+    summary = "Ring Road is shut from 2 to 15 January, and one lane opens on 11 January.";
+    NewsPage page = new NewsPage(PAGE.url(), PAGE.title(), TEXT + " " + inPage, true, TODAY);
+    assertThat(check(page, PAPER).failed()).isEmpty();
   }
 
   @Test

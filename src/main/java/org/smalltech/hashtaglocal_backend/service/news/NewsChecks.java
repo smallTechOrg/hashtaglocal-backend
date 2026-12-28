@@ -5,9 +5,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.function.Predicate;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.smalltech.hashtaglocal_backend.entity.NewsSourceEntity;
+import org.smalltech.hashtaglocal_backend.entity.NewsStoryEntity;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsVerdict;
 import org.smalltech.hashtaglocal_backend.service.news.NewsJudgement.Scope;
 
@@ -20,12 +24,26 @@ final class NewsChecks {
   /** …when at least this many carry meaning; names, dates and times are nobody's own wording. */
   static final int COPIED_ORDINARY_WORDS = 7;
 
+  /** A day in our own text: "3 January", "29 Dec". */
+  private static final Pattern DAY =
+      Pattern.compile(
+          "\\b(\\d{1,2}) (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\b",
+          Pattern.CASE_INSENSITIVE);
+
+  private static final List<String> MONTHS =
+      List.of("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec");
+
+  /** "December 30 and 31", "4th, 5th and 6th January": day and month need not touch. */
+  private static final int WORDS_BETWEEN_DAY_AND_MONTH = 4;
+
+  static final String EXTRACT_ONLY = "Only a short extract of the page was available";
+
   private NewsChecks() {}
 
   /**
    * The final decision on a page.
    *
-   * @param hashtag the one the story is filed under
+   * @param hashtag the one the story is about; empty when the neighbourhood is not named
    * @param failed what Ops should look at, in plain words; empty when all is well
    */
   record Result(NewsVerdict verdict, String reason, String hashtag, List<String> failed) {}
@@ -33,6 +51,7 @@ final class NewsChecks {
   /**
    * @param channelHashtag the hashtag of the place as a whole
    * @param isLocality whether the app has a locality with this hashtag
+   * @param updated the current story that this page has news about, or null
    */
   static Result check(
       NewsJudgement answer,
@@ -40,35 +59,34 @@ final class NewsChecks {
       NewsSourceEntity source,
       String channelHashtag,
       Predicate<String> isLocality,
+      NewsStoryEntity updated,
       LocalDate today) {
-    if (answer.verdict() == NewsVerdict.DROP) {
-      return drop(answer.reason(), channelHashtag);
-    }
-    if (answer.scope() == Scope.ELSEWHERE) {
-      return drop("About another place. " + answer.reason(), channelHashtag);
-    }
-    if (answer.endsOn() != null && answer.endsOn().isBefore(today)) {
-      return drop("Already over: it ended on " + answer.endsOn(), channelHashtag);
-    }
-    String hashtag = channelHashtag;
-    if (answer.scope() == Scope.ONE_AREA) {
-      hashtag = hashtagOf(answer.area());
-      if (hashtag == null || !isLocality.test(hashtag)) {
-        return drop(
-            "Only about " + (answer.area() == null ? "one neighbourhood" : answer.area()),
-            channelHashtag);
-      }
+    boolean oneArea = answer.scope() == Scope.ONE_AREA;
+    String hashtag = oneArea ? hashtagOf(answer.area()) : channelHashtag;
+    List<String> failed = new ArrayList<>();
+    if (!page.fullText()) {
+      failed.add(EXTRACT_ONLY);
     }
 
-    List<String> failed = new ArrayList<>();
+    String dropReason =
+        dropReason(answer, oneArea && (hashtag.isEmpty() || !isLocality.test(hashtag)), today);
+    if (dropReason != null) {
+      if (updated == null) {
+        return new Result(NewsVerdict.DROP, dropReason, hashtag, failed);
+      }
+      // "It has reopened" must reach Ops, or the old story stays in the app.
+      failed.add("The filter would leave this out, but it changes a story we have: " + dropReason);
+      hashtag = updated.getHashtag();
+    }
+
+    if (oneArea && channelHashtag.equals(hashtag) && updated == null) {
+      failed.add("It is about one neighbourhood, but none is named");
+    }
     if (answer.headline() == null || answer.summary() == null) {
       failed.add("The headline or summary is missing");
     }
     if (!proofIsInPage(answer.proof(), page.text())) {
       failed.add("The proof was not found in the page");
-    }
-    if (!page.fullText()) {
-      failed.add("Only a short extract of the page was available");
     }
     if (NewsLinks.isSocial(source.getKey()) && !source.isOfficial()) {
       failed.add("Posted by an account that is not marked official");
@@ -81,31 +99,85 @@ final class NewsChecks {
     if (isCopied(answer.summary(), page.text()) || isCopied(answer.headline(), page.text())) {
       failed.add("The wording is too close to the page; write it in our own words");
     }
+    inventedDay(answer, page).ifPresent(day -> failed.add("The page does not say " + day));
     NewsVerdict verdict = failed.isEmpty() ? answer.verdict() : NewsVerdict.UNSURE;
     return new Result(verdict, answer.reason(), hashtag, failed);
   }
 
-  private static Result drop(String reason, String hashtag) {
-    return new Result(NewsVerdict.DROP, reason.trim(), hashtag, List.of());
+  private static String dropReason(NewsJudgement answer, boolean noSuchLocality, LocalDate today) {
+    if (answer.verdict() == NewsVerdict.DROP) {
+      return answer.reason().trim();
+    }
+    if (answer.scope() == Scope.ELSEWHERE) {
+      return ("About another place. " + answer.reason()).trim();
+    }
+    if (answer.endsOn() != null && answer.endsOn().isBefore(today)) {
+      return "Already over: it ended on " + answer.endsOn();
+    }
+    if (noSuchLocality) {
+      return "Only about " + (answer.area() == null ? "one neighbourhood" : answer.area());
+    }
+    return null;
   }
 
-  /** "HSR Layout" becomes {@code #hsrlayout}; null when nothing is left. */
+  /** "HSR Layout" becomes {@code #hsrlayout}; empty when there is no name. */
   static String hashtagOf(String area) {
     String letters =
         area == null ? "" : area.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", "");
-    return letters.isEmpty() ? null : "#" + letters;
+    return letters.isEmpty() ? "" : "#" + letters.substring(0, Math.min(letters.length(), 99));
   }
 
   /** There is proof, and every quote is in the page (punctuation, case and spacing aside). */
   static boolean proofIsInPage(List<String> proof, String pageText) {
     String page = String.join(" ", words(pageText));
-    return !proof.isEmpty()
-        && proof.stream()
+    List<String> parts =
+        proof.stream()
             // A quote may leave words out: "closed … until Sunday".
             .flatMap(quote -> Arrays.stream(quote.split("\\.{3}|…|\\[…]")))
             .map(part -> String.join(" ", words(part)))
             .filter(part -> !part.isEmpty())
-            .allMatch(page::contains);
+            .toList();
+    return !parts.isEmpty() && parts.stream().allMatch(page::contains);
+  }
+
+  /**
+   * A day in our headline or summary that is neither in the page nor the story's first or last day.
+   * The AI sometimes gets the month wrong while its own dates are right.
+   */
+  private static Optional<String> inventedDay(NewsJudgement answer, NewsPage page) {
+    List<String> words = words(page.text());
+    return DAY.matcher(answer.headline() + ". " + answer.summary())
+        .results()
+        .filter(
+            day -> {
+              int number = Integer.parseInt(day.group(1));
+              int month = MONTHS.indexOf(day.group(2).toLowerCase(Locale.ROOT)) + 1;
+              return !isOn(answer.startsOn(), number, month)
+                  && !isOn(answer.endsOn(), number, month)
+                  && !mentions(words, number, month);
+            })
+        .map(MatchResult::group)
+        .findFirst();
+  }
+
+  private static boolean isOn(LocalDate date, int day, int month) {
+    return date != null && date.getDayOfMonth() == day && date.getMonthValue() == month;
+  }
+
+  /** "January 3", "3rd Jan", "03.01.2027" or "3/1". */
+  private static boolean mentions(List<String> words, int day, int month) {
+    for (int i = 0; i < words.size(); i++) {
+      if (!words.get(i).matches("0?" + day + "(st|nd|rd|th)?")) {
+        continue;
+      }
+      int from = Math.max(0, i - 1 - WORDS_BETWEEN_DAY_AND_MONTH);
+      int to = Math.min(words.size(), i + 2 + WORDS_BETWEEN_DAY_AND_MONTH);
+      if (words.subList(from, to).stream().anyMatch(w -> w.startsWith(MONTHS.get(month - 1)))
+          || (i + 1 < words.size() && words.get(i + 1).matches("0?" + month))) {
+        return true;
+      }
+    }
+    return false;
   }
 
   static boolean isCopied(String ours, String pageText) {

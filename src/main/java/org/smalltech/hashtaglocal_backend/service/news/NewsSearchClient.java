@@ -12,11 +12,15 @@ import java.util.Map;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsPeriod;
 import org.smalltech.hashtaglocal_backend.service.ai.Router0Properties;
 import org.smalltech.hashtaglocal_backend.service.ai.SecretRedactor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -48,19 +52,31 @@ class NewsSearchClient {
   private final Router0Properties router0;
   private final RestClient restClient;
   private final ObjectMapper objectMapper;
+  private final Duration retryWait;
 
+  @Autowired
   NewsSearchClient(
       Router0Properties router0, RestClient.Builder restClientBuilder, ObjectMapper objectMapper) {
+    this(router0, restClientBuilder, objectMapper, Duration.ofSeconds(10));
+  }
+
+  NewsSearchClient(
+      Router0Properties router0,
+      RestClient.Builder restClientBuilder,
+      ObjectMapper objectMapper,
+      Duration retryWait) {
     SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
     requestFactory.setConnectTimeout(CONNECT_TIMEOUT);
     requestFactory.setReadTimeout(READ_TIMEOUT);
     this.router0 = router0;
     this.restClient = restClientBuilder.clone().requestFactory(requestFactory).build();
     this.objectMapper = objectMapper;
+    this.retryWait = retryWait;
   }
 
   /**
-   * Pages that match, best first, with their text.
+   * Pages that match, best first, with their text. Tries a second time after a short outage,
+   * because what a last-day search misses today may not be found tomorrow.
    *
    * @param sites only these sites; empty for the whole web
    */
@@ -75,7 +91,8 @@ class NewsSearchClient {
       body.put("search_domain_filter", sites);
     }
     try {
-      return pages(objectMapper.readTree(send(body)));
+      String answer = sendTwice(body);
+      return pages(objectMapper.readTree(answer == null ? "" : answer));
     } catch (RestClientResponseException e) {
       throw new SearchException(
           "router0 answered " + e.getStatusCode().value() + ": " + errorMessage(e));
@@ -84,6 +101,22 @@ class NewsSearchClient {
       throw new SearchException("router0 could not be reached: " + cause.getMessage());
     } catch (java.io.IOException e) {
       throw new SearchException("router0's answer could not be read");
+    }
+  }
+
+  private String sendTwice(Map<String, Object> body) {
+    try {
+      return send(body);
+    } catch (HttpServerErrorException
+        | HttpClientErrorException.TooManyRequests
+        | ResourceAccessException e) {
+      try {
+        Thread.sleep(retryWait);
+      } catch (InterruptedException interrupted) {
+        Thread.currentThread().interrupt();
+        throw e;
+      }
+      return send(body);
     }
   }
 
@@ -137,6 +170,9 @@ class NewsSearchClient {
           objectMapper.readTree(e.getResponseBodyAsString()).path("error").path("message").asText();
     } catch (java.io.IOException ignored) {
       // Not JSON: the status says enough.
+    }
+    if (message.isBlank()) {
+      message = e.getStatusText();
     }
     String safe = SecretRedactor.redact(message, router0.getApiKey());
     return safe.length() <= 300 ? safe : safe.substring(0, 300);

@@ -9,12 +9,16 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsPeriod;
 import org.smalltech.hashtaglocal_backend.service.ai.Router0Properties;
 import org.smalltech.hashtaglocal_backend.service.news.NewsSearchClient.SearchException;
@@ -29,6 +33,8 @@ class NewsSearchClientTest {
   private final AtomicReference<JsonNode> sent = new AtomicReference<>();
   private final AtomicReference<String> authorization = new AtomicReference<>();
   private HttpServer server;
+  private final AtomicInteger calls = new AtomicInteger();
+  private int firstStatus;
   private int status = 200;
   private String answer;
   private NewsSearchClient client;
@@ -42,7 +48,9 @@ class NewsSearchClientTest {
           sent.set(mapper.readTree(exchange.getRequestBody()));
           authorization.set(exchange.getRequestHeaders().getFirst("Authorization"));
           byte[] body = answer.getBytes(StandardCharsets.UTF_8);
-          exchange.sendResponseHeaders(status, body.length);
+          calls.incrementAndGet();
+          exchange.sendResponseHeaders(
+              calls.get() == 1 && firstStatus != 0 ? firstStatus : status, body.length);
           exchange.getResponseBody().write(body);
           exchange.close();
         });
@@ -50,7 +58,7 @@ class NewsSearchClientTest {
     Router0Properties router0 = new Router0Properties();
     router0.setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort() + "/v1/");
     router0.setApiKey(KEY);
-    client = new NewsSearchClient(router0, RestClient.builder(), mapper);
+    client = new NewsSearchClient(router0, RestClient.builder(), mapper, Duration.ZERO);
   }
 
   @AfterEach
@@ -120,9 +128,31 @@ class NewsSearchClientTest {
     answer = "{\"unexpected\":true}";
     assertThatThrownBy(() -> client.search("q", "IN", List.of(), NewsPeriod.WEEK))
         .isInstanceOf(SearchException.class);
-    answer = "<html>gateway</html>";
+    for (String bad : List.of("<html>gateway</html>", "")) {
+      answer = bad;
+      assertThatThrownBy(() -> client.search("q", "IN", List.of(), NewsPeriod.WEEK))
+          .isInstanceOf(SearchException.class);
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {429, 502})
+  void aShortOutageIsTriedAgain(int code) {
+    firstStatus = code;
+    answer = "{\"results\":[]}";
+    assertThat(client.search("q", "IN", List.of(), NewsPeriod.DAY)).isEmpty();
+    assertThat(calls.get()).isEqualTo(2);
+  }
+
+  @Test
+  void aRefusedKeyIsSaidPlainly() {
+    status = 401;
+    answer = "";
     assertThatThrownBy(() -> client.search("q", "IN", List.of(), NewsPeriod.WEEK))
-        .isInstanceOf(SearchException.class);
+        .isInstanceOf(SearchException.class)
+        .hasMessageContaining("401")
+        .hasMessageContaining("Unauthorized");
+    assertThat(calls.get()).isEqualTo(1);
   }
 
   @Test

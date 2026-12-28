@@ -31,7 +31,8 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * News for the Ops Dashboard: review stories, and set up what is collected. All routes are under
  * {@code /admin/**}, so SecurityConfig restricts them to ROLE_ADMIN. Bodies are plain JSON (no
- * {@code data} wrapper), snake_case; errors are {@code {"message": …}}.
+ * {@code data} wrapper), snake_case; errors are {@code {"message": …}}, and for a field that is
+ * missing or too long {@code {"error": {"message": …, "errors": […]}}} like everywhere else.
  */
 @RestController
 @RequestMapping("/admin/news")
@@ -45,7 +46,9 @@ public class NewsAdminController {
   private final NewsJob newsJob;
 
   @GetMapping("/stories")
-  @Operation(summary = "List stories by status", description = "Newest first.")
+  @Operation(
+      summary = "List stories by status",
+      description = "Newest first. PENDING leaves out stories whose last day has passed.")
   public NewsAdminData.StoryPage stories(
       @RequestParam(defaultValue = "PENDING") NewsStatus status,
       @RequestParam(defaultValue = "0") int page,
@@ -70,7 +73,9 @@ public class NewsAdminController {
   @PostMapping("/stories/{id}/approve")
   @Operation(
       summary = "Make a story public",
-      description = "Also brings back a dropped or rejected one. 409 when its last day has passed.")
+      description =
+          "Also brings back a dropped or rejected one. 409 when something is missing or its last day"
+              + " has passed.")
   public NewsAdminData.Story approve(
       @PathVariable Long id, @AuthenticationPrincipal Long adminUserId) {
     return newsService.approve(id, adminUserId);

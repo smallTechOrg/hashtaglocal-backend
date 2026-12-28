@@ -20,7 +20,8 @@ public final class NewsAdminData {
   public record StoryPage(List<Story> stories, long total) {}
 
   /**
-   * @param replaces the version of the story that is public now, when this one updates it
+   * @param replaces the older version, public or also waiting, that leaves when this one is
+   *     approved
    */
   public record Story(
       Long id,

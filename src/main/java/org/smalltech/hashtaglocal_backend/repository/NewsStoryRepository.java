@@ -19,11 +19,42 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 public interface NewsStoryRepository extends JpaRepository<NewsStoryEntity, Long> {
 
+  String NO_UPDATE_WAITS =
+      "NOT EXISTS (SELECT u.id FROM NewsStoryEntity u WHERE u.replacesId = s.id"
+          + " AND u.showUntil >= :today"
+          + " AND u.status = org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.PENDING)";
+
   boolean existsByChannelIdAndUrl(Long channelId, String url);
+
+  boolean existsByChannelIdAndUrlAndStatusAndChecks(
+      Long channelId, String url, NewsStatus status, String checks);
+
+  @Modifying
+  @Query(
+      "DELETE FROM NewsStoryEntity s WHERE s.channelId = :channelId AND s.url = :url"
+          + " AND s.status = :status AND s.checks = :checks")
+  void deletePage(
+      @Param("channelId") Long channelId,
+      @Param("url") String url,
+      @Param("status") NewsStatus status,
+      @Param("checks") String checks);
 
   Page<NewsStoryEntity> findAllByStatus(NewsStatus status, Pageable pageable);
 
+  /**
+   * What Ops should look at: stories that have not expired. One with an update waiting is left out,
+   * because Ops sees it next to the update; it is back when the update is rejected.
+   */
+  @Query(
+      "SELECT s FROM NewsStoryEntity s"
+          + " WHERE s.status = org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.PENDING"
+          + " AND s.showUntil >= :today AND "
+          + NO_UPDATE_WAITS)
+  Page<NewsStoryEntity> findWaiting(@Param("today") LocalDate today, Pageable pageable);
+
   List<NewsStoryEntity> findAllByDuplicateOfIdInOrderByIdAsc(Collection<Long> storyIds);
+
+  List<NewsStoryEntity> findAllByReplacesIdIn(Collection<Long> storyIds);
 
   /** The public stories, newest first. */
   @Query(
@@ -42,8 +73,8 @@ public interface NewsStoryRepository extends JpaRepository<NewsStoryEntity, Long
       "SELECT s FROM NewsStoryEntity s WHERE s.channelId = :channelId AND s.showUntil >= :today"
           + " AND s.status IN (org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.PENDING,"
           + " org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.APPROVED, org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.REJECTED)"
-          + " AND NOT EXISTS (SELECT u.id FROM NewsStoryEntity u WHERE u.replacesId = s.id"
-          + " AND u.status = org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.PENDING)"
+          + " AND "
+          + NO_UPDATE_WAITS
           + " ORDER BY s.id")
   List<NewsStoryEntity> findCurrent(
       @Param("channelId") Long channelId, @Param("today") LocalDate today);
@@ -71,17 +102,6 @@ public interface NewsStoryRepository extends JpaRepository<NewsStoryEntity, Long
       @Param("today") LocalDate today,
       @Param("before") Instant before,
       Limit limit);
-
-  /**
-   * Marks a story replaced if it still has the status we saw. Zero when Ops changed it meanwhile.
-   */
-  @Transactional
-  @Modifying
-  @Query(
-      "UPDATE NewsStoryEntity s SET"
-          + " s.status = org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.REPLACED"
-          + " WHERE s.id = :id AND s.status = :expected")
-  int markReplaced(@Param("id") Long id, @Param("expected") NewsStatus expected);
 
   @Transactional
   @Modifying

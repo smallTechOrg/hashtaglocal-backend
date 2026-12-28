@@ -21,6 +21,7 @@ import org.smalltech.hashtaglocal_backend.entity.NewsSourceEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsStoryEntity;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsVerdict;
 import org.smalltech.hashtaglocal_backend.service.ai.AiClient;
+import org.smalltech.hashtaglocal_backend.service.ai.AiProviderException;
 import org.smalltech.hashtaglocal_backend.service.ai.OpenAiCompatibleClient;
 import org.smalltech.hashtaglocal_backend.service.ai.Router0Properties;
 import org.springframework.web.client.RestClient;
@@ -79,6 +80,7 @@ class NewsFilterLiveTest {
                     s ->
                         NewsStoryEntity.builder()
                             .id(((Number) s.get("id")).longValue())
+                            .hashtag("#bengaluru")
                             .headline(s.get("headline").toString())
                             .summary(s.get("summary").toString())
                             .startsOn(date(s.get("starts_on")))
@@ -90,7 +92,7 @@ class NewsFilterLiveTest {
     NewsFilter filter = filter();
 
     List<Answer> answers = new ArrayList<>();
-    try (ExecutorService pool = Executors.newFixedThreadPool(6)) {
+    try (ExecutorService pool = Executors.newFixedThreadPool(3)) {
       List<Callable<Answer>> calls = new ArrayList<>();
       for (Map<String, Object> c : (List<Map<String, Object>>) set.get("cases")) {
         calls.add(() -> ask(filter, c, context));
@@ -119,7 +121,8 @@ class NewsFilterLiveTest {
     return all.isEmpty() ? 0 : (double) all.stream().filter(right).count() / all.size();
   }
 
-  private static Answer ask(NewsFilter filter, Map<String, Object> c, NewsFilter.Context context) {
+  private static Answer ask(NewsFilter filter, Map<String, Object> c, NewsFilter.Context context)
+      throws InterruptedException {
     NewsPage page =
         new NewsPage(
             "https://example.com/" + c.get("name").toString().replace(' ', '-'),
@@ -133,10 +136,32 @@ class NewsFilterLiveTest {
             .name(c.get("source").toString())
             .official(Boolean.TRUE.equals(c.get("official")))
             .build();
-    NewsJudgement ai = filter.judge(page, source, context);
+    NewsJudgement ai = judge(filter, page, source, context);
+    NewsStoryEntity updated =
+        context.currentStories().stream()
+            .filter(s -> ai.newFacts() && s.getId().equals(ai.sameAs()))
+            .findFirst()
+            .orElse(null);
     NewsChecks.Result result =
-        NewsChecks.check(ai, page, source, context.hashtag(), tag -> false, context.today());
+        NewsChecks.check(
+            ai, page, source, context.hashtag(), tag -> false, updated, context.today());
     return new Answer(c.get("name").toString(), castMap(c.get("expect")), ai, result);
+  }
+
+  /** Waits when router0 says there are too many requests at once. */
+  private static NewsJudgement judge(
+      NewsFilter filter, NewsPage page, NewsSourceEntity source, NewsFilter.Context context)
+      throws InterruptedException {
+    for (int attempt = 1; ; attempt++) {
+      try {
+        return filter.judge(page, source, context);
+      } catch (AiProviderException e) {
+        if (!e.isTemporary() || attempt == 6) {
+          throw e;
+        }
+        Thread.sleep(attempt * 5000L);
+      }
+    }
   }
 
   private static void report(List<Answer> answers) {
