@@ -38,6 +38,8 @@ CREATE TABLE IF NOT EXISTS news_settings (
     updated_at TIMESTAMP(6) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- What Ops made of the brief stays; the text below is the one that V19 and V20 wrote.
+INSERT INTO news_settings (id, brief) SELECT 1, brief FROM news_channels ORDER BY id LIMIT 1;
 INSERT INTO news_settings (id, brief) VALUES (1,
 'Keep, when it is happening now or is planned:
 - Roads: closures, diversions, new one-ways, parking bans, long roadworks on main roads.

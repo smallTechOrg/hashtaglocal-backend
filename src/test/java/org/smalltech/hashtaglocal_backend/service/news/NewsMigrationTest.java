@@ -44,6 +44,7 @@ class NewsMigrationTest {
             + " summary, show_until, status) SELECT c.id, s.id, 'https://a.example/1',"
             + " '#koramangala', 'WATER', 'H', 'S', '2027-01-01', 'PENDING'"
             + " FROM news_channels c, news_sources s LIMIT 1");
+    jdbc.execute("UPDATE news_channels SET brief = 'Edited by Ops'");
     migrate("V21__news_localities.sql");
 
     List<String> migrated = jdbc.queryForList(COLUMNS, String.class, "news_migration_test");
@@ -57,7 +58,8 @@ class NewsMigrationTest {
         .allMatch(query -> query.startsWith(NewsSearchEntity.LOCALITY + " "));
     assertThat(jdbc.queryForList("SELECT DISTINCT category FROM news_searches", String.class))
         .allSatisfy(NewsCategory::valueOf);
-    assertThat(jdbc.queryForList("SELECT brief FROM news_settings", String.class)).hasSize(1);
+    assertThat(jdbc.queryForList("SELECT brief FROM news_settings", String.class))
+        .containsExactly("Edited by Ops");
     assertThat(
             jdbc.queryForObject("SELECT count(*) FROM news_sources WHERE official", Integer.class))
         .isEqualTo(19);
