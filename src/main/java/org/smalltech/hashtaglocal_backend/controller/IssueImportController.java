@@ -1,11 +1,13 @@
 package org.smalltech.hashtaglocal_backend.controller;
 
 import jakarta.validation.Valid;
+import java.util.Arrays;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.smalltech.hashtaglocal_backend.dto.DataDumpDTO;
 import org.smalltech.hashtaglocal_backend.dto.DumpUploadUrlRequestDTO;
 import org.smalltech.hashtaglocal_backend.dto.DumpUploadUrlResponseDTO;
+import org.smalltech.hashtaglocal_backend.dto.ImportPlatformDTO;
 import org.smalltech.hashtaglocal_backend.dto.ImportStartedResponseDTO;
 import org.smalltech.hashtaglocal_backend.dto.IssueImportStatusDTO;
 import org.smalltech.hashtaglocal_backend.entity.IssueImportJob;
@@ -34,6 +36,15 @@ public class IssueImportController {
   private final IssueImportStatusRepository statusRepository;
   private final DataDumpService dataDumpService;
   private final IssueImportService issueImportService;
+
+  /** The platforms the importer reads, so the Ops page doesn't keep its own list. */
+  @GetMapping("/issues/import/platforms")
+  public List<ImportPlatformDTO> platforms() {
+    return Arrays.stream(IssueImportSource.values())
+        .filter(IssueImportSource::isImportable)
+        .map(ImportPlatformDTO::of)
+        .toList();
+  }
 
   /** Part 1: ask for an upload link. */
   @PostMapping("/issues/import/dumps/upload-url")

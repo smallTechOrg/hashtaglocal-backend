@@ -13,6 +13,7 @@ import org.smalltech.hashtaglocal_backend.entity.IssueActionEntity;
 import org.smalltech.hashtaglocal_backend.entity.IssueEntity;
 import org.smalltech.hashtaglocal_backend.mapper.IssueViewMapper;
 import org.smalltech.hashtaglocal_backend.model.GovPortalData;
+import org.smalltech.hashtaglocal_backend.model.Issue;
 import org.smalltech.hashtaglocal_backend.model.IssueActionApprovalStatus;
 import org.smalltech.hashtaglocal_backend.model.IssueActionModel;
 import org.smalltech.hashtaglocal_backend.model.IssueStatusModel;
@@ -111,6 +112,14 @@ public class IssueStoryService {
     return ordered.stream().map(this::buildStory).toList();
   }
 
+  /** Who reported the issue: the platform for an imported issue, else our user. */
+  static String reportedBy(Issue issue) {
+    if (issue.getSourceAttribution() != null) {
+      return "Issue reported on " + issue.getSourceAttribution().getName();
+    }
+    return "Issue reported by " + issue.getUser().getUsername();
+  }
+
   private IssueStory buildStory(IssueEntity issueEntity) {
     IssueResponseData responseData = issueViewMapper.map(issueEntity);
     var issue = responseData.getIssue();
@@ -122,7 +131,7 @@ public class IssueStoryService {
         TimelineEvent.builder()
             .event("REPORTED")
             .timestamp(issueEntity.getCreatedAt())
-            .details("Issue reported by " + issue.getUser().getUsername())
+            .details(reportedBy(issue))
             .build());
 
     // 2. VERIFIED — earliest VERIFY action (use createdAt = when user submitted, not approvedAt)

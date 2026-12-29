@@ -96,6 +96,22 @@ class IssueImportControllerSecurityTest {
   }
 
   @Test
+  void adminsSeeThePlatformsTheImporterReads() throws Exception {
+    mvc.perform(get("/admin/issues/import/platforms").header("Authorization", "Bearer admin-token"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.length()").value(2))
+        .andExpect(jsonPath("$[0].value").value("TYG"))
+        .andExpect(jsonPath("$[0].label").value("Track Your Garbage"))
+        .andExpect(jsonPath("$[0].can_upload").value(true))
+        .andExpect(jsonPath("$[1].value").value("BBMP"))
+        .andExpect(jsonPath("$[1].label").value("BBMP Sahaaya"))
+        .andExpect(jsonPath("$[1].can_upload").value(false));
+    mvc.perform(get("/admin/issues/import/platforms").header("Authorization", "Bearer user-token"))
+        .andExpect(status().isForbidden());
+    mvc.perform(get("/admin/issues/import/platforms")).andExpect(status().isUnauthorized());
+  }
+
+  @Test
   void adminsGetAnUploadLink() throws Exception {
     mvc.perform(
             post(UPLOAD_URL)
