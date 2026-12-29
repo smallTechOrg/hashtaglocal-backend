@@ -16,6 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.entity.UserAuthProviderEntity;
 import org.smalltech.hashtaglocal_backend.entity.UserAuthSessionEntity;
 import org.smalltech.hashtaglocal_backend.entity.UserEntity;
+import org.smalltech.hashtaglocal_backend.event.UserSignedUpEvent;
 import org.smalltech.hashtaglocal_backend.model.Platform;
 import org.smalltech.hashtaglocal_backend.model.TokenResponse;
 import org.smalltech.hashtaglocal_backend.model.request.OAuthRequest;
@@ -28,6 +29,7 @@ import org.smalltech.hashtaglocal_backend.service.TokenService;
 import org.smalltech.hashtaglocal_backend.util.AppVersionUtil;
 import org.smalltech.hashtaglocal_backend.util.UsernameUtil;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 @Slf4j
@@ -47,18 +49,21 @@ public class AppleAuthService implements OAuthService {
   private final UserAuthSessionRepository userAuthSessionRepository;
   private final TokenService tokenService;
   private final UsernameUtil usernameUtil;
+  private final ApplicationEventPublisher eventPublisher;
 
   public AppleAuthService(
       UserRepository userRepository,
       UserAuthProviderRepository userAuthProviderRepository,
       UserAuthSessionRepository userAuthSessionRepository,
       TokenService tokenService,
-      UsernameUtil usernameUtil) {
+      UsernameUtil usernameUtil,
+      ApplicationEventPublisher eventPublisher) {
     this.userRepository = userRepository;
     this.userAuthProviderRepository = userAuthProviderRepository;
     this.userAuthSessionRepository = userAuthSessionRepository;
     this.tokenService = tokenService;
     this.usernameUtil = usernameUtil;
+    this.eventPublisher = eventPublisher;
   }
 
   @Override
@@ -88,7 +93,10 @@ public class AppleAuthService implements OAuthService {
     JWTClaimsSet claims = verifyIdentityToken(identityToken);
     String sub = claims.getSubject();
     String email = (String) claims.getClaim("email");
-    return loginOrSignup(sub, email, fullName, notificationToken, platform, deviceId, appVersion);
+    // Apple sends email_verified as a boolean or as the text "true".
+    boolean emailVerified = "true".equals(String.valueOf(claims.getClaim("email_verified")));
+    return loginOrSignup(
+        sub, email, emailVerified, fullName, notificationToken, platform, deviceId, appVersion);
   }
 
   private JWTClaimsSet verifyIdentityToken(String identityToken) {
@@ -120,6 +128,7 @@ public class AppleAuthService implements OAuthService {
   private AuthTokenResponseData loginOrSignup(
       String providerUserId,
       String email,
+      boolean emailVerified,
       String fullName,
       String notificationToken,
       Platform platform,
@@ -161,6 +170,9 @@ public class AppleAuthService implements OAuthService {
                   .build());
 
       log.info("Apple provider saved | id {}", provider.getId());
+      if (emailVerified && email != null && !email.isBlank()) {
+        eventPublisher.publishEvent(new UserSignedUpEvent(user.getId(), email));
+      }
     }
 
     return createSession(user, provider, notificationToken, platform, deviceId, appVersion);

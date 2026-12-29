@@ -6,6 +6,10 @@ spring:
     url: ${TEST_DB_URL:jdbc:postgresql://localhost:5432/hashtaglocaltest}
     driver-class-name: org.postgresql.Driver
     username: ${TEST_DB_USERNAME:postgres}
+    hikari:
+      # Spring keeps the context of every differently set up test class open: ten idle connections each
+      # use up the 100 that Postgres allows.
+      minimum-idle: 1
     password: ${TEST_DB_PASSWORD}
 
   jpa:

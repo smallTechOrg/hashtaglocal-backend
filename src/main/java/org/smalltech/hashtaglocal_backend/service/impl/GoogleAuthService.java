@@ -13,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.entity.UserAuthProviderEntity;
 import org.smalltech.hashtaglocal_backend.entity.UserAuthSessionEntity;
 import org.smalltech.hashtaglocal_backend.entity.UserEntity;
+import org.smalltech.hashtaglocal_backend.event.UserSignedUpEvent;
 import org.smalltech.hashtaglocal_backend.model.GoogleUserResponse;
 import org.smalltech.hashtaglocal_backend.model.Platform;
 import org.smalltech.hashtaglocal_backend.model.TokenResponse;
@@ -26,6 +27,7 @@ import org.smalltech.hashtaglocal_backend.service.TokenService;
 import org.smalltech.hashtaglocal_backend.util.AppVersionUtil;
 import org.smalltech.hashtaglocal_backend.util.UsernameUtil;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -58,19 +60,22 @@ public class GoogleAuthService implements OAuthService {
   private final UserAuthSessionRepository userAuthSessionRepository;
   private final TokenService tokenService;
   private final UsernameUtil usernameUtil;
+  private final ApplicationEventPublisher eventPublisher;
 
   public GoogleAuthService(
       UserRepository userRepository,
       UserAuthProviderRepository userAuthProviderRepository,
       UserAuthSessionRepository userAuthSessionRepository,
       TokenService tokenService,
-      UsernameUtil usernameUtil) {
+      UsernameUtil usernameUtil,
+      ApplicationEventPublisher eventPublisher) {
 
     this.userRepository = userRepository;
     this.userAuthProviderRepository = userAuthProviderRepository;
     this.userAuthSessionRepository = userAuthSessionRepository;
     this.tokenService = tokenService;
     this.usernameUtil = usernameUtil;
+    this.eventPublisher = eventPublisher;
   }
 
   @Override
@@ -149,6 +154,7 @@ public class GoogleAuthService implements OAuthService {
     return loginOrSignup(
         payload.getSubject(),
         payload.getEmail(),
+        Boolean.TRUE.equals(payload.getEmailVerified()),
         (String) payload.get("picture"),
         (String) payload.get("name"),
         notificationToken,
@@ -190,6 +196,7 @@ public class GoogleAuthService implements OAuthService {
     return loginOrSignup(
         googleUser.getId(),
         googleUser.getEmail(),
+        Boolean.TRUE.equals(googleUser.getVerifiedEmail()),
         googleUser.getPicture(),
         googleUser.getName(),
         notificationToken,
@@ -201,6 +208,7 @@ public class GoogleAuthService implements OAuthService {
   private AuthTokenResponseData loginOrSignup(
       String providerUserId,
       String email,
+      boolean emailVerified,
       String picture,
       String name,
       String notificationToken,
@@ -252,6 +260,9 @@ public class GoogleAuthService implements OAuthService {
 
       log.info("Google provider saved | id {}", provider.getId());
       isNewUser = true;
+      if (emailVerified && email != null && !email.isBlank()) {
+        eventPublisher.publishEvent(new UserSignedUpEvent(user.getId(), email));
+      }
     }
 
     return createSession(

@@ -23,12 +23,6 @@ public interface IssueRepository extends JpaRepository<IssueEntity, Long> {
   List<IssueEntity> findByStatus(IssueStatusModel status);
 
   @EntityGraph(attributePaths = {"userEntity", "location", "location.locality"})
-  List<IssueEntity> findByStatusOrderByCreatedAtDesc(IssueStatusModel status);
-
-  @EntityGraph(attributePaths = {"userEntity", "location", "location.locality"})
-  List<IssueEntity> findByStatusInOrderByCreatedAtDesc(List<IssueStatusModel> statuses);
-
-  @EntityGraph(attributePaths = {"userEntity", "location", "location.locality"})
   @Query(
       "SELECT i FROM IssueEntity i WHERE i.status IN :statuses AND i.createdAt >= :startDate ORDER BY i.createdAt DESC")
   List<IssueEntity> findByStatusInAndCreatedAtAfterOrderByCreatedAtDesc(
