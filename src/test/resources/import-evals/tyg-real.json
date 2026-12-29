@@ -1,0 +1,5451 @@
+{
+ "dataset": "Track Your Garbage open data: citizen-reported garbage sites in India",
+ "licence": "CC BY 4.0",
+ "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+ "source": "https://trackyourgarbage.com/open-data/",
+ "generated_at": "2026-12-14T10:44:06.564Z",
+ "record_count": 343,
+ "records": [
+  {
+   "report_id": "TYG-2",
+   "state": "Karnataka",
+   "area": "Chinnappa Garden Road, Bengaluru",
+   "pincode": "560046",
+   "latitude": 13.002035,
+   "longitude": 77.602928,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-04-12",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-3",
+   "state": "Karnataka",
+   "area": "Ashoka Pillar Road, 6th Cross Road, Bengaluru",
+   "pincode": "560011",
+   "latitude": 12.938044,
+   "longitude": 77.58522,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-04-12",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-4",
+   "state": "Karnataka",
+   "area": "80 Feet Road, Lingarajapuram",
+   "pincode": "560084",
+   "latitude": 13.015762,
+   "longitude": 77.627747,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-03-19",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-5",
+   "state": "Karnataka",
+   "area": "80 Feet Road, Lingarajapuram",
+   "pincode": "560084",
+   "latitude": 13.016711,
+   "longitude": 77.627975,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-03-19",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-6",
+   "state": "Delhi",
+   "area": "Sector 29, Gurugram, Haryana",
+   "pincode": "122001",
+   "latitude": 28.463329,
+   "longitude": 77.063103,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-01-25",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-7",
+   "state": "Delhi",
+   "area": "Sector 30, Gurugram, Haryana",
+   "pincode": "122003",
+   "latitude": 28.46261,
+   "longitude": 77.065193,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-01-25",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-8",
+   "state": "Delhi",
+   "area": "Sector 44, Gurugram, Haryana",
+   "pincode": "122003",
+   "latitude": 28.453453,
+   "longitude": 77.067978,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-01-23",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-9",
+   "state": "Karnataka",
+   "area": "Chinnapa Garden, Benson Town, Bengaluru",
+   "pincode": "560046",
+   "latitude": 13.004265,
+   "longitude": 77.602913,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-01-20",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-10",
+   "state": "Jharkhand",
+   "area": "Chota Gamharia",
+   "pincode": "832108",
+   "latitude": 22.816021,
+   "longitude": 86.094582,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-11-30",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-11",
+   "state": "Karnataka",
+   "area": "Marenahalli Road, Jp Nagar",
+   "pincode": "560069",
+   "latitude": 12.916756,
+   "longitude": 77.595367,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-10-27",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-12",
+   "state": "Maharashtra",
+   "area": "Bhusawal Road",
+   "pincode": "425201",
+   "latitude": 21.041328,
+   "longitude": 75.810989,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-10-17",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-13",
+   "state": "Karnataka",
+   "area": "Pemme Gowda Road",
+   "pincode": "560006",
+   "latitude": 13.006963,
+   "longitude": 77.599106,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-09-18",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-14",
+   "state": "Karnataka",
+   "area": "Magadi",
+   "pincode": "582117",
+   "latitude": 15.217624,
+   "longitude": 75.513184,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-09-10",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-15",
+   "state": "Karnataka",
+   "area": "Mosque Road",
+   "pincode": "560005",
+   "latitude": 12.996025,
+   "longitude": 77.613388,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-08-25",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-16",
+   "state": "Karnataka",
+   "area": "Jayanagar",
+   "pincode": "560029",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-08-09",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-17",
+   "state": "Karnataka",
+   "area": "3rd Temple Road, Malleshwaram West",
+   "pincode": "560003",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-08-08",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-18",
+   "state": "Karnataka",
+   "area": "Subramanya Temple Road",
+   "pincode": "560004",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-08-07",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-19",
+   "state": "Karnataka",
+   "area": "TCM Royan Road",
+   "pincode": "560053",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-08-07",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-20",
+   "state": "Karnataka",
+   "area": "Chinnappa Garden Road",
+   "pincode": "560046",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-08-06",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-21",
+   "state": "Karnataka",
+   "area": "Pillanna Garden 2nd Stage, Jeevanahalli, Bengaluru",
+   "pincode": "560045",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-08-03",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-22",
+   "state": "Karnataka",
+   "area": "Bangalore",
+   "pincode": "560092",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Construction debris"
+   ],
+   "date_reported": "2025-08-03",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-23",
+   "state": "Karnataka",
+   "area": "Park road",
+   "pincode": "560020",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-08-02",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-24",
+   "state": "Karnataka",
+   "area": "Benson Town",
+   "pincode": "560046",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-07-24",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-25",
+   "state": "Maharashtra",
+   "area": "Baner, Pune",
+   "pincode": "411045",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [],
+   "date_reported": "2025-07-23",
+   "status": "cleaned",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-26",
+   "state": "Karnataka",
+   "area": "Bengaluru",
+   "pincode": "560064",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-07-23",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-27",
+   "state": "Karnataka",
+   "area": "Chinappa Garden Link Road, Bengaluru",
+   "pincode": "560046",
+   "latitude": 13.001393,
+   "longitude": 77.602173,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-07-20",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-28",
+   "state": "Karnataka",
+   "area": "ITI Colony, Benson Town, Bengaluru",
+   "pincode": "560046",
+   "latitude": 13.004687,
+   "longitude": 77.603966,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-07-20",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-29",
+   "state": "Karnataka",
+   "area": "Pulikeshi Nagar, Fraser Town, Bengaluru",
+   "pincode": "560005",
+   "latitude": 12.992955,
+   "longitude": 77.609474,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-07-20",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-30",
+   "state": "Karnataka",
+   "area": "Hormavu, Bengaluru",
+   "pincode": "560043",
+   "latitude": 13.028813,
+   "longitude": 77.663742,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-07-20",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-31",
+   "state": "Karnataka",
+   "area": "Kalkere, Bengaluru",
+   "pincode": "560083",
+   "latitude": 13.037328,
+   "longitude": 77.67543,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-07-20",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-32",
+   "state": "Karnataka",
+   "area": "Channasandra, Bengaluru",
+   "pincode": "560067",
+   "latitude": 13.040015,
+   "longitude": 77.67765,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-07-20",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-33",
+   "state": "Karnataka",
+   "area": "Bileshivale, Bengaluru",
+   "pincode": "560077",
+   "latitude": 13.048278,
+   "longitude": 77.680038,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-07-20",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-34",
+   "state": "Karnataka",
+   "area": "Kadaagrahara, Bengaluru",
+   "pincode": "562125",
+   "latitude": 13.053452,
+   "longitude": 77.682228,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-07-20",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-35",
+   "state": "Karnataka",
+   "area": "Kadaagrahara, Bengaluru",
+   "pincode": "562125",
+   "latitude": 13.057154,
+   "longitude": 77.683685,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-07-20",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-36",
+   "state": "Karnataka",
+   "area": "K. Channasandra, Bengaluru",
+   "pincode": "560043",
+   "latitude": 13.038452,
+   "longitude": 77.676834,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-07-20",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-37",
+   "state": "Karnataka",
+   "area": "Kalkere, Bengaluru",
+   "pincode": "560083",
+   "latitude": 13.03554,
+   "longitude": 77.675186,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2025-07-20",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-38",
+   "state": "Karnataka",
+   "area": "Florence kindergarten rt nagar",
+   "pincode": "560032",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-04-18",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-39",
+   "state": "Karnataka",
+   "area": "3rd Cross Road, RT Nagar",
+   "pincode": "560032",
+   "latitude": 13.021013,
+   "longitude": 77.593704,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-04-18",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-40",
+   "state": "Karnataka",
+   "area": "14th Cross Road, Sultanpalya",
+   "pincode": "560032",
+   "latitude": 13.029347,
+   "longitude": 77.607056,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-04-18",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-41",
+   "state": "Karnataka",
+   "area": "10th main, 36th cross, Jayanagar 5th block",
+   "pincode": "560041",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-04-19",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-42",
+   "state": "Karnataka",
+   "area": "#82 aishwaraya royal loyout, bogadi,",
+   "pincode": "570026",
+   "latitude": 12.291984,
+   "longitude": 76.592557,
+   "pile_size": "",
+   "waste_types": [
+    "Construction debris"
+   ],
+   "date_reported": "2026-04-25",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-43",
+   "state": "Karnataka",
+   "area": "2nd main road Chinnappa Garden",
+   "pincode": "560046",
+   "latitude": 13.005098,
+   "longitude": 77.603924,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-04-25",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-44",
+   "state": "Uttarakhand",
+   "area": "Kandoli",
+   "pincode": "248001",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-04-28",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-45",
+   "state": "Karnataka",
+   "area": "MCECHS Layout",
+   "pincode": "560077",
+   "latitude": 13.068637,
+   "longitude": 77.629595,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-04-28",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-46",
+   "state": "Haryana",
+   "area": "Gurgaon",
+   "pincode": "122003",
+   "latitude": 28.450166,
+   "longitude": 77.0963,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-04-30",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-47",
+   "state": "Karnataka",
+   "area": "KHB Colony Main Road, 3rd Main Road, R T Nagar",
+   "pincode": "560032",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-01-05",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-48",
+   "state": "Karnataka",
+   "area": "80 Feet Road, RT Nagar",
+   "pincode": "560032",
+   "latitude": 13.024259,
+   "longitude": 77.592766,
+   "pile_size": "",
+   "waste_types": [
+    "Construction debris"
+   ],
+   "date_reported": "2026-02-05",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-49",
+   "state": "Karnataka",
+   "area": "3rd main road vyalikaval, hbcs layout, near starlight pg, Bengaluru",
+   "pincode": "560045",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-03-05",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-50",
+   "state": "Delhi",
+   "area": "D 8 baal udhyan road uttam nagar near sikka electricaks, Delhi",
+   "pincode": "110059",
+   "latitude": 28.618681,
+   "longitude": 77.057824,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-03-05",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-51",
+   "state": "Karnataka",
+   "area": "Kumarswamy Layout, Bangalore",
+   "pincode": "560078",
+   "latitude": 12.9082,
+   "longitude": 77.562767,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-05-04",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-52",
+   "state": "Delhi",
+   "area": "Near DDA Park, Westend marg, Saidulajab, Delhi",
+   "pincode": "110030",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin"
+   ],
+   "date_reported": "2026-05-02",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-53",
+   "state": "Delhi",
+   "area": "Near DDA Park, Westend marg, Saidulajab",
+   "pincode": "110030",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-05-02",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-54",
+   "state": "Delhi",
+   "area": "PHFI, First Floor, Site No. 37 & 38, Local Shopping Complex, 3rd Floor, Plot No. 2, Post Office Marg, behind Kalkaji, Kalkaji, New Delhi, Delhi 110019, Delhi",
+   "pincode": "110019",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Construction debris"
+   ],
+   "date_reported": "2026-05-01",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-55",
+   "state": "Delhi",
+   "area": "Local shopping complex near to omaxe building, kalka ji head post office, Delhi",
+   "pincode": "110019",
+   "latitude": 28.542073,
+   "longitude": 77.257108,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-05-05",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-56",
+   "state": "Maharashtra",
+   "area": "Curry Road, Mumbai",
+   "pincode": "400012",
+   "latitude": 18.995642,
+   "longitude": 72.836653,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-05-05",
+   "status": "cleaned",
+   "date_resolved": "2026-07-03"
+  },
+  {
+   "report_id": "TYG-57",
+   "state": "Maharashtra",
+   "area": "Piramal Chambers Parel, Mumbai",
+   "pincode": "400012",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-05-05",
+   "status": "cleaned",
+   "date_resolved": "2026-07-03"
+  },
+  {
+   "report_id": "TYG-58",
+   "state": "Karnataka",
+   "area": "Skylark arcadia, kodiegahalli village main road, Bengaluru",
+   "pincode": "560067",
+   "latitude": 13.005332,
+   "longitude": 77.730369,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-05-08",
+   "status": "cleaned",
+   "date_resolved": "2026-05-12"
+  },
+  {
+   "report_id": "TYG-59",
+   "state": "Karnataka",
+   "area": "Kodigehalli main road, near Skylark Arcadua",
+   "pincode": "560067",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste",
+    "Other"
+   ],
+   "date_reported": "2026-05-10",
+   "status": "cleaned",
+   "date_resolved": "2026-05-11"
+  },
+  {
+   "report_id": "TYG-60",
+   "state": "Karnataka",
+   "area": "Akash Vaibav, 12th a main, Kaveri Nagar, Bommanahalli, Bengaluru, Karnataka 560068, Bangalore",
+   "pincode": "560068",
+   "latitude": 12.900029,
+   "longitude": 77.620903,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-05-10",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-61",
+   "state": "Karnataka",
+   "area": "70, 3rd Cross Rd, Maruthi Layout, Royal Meridian Layout, Devarachikkana Halli, Bengaluru",
+   "pincode": "560076",
+   "latitude": 12.887429,
+   "longitude": 77.622438,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-05-10",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-62",
+   "state": "Karnataka",
+   "area": "Near MEG bus stop Ulsoor, Bangalore",
+   "pincode": "560042",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin"
+   ],
+   "date_reported": "2026-05-11",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-63",
+   "state": "Karnataka",
+   "area": "Skylark arcadia, kodiegahalli village main road, Bengaluru",
+   "pincode": "560067",
+   "latitude": 13.008854,
+   "longitude": 77.734633,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-05-13",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-64",
+   "state": "Rajasthan",
+   "area": "161 East Part Green Park vistar Nangal jaisa bohara jhotwara, Jaipur",
+   "pincode": "302012",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Burnt waste",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-05-17",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-65",
+   "state": "Karnataka",
+   "area": "1st main road Near SS function hall, unity nagar,Tanisandra, Bengaluru",
+   "pincode": "560077",
+   "latitude": 13.063063,
+   "longitude": 77.630554,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping",
+    "Plastic waste",
+    "Other"
+   ],
+   "date_reported": "2026-05-22",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-66",
+   "state": "Delhi",
+   "area": "Delhi, Delhi",
+   "pincode": "110030",
+   "latitude": 28.475979,
+   "longitude": 77.110666,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-05-25",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-67",
+   "state": "Karnataka",
+   "area": "Lakshman Reddy Building, 56, Outer Ring Rd, Devarabisanahalli, Bellandur, Bengaluru, Karnataka 560103, Bangalore",
+   "pincode": "560103",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Blocked drain",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-05-27",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-68",
+   "state": "Delhi",
+   "area": "Delhi",
+   "pincode": "110030",
+   "latitude": 28.494832,
+   "longitude": 77.144066,
+   "pile_size": "",
+   "waste_types": [
+    "Blocked drain"
+   ],
+   "date_reported": "2026-05-30",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-69",
+   "state": "Karnataka",
+   "area": "B Narayanpura, Bengaluru",
+   "pincode": "560016",
+   "latitude": 12.990977,
+   "longitude": 77.676469,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-06-05",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-70",
+   "state": "Tamil Nadu",
+   "area": "168 Rajiv Gandhi Nagar, Coimbatore",
+   "pincode": "641028",
+   "latitude": 11.001925,
+   "longitude": 77.008966,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Blocked drain",
+    "Burnt waste",
+    "Construction debris",
+    "Plastic waste",
+    "Other"
+   ],
+   "date_reported": "2026-06-06",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-71",
+   "state": "Karnataka",
+   "area": "38k 22nd cross 29th Siddalingeshwara badavane, Mysore",
+   "pincode": "570008",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-06-07",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-72",
+   "state": "West Bengal",
+   "area": "Ahallya Nagar Bazar, Madurdaha Main Road, Jagatipota, Kolkata",
+   "pincode": "700099",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-06-10",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-73",
+   "state": "Karnataka",
+   "area": "Varthur Riad, Bengaluru",
+   "pincode": "560093",
+   "latitude": 12.990195,
+   "longitude": 77.662704,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-06-13",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-74",
+   "state": "Karnataka",
+   "area": "Varthur Road, Bengaluru",
+   "pincode": "560093",
+   "latitude": 12.989756,
+   "longitude": 77.663387,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-06-13",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-75",
+   "state": "Karnataka",
+   "area": "Nagavarapalya Main Road, Bengaluru",
+   "pincode": "560093",
+   "latitude": 12.988613,
+   "longitude": 77.663896,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-06-13",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-76",
+   "state": "Karnataka",
+   "area": "2nd Cross, Varthur Road,, Bengaluru",
+   "pincode": "560093",
+   "latitude": 12.990949,
+   "longitude": 77.662356,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin"
+   ],
+   "date_reported": "2026-06-13",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-77",
+   "state": "West Bengal",
+   "area": "Laketown Block A, Kolkata",
+   "pincode": "700089",
+   "latitude": 22.606424,
+   "longitude": 88.405541,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Other"
+   ],
+   "date_reported": "2026-06-15",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-78",
+   "state": "Chandigarh",
+   "area": "House no. 1023 lane 5 b  sector 35 b Chandigarh, Chandigarh",
+   "pincode": "160022",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Construction debris"
+   ],
+   "date_reported": "2026-06-15",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-79",
+   "state": "Punjab",
+   "area": "Main G T road near stretch between Aggarwal dharam Kanda, Ludhiana",
+   "pincode": "141008",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-06-15",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-80",
+   "state": "West Bengal",
+   "area": "CHANDRA MONDAL LANE SAHANAGAR, Kolkata",
+   "pincode": "700026",
+   "latitude": 22.511607,
+   "longitude": 88.342305,
+   "pile_size": "",
+   "waste_types": [
+    "Construction debris"
+   ],
+   "date_reported": "2026-06-17",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-81",
+   "state": "West Bengal",
+   "area": "CHANDRA MONDAL LANE SAHANAGAR, Kolkata",
+   "pincode": "700026",
+   "latitude": 22.511602,
+   "longitude": 88.342308,
+   "pile_size": "",
+   "waste_types": [
+    "Other"
+   ],
+   "date_reported": "2026-06-17",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-82",
+   "state": "Jharkhand",
+   "area": "Barhi chowki, Barhi",
+   "pincode": "825405",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-06-17",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-83",
+   "state": "Maharashtra",
+   "area": "Neral Bus stand road, Sai Mandir, Neral",
+   "pincode": "410101",
+   "latitude": 19.027027,
+   "longitude": 73.321228,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Burnt waste",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-06-17",
+   "status": "cleaned",
+   "date_resolved": "2026-06-19"
+  },
+  {
+   "report_id": "TYG-84",
+   "state": "Maharashtra",
+   "area": "Near Road and Railway line near Railway Under Passage opposite HMantri Niwas Society (Approx 100 Metrrs air distance from Mantri Niwas Society., Pune (Hadapsar I.E Post)",
+   "pincode": "411013",
+   "latitude": 18.497534,
+   "longitude": 73.923759,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste",
+    "Other"
+   ],
+   "date_reported": "2026-06-20",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-85",
+   "state": "Madhya Pradesh",
+   "area": "Plot No. 1 New Market TT Nagar Bhopal, BHOPAL",
+   "pincode": "462003",
+   "latitude": 23.2649,
+   "longitude": 77.4787,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-06-25",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-86",
+   "state": "Gujarat",
+   "area": "Near block no 190 gota housing mahatma gandhi vasahat gota, Ahmedabad",
+   "pincode": "380060",
+   "latitude": 23.105815,
+   "longitude": 72.530672,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-06-26",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-87",
+   "state": "West Bengal",
+   "area": "7/h/9/2 Rai Charan Paul lane, Kolkata",
+   "pincode": "700046",
+   "latitude": 22.54208,
+   "longitude": 88.379452,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-06-27",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-88",
+   "state": "Punjab",
+   "area": "B-34-340 pritam Nagar Ludhiana, Ludhiana",
+   "pincode": "141001",
+   "latitude": 30.927267,
+   "longitude": 75.829948,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-06-26",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-89",
+   "state": "West Bengal",
+   "area": "14, Naren Sarkar Rd, Kolkata",
+   "pincode": "700008",
+   "latitude": 22.52074,
+   "longitude": 88.348675,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping",
+    "Other"
+   ],
+   "date_reported": "2026-06-29",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-90",
+   "state": "Karnataka",
+   "area": "Horamavu, Sri Anjaneya Swami Temple, M Vishveshvaraiah Nagar, Horamavu, Bengaluru, Karnataka 560016, India, Bengaluru",
+   "pincode": "560043",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Burnt waste",
+    "Construction debris",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-06-30",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-91",
+   "state": "Karnataka",
+   "area": "69, Balaji Comforts, Bengaluru",
+   "pincode": "560078",
+   "latitude": 12.897572,
+   "longitude": 77.563034,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-07-02",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-92",
+   "state": "Gujarat",
+   "area": "swaminarayan society Sheri no-7",
+   "pincode": "395010",
+   "latitude": 21.199565,
+   "longitude": 72.856528,
+   "pile_size": "",
+   "waste_types": [
+    "Other"
+   ],
+   "date_reported": "2026-07-04",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-94",
+   "state": "Uttar Pradesh",
+   "area": "Crown Block, Sahu City, Sultanpur Road, Near Alfa Public College,",
+   "pincode": "226501",
+   "latitude": 26.783012,
+   "longitude": 81.069992,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Construction debris"
+   ],
+   "date_reported": "2026-07-04",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-95",
+   "state": "Madhya Pradesh",
+   "area": "Parijat Complex Parking Vande matram sq. Bittan market",
+   "pincode": "462016",
+   "latitude": 23.214999,
+   "longitude": 77.430688,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-07-07",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-96",
+   "state": "Maharashtra",
+   "area": "Mama chowk civil lines",
+   "pincode": "441601",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-07-07",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-97",
+   "state": "West Bengal",
+   "area": "JADAVGARH",
+   "pincode": "700078",
+   "latitude": 22.51089,
+   "longitude": 88.380691,
+   "pile_size": "",
+   "waste_types": [
+    "Other"
+   ],
+   "date_reported": "2026-05-01",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-98",
+   "state": "Karnataka",
+   "area": "3rd cross 3rd phase 6th main Peenya industrial area near sbi circle",
+   "pincode": "560058",
+   "latitude": 13.026385,
+   "longitude": 77.521786,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-07-08",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-99",
+   "state": "Maharashtra",
+   "area": "Kalas Vishrantwadi",
+   "pincode": "411015",
+   "latitude": 18.580351,
+   "longitude": 73.872395,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin"
+   ],
+   "date_reported": "2026-07-08",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-100",
+   "state": "Maharashtra",
+   "area": "Vishrantwadi",
+   "pincode": "411015",
+   "latitude": 18.580484,
+   "longitude": 73.872733,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin"
+   ],
+   "date_reported": "2026-07-08",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-101",
+   "state": "Maharashtra",
+   "area": "A- 201, Brookside housing society, Kalas Road, Vishrantwadi, Pune 411015",
+   "pincode": "411015",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping"
+   ],
+   "date_reported": "2026-07-08",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-102",
+   "state": "West Bengal",
+   "area": "6/1, Ahiripukur Second Lane",
+   "pincode": "700019",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping",
+    "Blocked drain",
+    "Construction debris"
+   ],
+   "date_reported": "2026-07-08",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-103",
+   "state": "Madhya Pradesh",
+   "area": "Parijat Complex Parking Vande matram sq. Bittan market, Bhopal",
+   "pincode": "462016",
+   "latitude": 23.214968,
+   "longitude": 77.4307,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-07-09",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-104",
+   "state": "Uttar Pradesh",
+   "area": "Vrindavan Colony Sector 12",
+   "pincode": "226029",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Burnt waste",
+    "Plastic waste",
+    "Other"
+   ],
+   "date_reported": "2026-07-10",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-105",
+   "state": "Telangana",
+   "area": "Plot No 22, Hastinapuri colony, Sainikpuri Post Office",
+   "pincode": "500094",
+   "latitude": 17.490511,
+   "longitude": 78.539357,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-07-10",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-106",
+   "state": "Tamil Nadu",
+   "area": "Bajanakoil 3rd street",
+   "pincode": "600049",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-07-11",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-107",
+   "state": "Madhya Pradesh",
+   "area": "Parijat Complex Parking Vande matram sq. Bittan market",
+   "pincode": "462016",
+   "latitude": 23.214991,
+   "longitude": 77.43067,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-07-11",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-108",
+   "state": "Maharashtra",
+   "area": "Tandel street dongri Siddhi mohalla",
+   "pincode": "400009",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-01-07",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-109",
+   "state": "Uttar Pradesh",
+   "area": "Ruchi Khand 2",
+   "pincode": "226002",
+   "latitude": 26.792793,
+   "longitude": 80.941979,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-07-11",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-110",
+   "state": "Chhattisgarh",
+   "area": "Talpuri B block parijat 62 building",
+   "pincode": "490006",
+   "latitude": 21.171623,
+   "longitude": 81.325977,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-07-12",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-111",
+   "state": "West Bengal",
+   "area": "Bande Ali palli",
+   "pincode": "700070",
+   "latitude": 22.466767,
+   "longitude": 88.361565,
+   "pile_size": "",
+   "waste_types": [
+    "Plastic waste"
+   ],
+   "date_reported": "2026-07-13",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-112",
+   "state": "Maharashtra",
+   "area": "Gopal Nagar",
+   "pincode": "421302",
+   "latitude": 19.296131,
+   "longitude": 73.064124,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Blocked drain"
+   ],
+   "date_reported": "2026-07-15",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-113",
+   "state": "Madhya Pradesh",
+   "area": "80, kailash nagar phase 3 , Semra kalan , Near Saurabh doodh factory",
+   "pincode": "462010",
+   "latitude": 23.270743,
+   "longitude": 77.434509,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-07-15",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-114",
+   "state": "Maharashtra",
+   "area": "Near eknath mandir, Prabhu Ali, Mandai",
+   "pincode": "421302",
+   "latitude": 19.300919,
+   "longitude": 73.057367,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste",
+    "Other"
+   ],
+   "date_reported": "2026-07-14",
+   "status": "cleaned",
+   "date_resolved": "2026-07-17"
+  },
+  {
+   "report_id": "TYG-115",
+   "state": "Uttar Pradesh",
+   "area": "Bambaghar shantinagar, Lucknow",
+   "pincode": "226003",
+   "latitude": 26.88343,
+   "longitude": 80.893727,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping",
+    "Plastic waste",
+    "Other"
+   ],
+   "date_reported": "2026-07-16",
+   "status": "cleaned",
+   "date_resolved": "2026-07-18"
+  },
+  {
+   "report_id": "TYG-116",
+   "state": "Telangana",
+   "area": "Alkapuri township, road no 19",
+   "pincode": "500089",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Other"
+   ],
+   "date_reported": "2026-07-19",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-117",
+   "state": "Uttar Pradesh",
+   "area": "456/352 SAJJAD BAGH COLONY",
+   "pincode": "226003",
+   "latitude": 26.882943,
+   "longitude": 80.902949,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-07-20",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-118",
+   "state": "Telangana",
+   "area": "Ms function hall nawab sab kuntha",
+   "pincode": "500053",
+   "latitude": 17.338229,
+   "longitude": 78.453794,
+   "pile_size": "",
+   "waste_types": [
+    "Plastic waste"
+   ],
+   "date_reported": "2026-07-21",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-119",
+   "state": "Maharashtra",
+   "area": "Divya stuti Kanyapada",
+   "pincode": "400063",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping",
+    "Burnt waste",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-07-21",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-120",
+   "state": "Karnataka",
+   "area": "Thirumenahalli main road, next to mont Zion apartments",
+   "pincode": "560064",
+   "latitude": 13.099099,
+   "longitude": 77.6419,
+   "pile_size": "",
+   "waste_types": [
+    "Burnt waste"
+   ],
+   "date_reported": "2026-07-23",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-121",
+   "state": "Madhya Pradesh",
+   "area": "Parijat Complex Parking Vande matram sq. Bittan market",
+   "pincode": "462016",
+   "latitude": 23.21499,
+   "longitude": 77.430718,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-07-23",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-122",
+   "state": "Punjab",
+   "area": "Near YPS chawnk",
+   "pincode": "160055",
+   "latitude": 30.705908,
+   "longitude": 76.733958,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-07-24",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-123",
+   "state": "Punjab",
+   "area": "Prem gali",
+   "pincode": "141008",
+   "latitude": 30.918151,
+   "longitude": 75.862547,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-07-25",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-124",
+   "state": "Punjab",
+   "area": "Prem gali st no. 1 old madhopuri",
+   "pincode": "141001",
+   "latitude": 30.918158,
+   "longitude": 75.862466,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping"
+   ],
+   "date_reported": "2026-07-25",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-125",
+   "state": "West Bengal",
+   "area": "Block-F, Patuli, Kolkata-94",
+   "pincode": "700094",
+   "latitude": 22.469487,
+   "longitude": 88.387816,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Construction debris"
+   ],
+   "date_reported": "2026-07-25",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-126",
+   "state": "West Bengal",
+   "area": "1/1 Dr Rajkumar kundu lane shibpur howrah",
+   "pincode": "711102",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping",
+    "Other"
+   ],
+   "date_reported": "2026-07-26",
+   "status": "cleaned",
+   "date_resolved": "2026-07-27"
+  },
+  {
+   "report_id": "TYG-127",
+   "state": "Telangana",
+   "area": "Rajarajeshwari nagar colony ,Srihari arcade dead end road , kondapur",
+   "pincode": "500084",
+   "latitude": 17.466826,
+   "longitude": 78.358639,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Construction debris",
+    "Other"
+   ],
+   "date_reported": "2026-07-27",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-128",
+   "state": "Maharashtra",
+   "area": "Ganesh Marg, Hariyali Village, Near Shiv Sena Shakha, Tagore Nagar, Vikhroli East",
+   "pincode": "400083",
+   "latitude": 19.117384,
+   "longitude": 72.929342,
+   "pile_size": "",
+   "waste_types": [
+    "Construction debris"
+   ],
+   "date_reported": "2026-07-28",
+   "status": "cleaned",
+   "date_resolved": "2026-07-28"
+  },
+  {
+   "report_id": "TYG-129",
+   "state": "Karnataka",
+   "area": "Inside Deccan international school Padmanabhanagar",
+   "pincode": "560061",
+   "latitude": 12.91139,
+   "longitude": 77.551617,
+   "pile_size": "",
+   "waste_types": [
+    "Other"
+   ],
+   "date_reported": "2026-07-28",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-130",
+   "state": "West Bengal",
+   "area": "Gopi Mondal lane Cossipore",
+   "pincode": "700002",
+   "latitude": 22.625476,
+   "longitude": 88.373359,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping",
+    "Construction debris",
+    "Other"
+   ],
+   "date_reported": "2026-07-29",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-131",
+   "state": "West Bengal",
+   "area": "189A Kalighat Road ,Kolkata 700026, Chakrobarty Para , Near Kalighat bazaar , Ward 83 , Borough VIII",
+   "pincode": "700026",
+   "latitude": 22.521815,
+   "longitude": 88.341635,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin"
+   ],
+   "date_reported": "2026-07-30",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-132",
+   "state": "Karnataka",
+   "area": "19th cross, last house, MTS layout, kengeri upanagar",
+   "pincode": "560060",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-07-31",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-133",
+   "state": "Karnataka",
+   "area": "18th main road Padmanabhanagar, opposite to deccan international school",
+   "pincode": "560061",
+   "latitude": 12.913406,
+   "longitude": 77.553021,
+   "pile_size": "",
+   "waste_types": [
+    "Construction debris"
+   ],
+   "date_reported": "2026-07-31",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-134",
+   "state": "Karnataka",
+   "area": "Gollahalli",
+   "pincode": "560100",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Burnt waste",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-07-31",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-135",
+   "state": "Karnataka",
+   "area": "Klassil Comfort, 80, 27th Cross Rd, ITI Layout, Sector 2, HSR Layout, Bengaluru, Karnataka 560102",
+   "pincode": "560102",
+   "latitude": 12.903256,
+   "longitude": 77.647089,
+   "pile_size": "",
+   "waste_types": [
+    "Construction debris",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-08-01",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-136",
+   "state": "West Bengal",
+   "area": "Dasadron",
+   "pincode": "700136",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Blocked drain"
+   ],
+   "date_reported": "2026-08-01",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-137",
+   "state": "West Bengal",
+   "area": "Jhamapukur Lane",
+   "pincode": "700009",
+   "latitude": 22.57956,
+   "longitude": 88.367793,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-08-01",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-138",
+   "state": "Karnataka",
+   "area": "42 Queen Square Vilals ,Sarjapur",
+   "pincode": "562125",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Burnt waste",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-08-02",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-139",
+   "state": "Karnataka",
+   "area": "No.16th 11th Main Road, Vasanth Nagar",
+   "pincode": "560051",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-08-02",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-140",
+   "state": "Gujarat",
+   "area": "Kharwawad, Nanpura",
+   "pincode": "395001",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-08-04",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-141",
+   "state": "Karnataka",
+   "area": "Behind Athena showroom near sri balaji ladies pg kadubeesanahalli panathur road",
+   "pincode": "560103",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin"
+   ],
+   "date_reported": "2026-08-06",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-142",
+   "state": "Uttar Pradesh",
+   "area": "Faizullaganj in front of rukmini puram colony Ghaila road",
+   "pincode": "226020",
+   "latitude": 26.89798,
+   "longitude": 80.921392,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin"
+   ],
+   "date_reported": "2026-08-06",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-143",
+   "state": "Maharashtra",
+   "area": "Ansari phata near canal",
+   "pincode": "412307",
+   "latitude": 18.506412,
+   "longitude": 73.958985,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-08-06",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-144",
+   "state": "Rajasthan",
+   "area": "Gamothwara Bazar, Near Roadways Bus Stand Wall",
+   "pincode": "314025",
+   "latitude": 23.665788,
+   "longitude": 74.023715,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Other"
+   ],
+   "date_reported": "2026-08-07",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-145",
+   "state": "Gujarat",
+   "area": "SHAKTIDHAM SOC., PRAJAPATI VAS, SHAHWADI, NAROL, AHMEDABAD, GUJARAT-382405",
+   "pincode": "382405",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Other"
+   ],
+   "date_reported": "2026-08-08",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-146",
+   "state": "Karnataka",
+   "area": "Sarakki Main Road, JP Nagar 1 Phase",
+   "pincode": "560078",
+   "latitude": 12.914769,
+   "longitude": 77.579122,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-08-09",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-147",
+   "state": "Maharashtra",
+   "area": "Hub Mall Metro Station.Below the Pillars",
+   "pincode": "400063",
+   "latitude": 19.153349,
+   "longitude": 72.844346,
+   "pile_size": "",
+   "waste_types": [
+    "Other"
+   ],
+   "date_reported": "2026-07-01",
+   "status": "cleaned",
+   "date_resolved": "2026-08-14"
+  },
+  {
+   "report_id": "TYG-148",
+   "state": "Karnataka",
+   "area": "6th&7th Main road, near 108 Ganesha temple, Kumaraswamy layout 2nd stage",
+   "pincode": "560111",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Construction debris"
+   ],
+   "date_reported": "2026-08-10",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-149",
+   "state": "West Bengal",
+   "area": "2nd floor, ganapati swarnalata ashwini apt, kasari bagan, nilgunj road",
+   "pincode": "700114",
+   "latitude": 22.690395,
+   "longitude": 88.380067,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-08-11",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-150",
+   "state": "Tamil Nadu",
+   "area": "20, EAST STREET, KALLIMADAI, SINGANALLUR",
+   "pincode": "641005",
+   "latitude": 10.993633,
+   "longitude": 77.014709,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-08-12",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-151",
+   "state": "Madhya Pradesh",
+   "area": "h no.186, jain nagar, lalghati",
+   "pincode": "462030",
+   "latitude": 23.279623,
+   "longitude": 77.37389,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Construction debris",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-08-13",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-152",
+   "state": "Madhya Pradesh",
+   "area": "Fatehgarh near indian tea house bhopal",
+   "pincode": "462001",
+   "latitude": 23.258013,
+   "longitude": 77.395909,
+   "pile_size": "",
+   "waste_types": [
+    "Other"
+   ],
+   "date_reported": "2026-08-13",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-153",
+   "state": "Gujarat",
+   "area": "J 201 Samruddhi Residency Opposite Akruti Township narol",
+   "pincode": "382405",
+   "latitude": 22.953056,
+   "longitude": 72.597625,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-08-14",
+   "status": "cleaned",
+   "date_resolved": "2026-08-14"
+  },
+  {
+   "report_id": "TYG-154",
+   "state": "Jharkhand",
+   "area": "Adityapur 2 main road",
+   "pincode": "831013",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-08-15",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-155",
+   "state": "West Bengal",
+   "area": "Alipurduar ward no 7 it khola chamra ghudam road",
+   "pincode": "736121",
+   "latitude": 26.489141,
+   "longitude": 89.52545,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin"
+   ],
+   "date_reported": "2026-08-15",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-156",
+   "state": "Karnataka",
+   "area": "Manorayanapalya, 2nd A Cross slum area near Sri Channakeshava Nilaya. Right-side from the front of dodamma devastha.",
+   "pincode": "560032",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Burnt waste"
+   ],
+   "date_reported": "2026-08-15",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-157",
+   "state": "Uttar Pradesh",
+   "area": "Tikonia park, south City Lucknow",
+   "pincode": "226025",
+   "latitude": 26.769599,
+   "longitude": 80.936562,
+   "pile_size": "",
+   "waste_types": [
+    "Other"
+   ],
+   "date_reported": "2026-08-17",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-158",
+   "state": "Rajasthan",
+   "area": "Lalpura house MI road",
+   "pincode": "302001",
+   "latitude": 26.919813,
+   "longitude": 75.80016,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-08-17",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-159",
+   "state": "Tamil Nadu",
+   "area": "20, EAST STREET, KALLIMADAI, SINGANALLUR",
+   "pincode": "641005",
+   "latitude": 10.993637,
+   "longitude": 77.014696,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-08-17",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-160",
+   "state": "Madhya Pradesh",
+   "area": "758  PANCHSHEEL NAGAR near dubey clinic",
+   "pincode": "462003",
+   "latitude": 23.221711,
+   "longitude": 77.409622,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-08-18",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-161",
+   "state": "Rajasthan",
+   "area": "Karim masjid",
+   "pincode": "302002",
+   "latitude": 26.938332,
+   "longitude": 75.84318,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-08-18",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-162",
+   "state": "Karnataka",
+   "area": "Near BMTC depot - 42, Carmelaram, Hadosiddapura, Chikkakannali, Kodathi JHC",
+   "pincode": "560035",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-08-20",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-163",
+   "state": "Maharashtra",
+   "area": "JJ colony sv road behind kc marg nearby G wing",
+   "pincode": "400050",
+   "latitude": 19.051867,
+   "longitude": 72.836671,
+   "pile_size": "",
+   "waste_types": [
+    "Construction debris"
+   ],
+   "date_reported": "2026-08-22",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-164",
+   "state": "Punjab",
+   "area": "Street no.1 dhillon colony main lohara road near ajay medicos",
+   "pincode": "141010",
+   "latitude": 30.850221,
+   "longitude": 75.904328,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste",
+    "Other: People are throwing garbage near empty plot"
+   ],
+   "date_reported": "2026-08-22",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-165",
+   "state": "Telangana",
+   "area": "Ramchandra puram",
+   "pincode": "502305",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-08-22",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-166",
+   "state": "Telangana",
+   "area": "Beside Shah motors",
+   "pincode": "502032",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-08-23",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-167",
+   "state": "Gujarat",
+   "area": "AADESH EV HUB , gajera compound near , Ar mall behind, mota varachha, Surat",
+   "pincode": "394101",
+   "latitude": 21.233464,
+   "longitude": 72.874812,
+   "pile_size": "",
+   "waste_types": [
+    "Plastic waste",
+    "Other: Papar waste Card boards"
+   ],
+   "date_reported": "2026-08-24",
+   "status": "cleaned",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-168",
+   "state": "West Bengal",
+   "area": "40B/2 BAKUL BAGAN ROAD",
+   "pincode": "700025",
+   "latitude": 22.527374,
+   "longitude": 88.350083,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-08-24",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-169",
+   "state": "Tamil Nadu",
+   "area": "Sri Rajeswari Tower, Yamuna St, Sri Balaji Nagar, Urapakkam, 603211",
+   "pincode": "603211",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-08-25",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-170",
+   "state": "Telangana",
+   "area": "7-1-282/c/1/57 , lingaiah nagar colony, balkampet",
+   "pincode": "500018",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin"
+   ],
+   "date_reported": "2026-08-26",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-171",
+   "state": "Telangana",
+   "area": "Sanjay Gandhi Nagar, jagathgiri gutta",
+   "pincode": "500037",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-08-31",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-172",
+   "state": "West Bengal",
+   "area": "CGO complex, DF block, Sector 1, Salt lake",
+   "pincode": "700064",
+   "latitude": 22.592681,
+   "longitude": 88.415006,
+   "pile_size": "",
+   "waste_types": [
+    "Other: open dumping of food waste on roadside",
+    "occupying the foothpath too."
+   ],
+   "date_reported": "2026-08-31",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-173",
+   "state": "West Bengal",
+   "area": "6, OLD POST OFFICE STREET, TEMPLE CHAMBERS, 3RD FLOOR",
+   "pincode": "700001",
+   "latitude": 22.568811,
+   "longitude": 88.34447,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-09-01",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-174",
+   "state": "Karnataka",
+   "area": "Aishwarya Building, #25, 1st Cross, 1st main road, rajeshwarinagari, laggere",
+   "pincode": "560058",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-09-03",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-175",
+   "state": "West Bengal",
+   "area": "Sodepur Road",
+   "pincode": "700082",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-09-03",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-176",
+   "state": "Haryana",
+   "area": "A block Palam Vihar",
+   "pincode": "122017",
+   "latitude": 28.505087,
+   "longitude": 77.037205,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-09-04",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-177",
+   "state": "Maharashtra",
+   "area": "Palaspe phat, Panvel",
+   "pincode": "410206",
+   "latitude": 18.967695,
+   "longitude": 73.124965,
+   "pile_size": "",
+   "waste_types": [
+    "Plastic waste"
+   ],
+   "date_reported": "2026-09-05",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-178",
+   "state": "Tamil Nadu",
+   "area": "Police Colony 1st street",
+   "pincode": "603211",
+   "latitude": 12.864865,
+   "longitude": 80.063823,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping"
+   ],
+   "date_reported": "2026-09-05",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-179",
+   "state": "Tamil Nadu",
+   "area": "Urapakkam railway station road",
+   "pincode": "603211",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Blocked drain",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-09-05",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-180",
+   "state": "West Bengal",
+   "area": "Rai Charan Pal Lane",
+   "pincode": "700046",
+   "latitude": 22.542763,
+   "longitude": 88.376637,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping",
+    "Construction debris",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-09-06",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-181",
+   "state": "Rajasthan",
+   "area": "Plot No 13-A, Ashok Vatika, Badarwas",
+   "pincode": "302020",
+   "latitude": 26.878235,
+   "longitude": 75.74105,
+   "pile_size": "",
+   "waste_types": [
+    "Plastic waste"
+   ],
+   "date_reported": "2026-09-06",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-182",
+   "state": "Gujarat",
+   "area": "Sanand Ahmedabad, mankol cross road , near V & G super Mall",
+   "pincode": "380055",
+   "latitude": 23.00051,
+   "longitude": 72.510064,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-09-06",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-183",
+   "state": "Karnataka",
+   "area": "4th cross 5th main Akshayanagara",
+   "pincode": "560068",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Construction debris"
+   ],
+   "date_reported": "2026-09-07",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-184",
+   "state": "Maharashtra",
+   "area": "Taha s calcuttawala, Mumbai",
+   "pincode": "400008",
+   "latitude": 18.961801,
+   "longitude": 72.829373,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-09-08",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-185",
+   "state": "Karnataka",
+   "area": "7th cross road, PR layout Murugeshpallya, Bengaluru",
+   "pincode": "560017",
+   "latitude": 12.955742,
+   "longitude": 77.649059,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Construction debris",
+    "Other: Leaves and branches trimmed from the area. Regular dry waste"
+   ],
+   "date_reported": "2026-09-08",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-186",
+   "state": "Telangana",
+   "area": "Nearby Address: JunyCookie, 38, Izzathnagar, Hyderabad, Telangana 500084",
+   "pincode": "500084",
+   "latitude": 17.466457,
+   "longitude": 78.377852,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-09-08",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-187",
+   "state": "Ladakh",
+   "area": "Choglamsar",
+   "pincode": "194101",
+   "latitude": 34.114231,
+   "longitude": 77.562012,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-09-11",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-188",
+   "state": "Maharashtra",
+   "area": "Besa Rd, Besa, Besa Pipla, Maharashtra 440027(33RR+R97 Besa Pipla, Maharashtra)",
+   "pincode": "440037",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping",
+    "Blocked drain",
+    "Burnt waste",
+    "Construction debris",
+    "Plastic waste",
+    "Other: 🙏Open garbage dumping",
+    "burning of garbage on either side of the NALA",
+    "foul fumes daily. Please take action immediately local authorities does nothing",
+    "due to nala boundary decoration its not visible from the pul but local residence suffer from it"
+   ],
+   "date_reported": "2026-09-11",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-189",
+   "state": "Maharashtra",
+   "area": "Shriram nagar, Besa, Besa Pipla, Maharashtra 440037",
+   "pincode": "440037",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Blocked drain",
+    "Burnt waste",
+    "Construction debris",
+    "Plastic waste",
+    "Other: Daily burning of garbage",
+    "throwing garbage in plastic in nala",
+    "open defecation directly in nala by the last house in lane"
+   ],
+   "date_reported": "2026-09-12",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-190",
+   "state": "Telangana",
+   "area": "hyd 18-2-14, KANDIKAL GATE, RILWAY TRACK, FALAKNUMA",
+   "pincode": "500053",
+   "latitude": 17.338086,
+   "longitude": 78.480089,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Burnt waste",
+    "Construction debris",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-09-14",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-191",
+   "state": "Telangana",
+   "area": "Kandikal Gate,below the flyover bridge.Total length upto toddy shop",
+   "pincode": "500053",
+   "latitude": 17.338085,
+   "longitude": 78.48009,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Burnt waste",
+    "Construction debris",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-09-14",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-192",
+   "state": "Maharashtra",
+   "area": "704, MANGALMURTI GALAXY, NEAR DNS BANK, THAKU, MUMBAI",
+   "pincode": "421201",
+   "latitude": 19.227695,
+   "longitude": 73.10949,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Construction debris"
+   ],
+   "date_reported": "",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-193",
+   "state": "Karnataka",
+   "area": "No 11 1st Block B cross kanakanagar",
+   "pincode": "560032",
+   "latitude": 13.033892,
+   "longitude": 77.608427,
+   "pile_size": "",
+   "waste_types": [
+    "Other: Street cleaning not done from few days."
+   ],
+   "date_reported": "2026-09-14",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-194",
+   "state": "Karnataka",
+   "area": "Bangalore",
+   "pincode": "560068",
+   "latitude": 12.871174,
+   "longitude": 77.616648,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-09-15",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-195",
+   "state": "Rajasthan",
+   "area": "93B Barkat Nagar Tonk Phatak Jaipur",
+   "pincode": "302015",
+   "latitude": 26.87675,
+   "longitude": 75.791955,
+   "pile_size": "",
+   "waste_types": [
+    "Other: Infectional waste"
+   ],
+   "date_reported": "2026-09-13",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-196",
+   "state": "Karnataka",
+   "area": "Prakruthi Agro tech, Chikkalsandra main road",
+   "pincode": "560061",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Burnt waste"
+   ],
+   "date_reported": "2026-09-15",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-197",
+   "state": "West Bengal",
+   "area": "Tcs gp main rd, opp Street 372, in front of MANI CASA society, Action Area 2, new town",
+   "pincode": "700135",
+   "latitude": 22.586778,
+   "longitude": 88.48651,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Construction debris",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-09-17",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-198",
+   "state": "West Bengal",
+   "area": "In front of Ecospace Residencia, AA 2, NEWTOWN",
+   "pincode": "700160",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Construction debris",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-09-17",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-199",
+   "state": "West Bengal",
+   "area": "3, DR. G S BOSE ROAD, NEAR LUMBINI PARK MENTAL HOSPITAL, Near Shyam Mandir",
+   "pincode": "700039",
+   "latitude": 22.525744,
+   "longitude": 88.377734,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping"
+   ],
+   "date_reported": "2026-09-18",
+   "status": "cleaned",
+   "date_resolved": "2026-10-14"
+  },
+  {
+   "report_id": "TYG-200",
+   "state": "Rajasthan",
+   "area": "National Archives of India, Jhalana Institutional Area, Jhalana Doongri, Jaipur, Jaipur Nagar Nigam Area, Rajasthan",
+   "pincode": "302004",
+   "latitude": 26.87143,
+   "longitude": 75.818558,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-09-18",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-201",
+   "state": "Rajasthan",
+   "area": "Raja Park / Gali number 3",
+   "pincode": "302004",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-09-18",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-202",
+   "state": "Karnataka",
+   "area": "101, Royal Castle Apartment, 5th Cross, 5th Main, Kodihalli, Indranagar",
+   "pincode": "560008",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-09-18",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-203",
+   "state": "Tamil Nadu",
+   "area": "NO.5,2ND STREET,VALLALAR NAGAR,THIRUMULLAIVOYAL,CHENNAI-62, Thiruvallur",
+   "pincode": "600062",
+   "latitude": 13.135513,
+   "longitude": 80.133978,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-09-20",
+   "status": "cleaned",
+   "date_resolved": "2026-09-21"
+  },
+  {
+   "report_id": "TYG-204",
+   "state": "Gujarat",
+   "area": "C169 cozy corner gate no-5someshwar park-3",
+   "pincode": "380054",
+   "latitude": 23.059857,
+   "longitude": 72.524692,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-09-20",
+   "status": "cleaned",
+   "date_resolved": "2026-09-21"
+  },
+  {
+   "report_id": "TYG-205",
+   "state": "Gujarat",
+   "area": "C-169 cozy corner gate no-5 Someshwar park-3",
+   "pincode": "380054",
+   "latitude": 23.059852,
+   "longitude": 72.524685,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping"
+   ],
+   "date_reported": "2026-09-20",
+   "status": "cleaned",
+   "date_resolved": "2026-09-21"
+  },
+  {
+   "report_id": "TYG-206",
+   "state": "Uttar Pradesh",
+   "area": "Block C rajajipuram colony",
+   "pincode": "226017",
+   "latitude": 26.838149,
+   "longitude": 80.884927,
+   "pile_size": "",
+   "waste_types": [
+    "Construction debris"
+   ],
+   "date_reported": "2026-09-22",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-207",
+   "state": "Rajasthan",
+   "area": "Bajrang vihar colony goner road luniyawas",
+   "pincode": "302031",
+   "latitude": 26.868104,
+   "longitude": 75.89061,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Blocked drain"
+   ],
+   "date_reported": "2026-09-20",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-208",
+   "state": "Uttar Pradesh",
+   "area": "R.K Enterprises Near Satpurva Road Dubagga Lucknow",
+   "pincode": "226101",
+   "latitude": 26.889815,
+   "longitude": 80.847902,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping",
+    "Burnt waste",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-09-24",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-209",
+   "state": "Uttar Pradesh",
+   "area": "priyadarshini colony sitapur road sector c opposite khushboo complex",
+   "pincode": "226020",
+   "latitude": 26.897096,
+   "longitude": 80.934271,
+   "pile_size": "",
+   "waste_types": [
+    "Blocked drain"
+   ],
+   "date_reported": "2026-09-25",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-210",
+   "state": "Karnataka",
+   "area": "Thippasandra",
+   "pincode": "560075",
+   "latitude": 12.973117,
+   "longitude": 77.649467,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Construction debris",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-09-27",
+   "status": "cleaned",
+   "date_resolved": "2026-09-27"
+  },
+  {
+   "report_id": "TYG-211",
+   "state": "Karnataka",
+   "area": "Lakshmi Layout, Vittasandra",
+   "pincode": "560114",
+   "latitude": 12.867924,
+   "longitude": 77.628804,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-09-18",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-212",
+   "state": "Karnataka",
+   "area": "Balaji Layout, OMBR Layout, Banaswadi",
+   "pincode": "560043",
+   "latitude": 13.008988,
+   "longitude": 77.648389,
+   "pile_size": "",
+   "waste_types": [
+    "Other: Garbage disposal"
+   ],
+   "date_reported": "2026-09-27",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-213",
+   "state": "Karnataka",
+   "area": "Sanjeevini Nagar, Bengaluru,",
+   "pincode": "560091",
+   "latitude": 12.998808,
+   "longitude": 77.500831,
+   "pile_size": "",
+   "waste_types": [
+    "Blocked drain",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-09-27",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-214",
+   "state": "Karnataka",
+   "area": "Thippasandra",
+   "pincode": "560075",
+   "latitude": 12.973102,
+   "longitude": 77.649464,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Construction debris",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-09-28",
+   "status": "cleaned",
+   "date_resolved": "2026-09-29"
+  },
+  {
+   "report_id": "TYG-215",
+   "state": "Karnataka",
+   "area": "3rd Cross, Papaiah Reddy Layout, Munekolala, Marathahalli",
+   "pincode": "560037",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Blocked drain",
+    "Burnt waste",
+    "Construction debris",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-09-25",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-216",
+   "state": "Karnataka",
+   "area": "Chikkalasandra",
+   "pincode": "560061",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Burnt waste"
+   ],
+   "date_reported": "2026-09-28",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-217",
+   "state": "Rajasthan",
+   "area": "1/1021 neemuch kehda",
+   "pincode": "313001",
+   "latitude": 24.618727,
+   "longitude": 73.682173,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping",
+    "Burnt waste",
+    "Construction debris",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-09-28",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-218",
+   "state": "Maharashtra",
+   "area": "Off marve road, Ali talao road. Kharodi",
+   "pincode": "400095",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping"
+   ],
+   "date_reported": "2026-09-26",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-219",
+   "state": "Karnataka",
+   "area": "Vp road madiwala 5th cross, Bangalore",
+   "pincode": "560068",
+   "latitude": 12.921673,
+   "longitude": 77.618386,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-09-28",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-220",
+   "state": "Rajasthan",
+   "area": "Mandore Road in front of Police Station",
+   "pincode": "342304",
+   "latitude": 26.342388,
+   "longitude": 73.039485,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping"
+   ],
+   "date_reported": "2026-09-28",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-221",
+   "state": "Karnataka",
+   "area": "29, Muneshwara Nagar Rd, Survey Number 4 Munimarappa Block, Dr Ambedkar Nagar, Kaval Bairasandra, Bengaluru, Karnataka 560032",
+   "pincode": "560032",
+   "latitude": 13.014083,
+   "longitude": 77.610545,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping",
+    "Blocked drain",
+    "Burnt waste",
+    "Construction debris",
+    "Plastic waste",
+    "Other: Animal waste"
+   ],
+   "date_reported": "2026-09-29",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-222",
+   "state": "Rajasthan",
+   "area": "Near Plot No. 47-A, Sumer Nagar Ext Q-Block, Near Vista Palm Homestay, Mansarovar",
+   "pincode": "302020",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-09-28",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-223",
+   "state": "West Bengal",
+   "area": "6/b, Sarsuna Road, kolkata",
+   "pincode": "700061",
+   "latitude": 22.483261,
+   "longitude": 88.282343,
+   "pile_size": "",
+   "waste_types": [
+    "Plastic waste"
+   ],
+   "date_reported": "2026-09-25",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-224",
+   "state": "Tamil Nadu",
+   "area": "88, Bharathi Nagar Main Road, Zamin Pallavaram. Chennai - 600043",
+   "pincode": "600043",
+   "latitude": 12.965542,
+   "longitude": 80.160936,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin"
+   ],
+   "date_reported": "2026-09-30",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-225",
+   "state": "Gujarat",
+   "area": "Amroli, housing, parth society, near Raj Rajeshwar apartment 1139",
+   "pincode": "394107",
+   "latitude": 21.246903,
+   "longitude": 72.851363,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping",
+    "Blocked drain",
+    "Burnt waste",
+    "Construction debris",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-09-30",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-226",
+   "state": "Karnataka",
+   "area": "Chikklsandra Road",
+   "pincode": "560061",
+   "latitude": 12.914919,
+   "longitude": 77.552326,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin"
+   ],
+   "date_reported": "2026-10-01",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-227",
+   "state": "West Bengal",
+   "area": "7B Cornfield Road",
+   "pincode": "700019",
+   "latitude": 22.522863,
+   "longitude": 88.367788,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Construction debris",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-09-01",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-228",
+   "state": "Karnataka",
+   "area": "Yemalur, Raju colony, behind chowdappa layout",
+   "pincode": "560037",
+   "latitude": 12.946588,
+   "longitude": 77.683793,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-10-01",
+   "status": "cleaned",
+   "date_resolved": "2026-10-01"
+  },
+  {
+   "report_id": "TYG-229",
+   "state": "Uttar Pradesh",
+   "area": "Takrohi police chowki landmark, Lucknow",
+   "pincode": "226016",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Burnt waste",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-10-02",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-230",
+   "state": "West Bengal",
+   "area": "74/1 Raja Rammohan Roy road (East)",
+   "pincode": "700008",
+   "latitude": 22.48747,
+   "longitude": 88.325803,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-10-02",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-231",
+   "state": "Karnataka",
+   "area": "382, Arkavathy layout 15th block, Thanisandra Saraipalya.",
+   "pincode": "560077",
+   "latitude": 13.042073,
+   "longitude": 77.63187,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Burnt waste"
+   ],
+   "date_reported": "2026-10-04",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-232",
+   "state": "Karnataka",
+   "area": "G8 ganesha krupa, KSRTC layout Chikkalsandra",
+   "pincode": "560061",
+   "latitude": 12.910061,
+   "longitude": 77.54862,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-10-05",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-233",
+   "state": "Karnataka",
+   "area": "Tanisandra, Bengaluru",
+   "pincode": "560043",
+   "latitude": 13.044432,
+   "longitude": 77.633918,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-10-06",
+   "status": "cleaned",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-234",
+   "state": "Rajasthan",
+   "area": "67-A hathi babu ka hatha ganesh hotel kanti nagar",
+   "pincode": "302006",
+   "latitude": 26.921954,
+   "longitude": 75.796365,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-10-06",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-235",
+   "state": "Karnataka",
+   "area": "Thippasandra",
+   "pincode": "560075",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-10-06",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-236",
+   "state": "Uttar Pradesh",
+   "area": "Purminbatholi",
+   "pincode": "225409",
+   "latitude": 26.743577,
+   "longitude": 81.56804,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Blocked drain",
+    "Burnt waste",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-10-06",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-237",
+   "state": "West Bengal",
+   "area": "B 9, B9, Block B",
+   "pincode": "741235",
+   "latitude": 22.977921,
+   "longitude": 88.4412,
+   "pile_size": "",
+   "waste_types": [
+    "Plastic waste",
+    "Other: Clothes"
+   ],
+   "date_reported": "2026-10-07",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-238",
+   "state": "Haryana",
+   "area": "Saraswati Vihar, Near Sahara Mall",
+   "pincode": "122002",
+   "latitude": 28.475174,
+   "longitude": 77.083479,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-10-07",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-239",
+   "state": "Uttar Pradesh",
+   "area": "In front of nabbu pradhan karyale Jankipuram Extension Lucknow",
+   "pincode": "226021",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-10-07",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-240",
+   "state": "West Bengal",
+   "area": "Ashu Biswas Road, Kolkata",
+   "pincode": "700025",
+   "latitude": 22.531484,
+   "longitude": 88.349854,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-10-08",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-241",
+   "state": "West Bengal",
+   "area": "39/1/H/4, Sir syed ahmed road",
+   "pincode": "700014",
+   "latitude": 22.553747,
+   "longitude": 88.367373,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping",
+    "Blocked drain",
+    "Plastic waste",
+    "Other: Mosquito and flies"
+   ],
+   "date_reported": "2026-10-08",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-242",
+   "state": "Telangana",
+   "area": "Teachers Colony, Near St. John's Cricket Academy",
+   "pincode": "500026",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-10-09",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-243",
+   "state": "Rajasthan",
+   "area": "Ganesh Vatika A, Hill Side Resort ke Piche, Sumel,Jamdoli, Agra Road",
+   "pincode": "302031",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Other: Dead Dog on Colony Road"
+   ],
+   "date_reported": "2026-10-10",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-244",
+   "state": "Telangana",
+   "area": "Behind Blossom's 2 @nest women's PG, or Behind Seri Hotel, 155, Lane Number 6A, Prashanth Hills, Raidurgam",
+   "pincode": "500008",
+   "latitude": 17.418746,
+   "longitude": 78.379665,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-09-20",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-245",
+   "state": "Karnataka",
+   "area": "4th cross mallappa layout besides kempfort apartment",
+   "pincode": "560049",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-10-11",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-246",
+   "state": "Uttar Pradesh",
+   "area": "5/597-A, Sector 5, Vikas Nagar",
+   "pincode": "226022",
+   "latitude": 26.894347,
+   "longitude": 80.967367,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Blocked drain",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-10-12",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-247",
+   "state": "Bihar",
+   "area": "Sikandra, near petrol pump in front of nawab sahab tola, Jamui",
+   "pincode": "811315",
+   "latitude": 24.954615,
+   "longitude": 86.037185,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-10-12",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-248",
+   "state": "Karnataka",
+   "area": "1st cross, Selvaraj layout, Bharathi Nagar, Seegehalli, Krishnarajpuram",
+   "pincode": "560049",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-10-13",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-249",
+   "state": "Punjab",
+   "area": "179-A GTB nagar ludhiana",
+   "pincode": "141015",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-10-13",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-250",
+   "state": "Gujarat",
+   "area": "Amroli housing society near Raj Rajeshwar apartment 1139",
+   "pincode": "394107",
+   "latitude": 21.24749,
+   "longitude": 72.850367,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Burnt waste",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-10-13",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-251",
+   "state": "Maharashtra",
+   "area": "Siddarth Nagar, St John’s school",
+   "pincode": "400066",
+   "latitude": 19.217638,
+   "longitude": 72.869615,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-10-14",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-252",
+   "state": "Karnataka",
+   "area": "Kudlu Road, Birla Jn, Bengaluru",
+   "pincode": "560068",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-10-14",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-253",
+   "state": "Karnataka",
+   "area": "7th I cross Rd , doddanekkundi, Bengaluru",
+   "pincode": "560037",
+   "latitude": 12.970353,
+   "longitude": 77.704592,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-10-14",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-254",
+   "state": "Punjab",
+   "area": "St no. 12 1/2",
+   "pincode": "141007",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Blocked drain"
+   ],
+   "date_reported": "2026-10-16",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-255",
+   "state": "Maharashtra",
+   "area": "Miraroad east",
+   "pincode": "401105",
+   "latitude": 19.297167,
+   "longitude": 72.877894,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Burnt waste",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-10-16",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-256",
+   "state": "West Bengal",
+   "area": "12/8 Chingri Ghata Lane Sarkar BAGAN",
+   "pincode": "700015",
+   "latitude": 22.554022,
+   "longitude": 88.389194,
+   "pile_size": "",
+   "waste_types": [
+    "Burnt waste"
+   ],
+   "date_reported": "2026-10-16",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-257",
+   "state": "Rajasthan",
+   "area": "Near national handloom vidhyadhar nagar",
+   "pincode": "302013",
+   "latitude": 26.960317,
+   "longitude": 75.780419,
+   "pile_size": "",
+   "waste_types": [
+    "Other: Roadside Littering"
+   ],
+   "date_reported": "2026-10-16",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-258",
+   "state": "Karnataka",
+   "area": "Nayandahalli",
+   "pincode": "560039",
+   "latitude": 12.943726,
+   "longitude": 77.521633,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Other: Drain waste"
+   ],
+   "date_reported": "2026-10-16",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-259",
+   "state": "Karnataka",
+   "area": "Shop No.5, Ground Floor, Opp Mini Vidhana Soudha, NES Road",
+   "pincode": "560064",
+   "latitude": 13.097487,
+   "longitude": 77.592672,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Other: Dry and wet waste"
+   ],
+   "date_reported": "2026-10-17",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-260",
+   "state": "Karnataka",
+   "area": "Balachandra layout, kalyan nagar",
+   "pincode": "560113",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-10-17",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-261",
+   "state": "Karnataka",
+   "area": "Bagalagunte lake near Aradhana convention hall turning next to punya nilaya house 34/a",
+   "pincode": "560073",
+   "latitude": 13.0579,
+   "longitude": 77.49966,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-10-13",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-262",
+   "state": "Assam",
+   "area": "Barabazar",
+   "pincode": "781012",
+   "latitude": 26.161944,
+   "longitude": 91.694795,
+   "pile_size": "",
+   "waste_types": [
+    "Other: Dead Dog"
+   ],
+   "date_reported": "2026-10-18",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-263",
+   "state": "Uttarakhand",
+   "area": "Opposite SBI Bank",
+   "pincode": "248198",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-10-18",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-264",
+   "state": "Karnataka",
+   "area": "Thippasandra",
+   "pincode": "560075",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping",
+    "Blocked drain",
+    "Burnt waste",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-10-18",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-265",
+   "state": "Rajasthan",
+   "area": "Amer",
+   "pincode": "302028",
+   "latitude": 26.989243,
+   "longitude": 75.866401,
+   "pile_size": "",
+   "waste_types": [
+    "Other: Overgrown Bushes",
+    "mosquito fogging"
+   ],
+   "date_reported": "2026-10-20",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-266",
+   "state": "Karnataka",
+   "area": "Opposite to Adityanagara 3rd main , Kothanur road (Gottigere ward )",
+   "pincode": "560108",
+   "latitude": 12.876307,
+   "longitude": 77.573067,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-10-20",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-267",
+   "state": "Telangana",
+   "area": "Naseeb Nagar ,Chandrayangutta , Near Nawaz Kirana Store",
+   "pincode": "500005",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Construction debris",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-10-19",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-268",
+   "state": "Karnataka",
+   "area": "Central silk board",
+   "pincode": "560068",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Blocked drain",
+    "Construction debris"
+   ],
+   "date_reported": "2026-10-24",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-269",
+   "state": "West Bengal",
+   "area": "Christopher Road, Seal Lane, Tangra",
+   "pincode": "700046",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-10-24",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-270",
+   "state": "Rajasthan",
+   "area": "plot 83, chikitsalya marg, near government dispensary, Govind Nagar (west), 302002",
+   "pincode": "302002",
+   "latitude": 26.938418,
+   "longitude": 75.832976,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-10-22",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-271",
+   "state": "West Bengal",
+   "area": "N.N.MUKHERJEE ROAD, SUBHASNAGAR, DUM DUM CANT",
+   "pincode": "700065",
+   "latitude": 22.636556,
+   "longitude": 88.409299,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Blocked drain",
+    "Plastic waste",
+    "Other: Water stuck",
+    "garbage",
+    "and many unwanted trees"
+   ],
+   "date_reported": "2026-10-24",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-272",
+   "state": "Uttar Pradesh",
+   "area": "79,Shanti nagar etah,U.P , near Durga mandir guest house, Etah",
+   "pincode": "207001",
+   "latitude": 27.569655,
+   "longitude": 78.65593,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-10-25",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-273",
+   "state": "Maharashtra",
+   "area": "Outside Rizvi Cedar, Raheja Complex Road, near Times of India",
+   "pincode": "400097",
+   "latitude": 19.191155,
+   "longitude": 72.862499,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-10-26",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-274",
+   "state": "West Bengal",
+   "area": "44, Sarat Bose Lane",
+   "pincode": "700081",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Blocked drain",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-10-24",
+   "status": "cleaned",
+   "date_resolved": "2026-10-29"
+  },
+  {
+   "report_id": "TYG-275",
+   "state": "Bihar",
+   "area": "Babuganj infront of ICICI BANK",
+   "pincode": "821307",
+   "latitude": 24.903859,
+   "longitude": 84.177879,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Blocked drain",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-10-26",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-276",
+   "state": "Karnataka",
+   "area": "6th b cross Ombr layout",
+   "pincode": "560043",
+   "latitude": 13.011262,
+   "longitude": 77.657539,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Construction debris"
+   ],
+   "date_reported": "2026-10-26",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-277",
+   "state": "Karnataka",
+   "area": "6th b cross Ombr layout",
+   "pincode": "560043",
+   "latitude": 13.011502,
+   "longitude": 77.657485,
+   "pile_size": "",
+   "waste_types": [
+    "Blocked drain",
+    "Construction debris"
+   ],
+   "date_reported": "2026-10-26",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-278",
+   "state": "Tamil Nadu",
+   "area": "MG Road, Kamaraj nagar, Avarampalayam",
+   "pincode": "641006",
+   "latitude": 11.024337,
+   "longitude": 76.983727,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin"
+   ],
+   "date_reported": "2026-10-27",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-279",
+   "state": "Delhi",
+   "area": "A block Gandhi vihar in front of Gurudwara, Delhi",
+   "pincode": "110009",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Blocked drain",
+    "Plastic waste",
+    "Other: Garbage thrown in road openly"
+   ],
+   "date_reported": "2026-10-29",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-280",
+   "state": "Delhi",
+   "area": "Fatehpur Beri road towards dera more petrol pump",
+   "pincode": "110074",
+   "latitude": 28.452544,
+   "longitude": 77.183468,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-10-29",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-281",
+   "state": "Karnataka",
+   "area": "1st cross, Sri Rama layout, Jp nagar 7th phase,",
+   "pincode": "560078",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-10-30",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-282",
+   "state": "West Bengal",
+   "area": "Maniratnam Housing Complex, Mouja - Bhatenda, Rajarhat, -",
+   "pincode": "700135",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-10-31",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-283",
+   "state": "Telangana",
+   "area": "2-8-124/35 behind KKR Gardens Beerappagadda, Uppal",
+   "pincode": "500039",
+   "latitude": 17.406417,
+   "longitude": 78.567277,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Construction debris"
+   ],
+   "date_reported": "2026-11-01",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-284",
+   "state": "Maharashtra",
+   "area": "Shiv dhara building Sector 5 charkop market",
+   "pincode": "400067",
+   "latitude": 19.21584,
+   "longitude": 72.825037,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-11-03",
+   "status": "cleaned",
+   "date_resolved": "2026-11-04"
+  },
+  {
+   "report_id": "TYG-285",
+   "state": "Uttar Pradesh",
+   "area": "Chitwapur Lalkua near Uttraula House",
+   "pincode": "226001",
+   "latitude": 26.837267,
+   "longitude": 80.932588,
+   "pile_size": "",
+   "waste_types": [
+    "Construction debris"
+   ],
+   "date_reported": "2026-11-03",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-286",
+   "state": "Uttar Pradesh",
+   "area": "Chitwapur Lalkua near Uttraula House, Uttar Pradesh",
+   "pincode": "226001",
+   "latitude": 26.837266,
+   "longitude": 80.932585,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-10-09",
+   "status": "cleaned",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-287",
+   "state": "Andhra Pradesh",
+   "area": "8-4-14, WALTAIR RESIDENCY,POT1 DOCTORS COLONY, PEDAWALTAIR, ( Near Water tank pedawaltair)",
+   "pincode": "530017",
+   "latitude": 17.732405,
+   "longitude": 83.327824,
+   "pile_size": "",
+   "waste_types": [
+    "Construction debris"
+   ],
+   "date_reported": "2026-11-03",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-288",
+   "state": "Punjab",
+   "area": "Pathankot mamun near vansh Sweet shop",
+   "pincode": "145001",
+   "latitude": 32.283061,
+   "longitude": 75.700962,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Blocked drain",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-11-03",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-289",
+   "state": "Maharashtra",
+   "area": "National library road near sauchalaya hill rd bandra Mumbai 400050",
+   "pincode": "400050",
+   "latitude": 19.055353,
+   "longitude": 72.836699,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Construction debris"
+   ],
+   "date_reported": "2026-11-04",
+   "status": "cleaned",
+   "date_resolved": "2026-11-05"
+  },
+  {
+   "report_id": "TYG-290",
+   "state": "Madhya Pradesh",
+   "area": "Mangalwara",
+   "pincode": "462001",
+   "latitude": 23.261346,
+   "longitude": 77.40562,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-11-05",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-291",
+   "state": "Karnataka",
+   "area": "76 cross Kumaraswamy swamy layout 1st stage",
+   "pincode": "560111",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-11-05",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-292",
+   "state": "Maharashtra",
+   "area": "Ali talao road near hitech seat cover malad malavani",
+   "pincode": "400095",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-11-05",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-293",
+   "state": "Madhya Pradesh",
+   "area": "Axis Bank awadhpuri, Saumya vihar phase 2",
+   "pincode": "462002",
+   "latitude": 23.229136,
+   "longitude": 77.491202,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Blocked drain"
+   ],
+   "date_reported": "2026-11-06",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-294",
+   "state": "Maharashtra",
+   "area": "Bhangwadi Neerav Mension Bhangwadi Marine lines",
+   "pincode": "400002",
+   "latitude": 18.94673,
+   "longitude": 72.828137,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping"
+   ],
+   "date_reported": "2026-11-05",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-295",
+   "state": "Maharashtra",
+   "area": "Wadilal ghoshaliya sanjay nagar",
+   "pincode": "400067",
+   "latitude": 19.200953,
+   "longitude": 72.830514,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-11-06",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-296",
+   "state": "Karnataka",
+   "area": "11th B cross, 3rd main, prashantnagar",
+   "pincode": "560079",
+   "latitude": 12.977244,
+   "longitude": 77.530556,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-11-07",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-297",
+   "state": "Maharashtra",
+   "area": "192/A \"SHIVAM\". DR. MUNJE MARG DHANTOLI NAGPUR",
+   "pincode": "440012",
+   "latitude": 21.132094,
+   "longitude": 79.082974,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-11-07",
+   "status": "cleaned",
+   "date_resolved": "2026-11-07"
+  },
+  {
+   "report_id": "TYG-298",
+   "state": "Madhya Pradesh",
+   "area": "Mangalwara",
+   "pincode": "462001",
+   "latitude": 23.261346,
+   "longitude": 77.405613,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Blocked drain"
+   ],
+   "date_reported": "2026-11-07",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-299",
+   "state": "Maharashtra",
+   "area": "Ali talao road, rathori, near hitech seat cover, Mumbai",
+   "pincode": "400095",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-11-05",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-300",
+   "state": "West Bengal",
+   "area": "2/25A, Adarsha Pally, Netajinagar",
+   "pincode": "700092",
+   "latitude": 22.482045,
+   "longitude": 88.362305,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Blocked drain",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-11-08",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-301",
+   "state": "Tamil Nadu",
+   "area": "EAST STREET, MADHANAPURAM, MUDICHUR",
+   "pincode": "600035",
+   "latitude": 12.916808,
+   "longitude": 80.076982,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping",
+    "Blocked drain",
+    "Other: Household wastes not collected"
+   ],
+   "date_reported": "2026-11-07",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-302",
+   "state": "Maharashtra",
+   "area": "Mann Madhuvan gate on RHB road",
+   "pincode": "400080",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping"
+   ],
+   "date_reported": "2026-11-08",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-303",
+   "state": "Karnataka",
+   "area": "Vata Vrksha 649, 11th Main Road, 4th Cross Rd, Hal 2nd stage, Bengaluru",
+   "pincode": "560008",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-11-10",
+   "status": "cleaned",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-304",
+   "state": "Maharashtra",
+   "area": "Ali talao road",
+   "pincode": "400095",
+   "latitude": 19.194761,
+   "longitude": 72.819248,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Construction debris"
+   ],
+   "date_reported": "2026-11-10",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-305",
+   "state": "Madhya Pradesh",
+   "area": "Campion School Road, Arera Colony, Bhopal",
+   "pincode": "462016",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-11-09",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-306",
+   "state": "Telangana",
+   "area": "Ganeshpuri Colony, road no 5",
+   "pincode": "500060",
+   "latitude": 17.375252,
+   "longitude": 78.532463,
+   "pile_size": "",
+   "waste_types": [
+    "Burnt waste",
+    "Plastic waste",
+    "Hazardous or medical waste"
+   ],
+   "date_reported": "2026-11-11",
+   "status": "cleaned",
+   "date_resolved": "2026-11-11"
+  },
+  {
+   "report_id": "TYG-307",
+   "state": "Maharashtra",
+   "area": "K star mallChembur Mumbai",
+   "pincode": "400071",
+   "latitude": 19.055996,
+   "longitude": 72.90373,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Construction debris",
+    "Plastic waste",
+    "Food or market waste",
+    "Bulky waste (furniture",
+    "tyres)"
+   ],
+   "date_reported": "2026-11-11",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-308",
+   "state": "Madhya Pradesh",
+   "area": "Pride City, Katara Hills,",
+   "pincode": "462043",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-11-11",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-309",
+   "state": "Karnataka",
+   "area": "#305, Gaana Regency, Kanakapura Main road",
+   "pincode": "560111",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Blocked drain",
+    "Construction debris",
+    "Plastic waste",
+    "Dead animal",
+    "Food or market waste",
+    "Garden or tree waste",
+    "Hazardous or medical waste",
+    "Bulky waste (furniture",
+    "tyres)"
+   ],
+   "date_reported": "2026-11-11",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-310",
+   "state": "Rajasthan",
+   "area": "Sector 7 Vidhyadhar Nagar, Jaipur",
+   "pincode": "302022",
+   "latitude": 26.962566,
+   "longitude": 75.783628,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Food or market waste",
+    "Garden or tree waste",
+    "Bulky waste (furniture",
+    "tyres)"
+   ],
+   "date_reported": "2026-11-12",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-311",
+   "state": "Tamil Nadu",
+   "area": "East Street, Madhanapuram, Mudichur",
+   "pincode": "600048",
+   "latitude": 12.917063,
+   "longitude": 80.077196,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping",
+    "Food or market waste"
+   ],
+   "date_reported": "2026-11-12",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-312",
+   "state": "Delhi",
+   "area": "Shani bazar,sangam vihar",
+   "pincode": "110080",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Blocked drain",
+    "Burnt waste",
+    "Plastic waste",
+    "Food or market waste",
+    "Sewage or stagnant water"
+   ],
+   "date_reported": "2026-11-14",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-313",
+   "state": "Uttar Pradesh",
+   "area": "908, Station Rd",
+   "pincode": "261001",
+   "latitude": 27.572121,
+   "longitude": 80.677159,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-11-16",
+   "status": "cleaned",
+   "date_resolved": "2026-11-16"
+  },
+  {
+   "report_id": "TYG-314",
+   "state": "Karnataka",
+   "area": "Hanumanthanagar",
+   "pincode": "560077",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Construction debris"
+   ],
+   "date_reported": "2026-10-20",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-315",
+   "state": "Karnataka",
+   "area": "Annayyappana Lake, Kumaraswamy Layout, Yelchenahalli",
+   "pincode": "560111",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-11-18",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-316",
+   "state": "Rajasthan",
+   "area": "Jalupura",
+   "pincode": "302001",
+   "latitude": 26.921878,
+   "longitude": 75.80769,
+   "pile_size": "",
+   "waste_types": [
+    "Burnt waste"
+   ],
+   "date_reported": "2026-11-20",
+   "status": "cleaned",
+   "date_resolved": "2026-11-20"
+  },
+  {
+   "report_id": "TYG-317",
+   "state": "Telangana",
+   "area": "Vijayapuri colony uppal",
+   "pincode": "500039",
+   "latitude": 17.400155,
+   "longitude": 78.567016,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-11-18",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-318",
+   "state": "Karnataka",
+   "area": "Agrahara Layout, Sampigehopposire antelia homes Agrahara badavane kogilualli",
+   "pincode": "560064",
+   "latitude": 13.09797,
+   "longitude": 77.630392,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Burnt waste",
+    "Construction debris",
+    "Plastic waste",
+    "Other: Clothes...weavers throw waste"
+   ],
+   "date_reported": "2026-11-21",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-319",
+   "state": "Karnataka",
+   "area": "Agrahara Layout, Kogilu",
+   "pincode": "560064",
+   "latitude": 13.101055,
+   "longitude": 77.629678,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-11-21",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-320",
+   "state": "Telangana",
+   "area": "7-13 plot 31 sector 2A , Alkapoor township",
+   "pincode": "500089",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Garden or tree waste"
+   ],
+   "date_reported": "2026-11-22",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-321",
+   "state": "Telangana",
+   "area": "Gandimaisamma",
+   "pincode": "500043",
+   "latitude": 17.572337,
+   "longitude": 78.425719,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-11-23",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-322",
+   "state": "Maharashtra",
+   "area": "Charkop Sector 3",
+   "pincode": "400067",
+   "latitude": 19.217345,
+   "longitude": 72.830705,
+   "pile_size": "",
+   "waste_types": [
+    "Garden or tree waste"
+   ],
+   "date_reported": "2026-11-23",
+   "status": "cleaned",
+   "date_resolved": "2026-11-25"
+  },
+  {
+   "report_id": "TYG-323",
+   "state": "Karnataka",
+   "area": "Kvr Housing Layout, 170, Kvp Nagar, Singapura, Bengaluru, Karnataka 560013, India",
+   "pincode": "560013",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Dumping on an empty plot"
+   ],
+   "date_reported": "2026-11-23",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-324",
+   "state": "Maharashtra",
+   "area": "Ghorpuri, Pune",
+   "pincode": "411001",
+   "latitude": 18.528352,
+   "longitude": 73.90932,
+   "pile_size": "Huge",
+   "waste_types": [
+    "Open dumping",
+    "Construction debris",
+    "Plastic waste",
+    "Dead animal",
+    "Food or market waste"
+   ],
+   "date_reported": "2026-11-24",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-325",
+   "state": "Tamil Nadu",
+   "area": "6/144,8th street, union carbdie colony",
+   "pincode": "600118",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-11-24",
+   "status": "cleaned",
+   "date_resolved": "2026-11-25"
+  },
+  {
+   "report_id": "TYG-326",
+   "state": "Gujarat",
+   "area": "Paldi",
+   "pincode": "380007",
+   "latitude": 23.014633,
+   "longitude": 72.558502,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-11-25",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-327",
+   "state": "Karnataka",
+   "area": "32nd Cross Road, Ganesh Mandira Ward",
+   "pincode": "560070",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Street not swept",
+    "Garbage not collected from door"
+   ],
+   "date_reported": "2026-12-01",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-328",
+   "state": "Karnataka",
+   "area": "Nagasandra,Next to Kennametal Pvt Ltd,Road to Manjunath nagar",
+   "pincode": "560073",
+   "latitude": 13.049516,
+   "longitude": 77.496545,
+   "pile_size": "",
+   "waste_types": [
+    "Food or market waste"
+   ],
+   "date_reported": "2026-12-01",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-329",
+   "state": "Karnataka",
+   "area": "Manjunath Nagar",
+   "pincode": "560073",
+   "latitude": 13.05068,
+   "longitude": 77.49698,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-12-01",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-330",
+   "state": "Karnataka",
+   "area": "Manjunath Nagar",
+   "pincode": "560073",
+   "latitude": 13.052007,
+   "longitude": 77.496904,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-12-01",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-331",
+   "state": "Karnataka",
+   "area": "Manjunath Nagar",
+   "pincode": "560073",
+   "latitude": 13.051746,
+   "longitude": 77.496879,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-12-01",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-332",
+   "state": "Maharashtra",
+   "area": "93/215, new mhada colony",
+   "pincode": "400043",
+   "latitude": 19.053332,
+   "longitude": 72.932378,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste",
+    "Other: Dumping of waste"
+   ],
+   "date_reported": "2026-12-04",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-333",
+   "state": "Telangana",
+   "area": "Nalla pochamma temple lane, Mohini function hall road, Oppsite GaneshGhat Hindu Graveyard",
+   "pincode": "500006",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-12-05",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-334",
+   "state": "Maharashtra",
+   "area": "Gaffar baig street",
+   "pincode": "411001",
+   "latitude": 18.504505,
+   "longitude": 73.873405,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Dead animal",
+    "Food or market waste",
+    "Dumping on an empty plot"
+   ],
+   "date_reported": "2026-12-05",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-335",
+   "state": "Odisha",
+   "area": "DAV SCHOOL ROAD INFRONT OF PHITKERI FACTORY",
+   "pincode": "756056",
+   "latitude": 21.49757,
+   "longitude": 86.902279,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Blocked drain",
+    "Plastic waste",
+    "Sewage or stagnant water"
+   ],
+   "date_reported": "2026-12-06",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-336",
+   "state": "Delhi",
+   "area": "Rakhi Market Zakhira huts under bridge near railway line",
+   "pincode": "110015",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Blocked drain",
+    "Garbage not collected from door"
+   ],
+   "date_reported": "2026-12-07",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-337",
+   "state": "Maharashtra",
+   "area": "Nashik Phata-Wakad BRTS, Kasarwadi",
+   "pincode": "411061",
+   "latitude": 18.60056,
+   "longitude": 73.814384,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-12-08",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-338",
+   "state": "Karnataka",
+   "area": "Near metro pillar EP 69, Bengaluru",
+   "pincode": "560078",
+   "latitude": null,
+   "longitude": null,
+   "pile_size": "Huge",
+   "waste_types": [
+    "Open dumping"
+   ],
+   "date_reported": "2026-12-07",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-339",
+   "state": "Maharashtra",
+   "area": "Nashik Phata-Wakad BRTS, Kasarwadi",
+   "pincode": "411061",
+   "latitude": 18.600549,
+   "longitude": 73.814358,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-12-09",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-340",
+   "state": "Karnataka",
+   "area": "ragihalli gate",
+   "pincode": "560083",
+   "latitude": 12.796898,
+   "longitude": 77.595544,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Burnt waste",
+    "Construction debris",
+    "Food or market waste",
+    "Hazardous or medical waste",
+    "Sewage or stagnant water"
+   ],
+   "date_reported": "2026-12-09",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-341",
+   "state": "Karnataka",
+   "area": "Kadayarapanahalli",
+   "pincode": "562149",
+   "latitude": 13.183031,
+   "longitude": 77.714893,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Burnt waste",
+    "Plastic waste"
+   ],
+   "date_reported": "2026-12-11",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-342",
+   "state": "Telangana",
+   "area": "Chandana Cheruvu",
+   "pincode": "500097",
+   "latitude": 17.335524,
+   "longitude": 78.523479,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Blocked drain",
+    "Garden or tree waste",
+    "Dumping on an empty plot"
+   ],
+   "date_reported": "2026-12-12",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-343",
+   "state": "Telangana",
+   "area": "Chandana Cheruvu",
+   "pincode": "500097",
+   "latitude": 17.336554,
+   "longitude": 78.524986,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping",
+    "Blocked drain",
+    "Burnt waste",
+    "Food or market waste",
+    "Garden or tree waste",
+    "Sewage or stagnant water",
+    "Dumping on an empty plot"
+   ],
+   "date_reported": "2026-12-11",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-344",
+   "state": "Rajasthan",
+   "area": "Vishveswaria Nagar",
+   "pincode": "302018",
+   "latitude": 26.867724,
+   "longitude": 75.783413,
+   "pile_size": "",
+   "waste_types": [
+    "Open dumping",
+    "Construction debris",
+    "Plastic waste",
+    "Food or market waste"
+   ],
+   "date_reported": "2026-12-13",
+   "status": "waiting",
+   "date_resolved": ""
+  },
+  {
+   "report_id": "TYG-345",
+   "state": "Karnataka",
+   "area": "Arkavathy Layout 16th Block",
+   "pincode": "560043",
+   "latitude": 13.04304,
+   "longitude": 77.635285,
+   "pile_size": "",
+   "waste_types": [
+    "Overflowing bin",
+    "Open dumping",
+    "Bulky waste (furniture",
+    "tyres)"
+   ],
+   "date_reported": "2026-12-13",
+   "status": "waiting",
+   "date_resolved": ""
+  }
+ ]
+}

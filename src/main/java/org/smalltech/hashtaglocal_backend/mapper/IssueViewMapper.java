@@ -14,6 +14,7 @@ import org.smalltech.hashtaglocal_backend.model.IssueActionModel;
 import org.smalltech.hashtaglocal_backend.model.Locality;
 import org.smalltech.hashtaglocal_backend.model.Location;
 import org.smalltech.hashtaglocal_backend.model.Media;
+import org.smalltech.hashtaglocal_backend.model.SourceAttribution;
 import org.smalltech.hashtaglocal_backend.model.User;
 import org.smalltech.hashtaglocal_backend.model.ViewerContext;
 import org.smalltech.hashtaglocal_backend.model.response.IssueResponseData;
@@ -64,11 +65,17 @@ public class IssueViewMapper {
    */
   public IssueResponseData map(IssueEntity entity, Long viewerUserId) {
     // Get user from entity - IssueDataInitializer ensures all issues have user ID 1
+    boolean imported = entity.getSource() != null;
     UserEntity userEntity = entity.getUserEntity();
     if (userEntity == null) {
       userEntity = new UserEntity();
-      userEntity.setUsername("admin");
-      userEntity.setProfilePicture("https://example.com/default-profile.jpg");
+      // An imported issue was reported on its platform, not by one of our users: it gets no
+      // username or photo, and the clients credit the platform (source_attribution) instead. The
+      // user object stays (with nulls) because released app versions read issue.user.username.
+      if (!imported) {
+        userEntity.setUsername("admin");
+        userEntity.setProfilePicture("https://example.com/default-profile.jpg");
+      }
     }
 
     User user =
@@ -135,7 +142,7 @@ public class IssueViewMapper {
                 action -> {
                   MediaEntity mediaEntity = action.getMedia();
                   // Derive username from the action's user (media has no user FK)
-                  String username = "admin";
+                  String username = imported ? null : "admin";
                   if (action.getUserEntity() != null
                       && action.getUserEntity().getUsername() != null) {
                     username = action.getUserEntity().getUsername();
@@ -205,6 +212,8 @@ public class IssueViewMapper {
             .status(entity.getStatus().name())
             .rank(1)
             .viewerContext(viewerContext)
+            .source(imported ? entity.getSource().name() : null)
+            .sourceAttribution(SourceAttribution.of(entity.getSource()))
             .build();
 
     return IssueResponseData.builder().issue(issue).build();

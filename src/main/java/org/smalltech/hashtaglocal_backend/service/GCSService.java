@@ -1,5 +1,6 @@
 package org.smalltech.hashtaglocal_backend.service;
 
+import com.google.cloud.storage.BlobId;
 import com.google.cloud.storage.BlobInfo;
 import com.google.cloud.storage.HttpMethod;
 import com.google.cloud.storage.Storage;
@@ -130,6 +131,26 @@ public class GCSService {
   /** Deletes an object from GCS by its gs:// path or bare object name. */
   public void deleteObject(String gcsPath) {
     storage.delete(bucketName, extractObjectPath(gcsPath));
+  }
+
+  /** Whether an object exists, by its gs:// path or bare object name. */
+  public boolean exists(String gcsPath) {
+    return storage.get(BlobId.of(bucketName, extractObjectPath(gcsPath))) != null;
+  }
+
+  /** Reads a whole object, by its gs:// path or bare object name. */
+  public byte[] readObject(String gcsPath) {
+    return storage.readAllBytes(BlobId.of(bucketName, extractObjectPath(gcsPath)));
+  }
+
+  /** The gs:// path of an object in the configured bucket. */
+  public String gsPath(String objectName) {
+    return "gs://" + bucketName + "/" + objectName;
+  }
+
+  /** The configured bucket's name. */
+  public String bucketName() {
+    return bucketName;
   }
 
   /** Uploads content to the configured GCS bucket and returns the gs:// path. */
