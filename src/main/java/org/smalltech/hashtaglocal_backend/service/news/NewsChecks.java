@@ -31,7 +31,11 @@ final class NewsChecks {
   /** A day in our own text: "3 January", "3rd Jan" or "January 3". */
   private static final Pattern DAY =
       Pattern.compile(
-          "\\b(?:(\\d{1,2})(?:st|nd|rd|th)? " + MONTH + "|" + MONTH + " (\\d{1,2}))\\b");
+          "\\b(?:(\\d{1,2})(?:st|nd|rd|th)? "
+              + MONTH
+              + "|"
+              + MONTH
+              + " (\\d{1,2})(?:st|nd|rd|th)?)\\b");
 
   private static final List<String> MONTHS =
       List.of("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec");

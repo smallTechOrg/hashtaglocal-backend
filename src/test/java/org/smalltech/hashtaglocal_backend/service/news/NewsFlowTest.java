@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -441,6 +442,55 @@ class NewsFlowTest {
   }
 
   @Test
+  void aWaitingUpdateWhoseLastDayPassedDoesNotKeepTheTrueStoryAway() {
+    Long a = found("https://a.example/1", keep("Till 20 Jan", jan(20), null, false));
+    approved("https://a.example/1");
+    Long b = found("https://b.example/2", keep("Wrong, till 22 Jan", jan(22), a, true));
+    approved("https://b.example/2");
+    found("https://c.example/3", keep("Till 2 Jan", jan(2), b, true));
+    clock.now = clock.now.plus(Duration.ofDays(6));
+    rejected("https://b.example/2", null);
+    assertThat(waiting()).containsExactly("Till 20 Jan");
+  }
+
+  @Test
+  void onlyAVersionThatIsStillCurrentComesBack() {
+    Long a = found("https://a.example/1", keep("Till 20 Jan", jan(20), null, false));
+    approved("https://a.example/1");
+    Long b = found("https://b.example/2", keep("Till 2 Jan", jan(2), a, true));
+    approved("https://b.example/2");
+    found("https://c.example/3", keep("Till 22 Jan", jan(22), b, true));
+    approved("https://c.example/3");
+    clock.now = clock.now.plus(Duration.ofDays(6));
+    rejected("https://c.example/3", null);
+    assertThat(waiting()).containsExactly("Till 20 Jan");
+  }
+
+  @Test
+  void aWaitingUpdateShowsThePublicStoryItWouldReplace() {
+    Long a = found("https://a.example/1", keep("Till 2 Jan", jan(2), null, false));
+    approved("https://a.example/1");
+    found("https://b.example/2", keep("Till 9 Jan", jan(9), a, true));
+    rejected("https://b.example/2", null);
+    found("https://c.example/3", keep("Till 12 Jan", jan(12), a, true));
+    approved("https://b.example/2");
+    NewsAdminData.Story card = news.list(NewsStatus.PENDING, 0, 50).stories().getFirst();
+    assertThat(card.headline()).isEqualTo("Till 12 Jan");
+    assertThat(card.replaces().headline()).isEqualTo("Till 9 Jan");
+  }
+
+  @Test
+  void anUpdateOfAWaitingUpdateShowsThePublicStoryToo() {
+    Long a = found("https://a.example/1", keep("Till 2 Jan", jan(2), null, false));
+    approved("https://a.example/1");
+    Long b = found("https://b.example/2", keep("Till 9 Jan", jan(9), a, true));
+    found("https://c.example/3", keep("Till 12 Jan", jan(12), b, true));
+    NewsAdminData.Story card = news.list(NewsStatus.PENDING, 0, 50).stories().getFirst();
+    assertThat(card.headline()).isEqualTo("Till 12 Jan");
+    assertThat(card.replaces().headline()).isEqualTo("Till 2 Jan");
+  }
+
+  @Test
   void takingDownAnUpdateThatWasBroughtBackReturnsToTheOnePublicBefore() {
     Long a = found("https://a.example/1", keep("Till 2 Jan", jan(2), null, false));
     approved("https://a.example/1");
@@ -600,6 +650,47 @@ class NewsFlowTest {
             });
     assertThat(runs.run()).isFalse();
     assertThat(Duration.between(start, clock.now)).isLessThan(Duration.ofMinutes(25));
+    db.clear();
+    assertThat(channels.findById(channel.getId()).orElseThrow().getLastNote())
+        .contains("13 searches failed: router0 could not be reached");
+  }
+
+  @Test
+  void noFollowUpSearchStartsAfterTheTimeLimit() {
+    found("https://a.example/1", keep("Ring Road shut", LocalDate.of(2027, 3, 1), null, false));
+    approved("https://a.example/1");
+    clock.now = clock.now.plus(Duration.ofDays(4));
+    when(search.search(eq("roads"), any(), any(), any()))
+        .thenAnswer(
+            call -> {
+              clock.now = clock.now.plus(Duration.ofMinutes(21));
+              return List.of();
+            });
+    run();
+    verify(search, never()).search(eq("Ring Road shut"), anyString(), any(), any());
+  }
+
+  @Test
+  void aDayWithoutNewPagesIsNoFailure() {
+    when(search.search(any(), any(), any(), any())).thenReturn(List.of());
+    assertThat(runs.run()).isTrue();
+    db.clear();
+    assertThat(channels.findById(channel.getId()).orElseThrow().getLastStatus())
+        .isEqualTo(NewsChannelEntity.STATUS_OK);
+  }
+
+  @Test
+  void anEditKeepsTheChecksOpsStillHasToSee() {
+    NewsPage extract =
+        new NewsPage("https://a.example/1", "t", "The road will be closed.", false, null);
+    when(search.search(eq("roads"), any(), any(), any())).thenReturn(List.of(extract));
+    filterSays("https://a.example/1", keep("Shut", null, null, false));
+    run();
+    news.edit(
+        story("https://a.example/1").getId(),
+        new NewsAdminInput.Story(
+            null, "By Ops", "By Ops.", NewsCategory.TRAFFIC, "testcity", null, null, null, null));
+    assertThat(story("https://a.example/1").getChecks()).isNotBlank();
   }
 
   @Test
@@ -774,6 +865,43 @@ class NewsFlowTest {
     assertThat(context.getValue().corrections())
         .extracting(NewsStoryEntity::getUrl)
         .containsExactly("https://a.example/1");
+  }
+
+  /** The headlines the filter is shown as corrections with the next page. */
+  private List<String> taught() {
+    found("https://next.example/1", keep("Next", null, null, false));
+    ArgumentCaptor<NewsFilter.Context> context = ArgumentCaptor.forClass(NewsFilter.Context.class);
+    verify(filter, atLeastOnce()).judge(any(), any(), context.capture());
+    return context.getValue().corrections().stream().map(NewsStoryEntity::getHeadline).toList();
+  }
+
+  @Test
+  void aStoryThatWasPublicTeachesNothingWhenItIsClearedAfterItsUpdate() {
+    Long a = found("https://a.example/1", keep("Was public", jan(20), null, false));
+    approved("https://a.example/1");
+    found("https://b.example/2", keep("Its update", jan(21), a, true));
+    approved("https://b.example/2");
+    rejected("https://b.example/2", null);
+    rejected("https://a.example/1", null);
+    rejected("https://a.example/1", "again, by another admin");
+    assertThat(taught()).isEmpty();
+  }
+
+  @Test
+  void aNoteThatOnlySoundsLikeATakeDownStillTeaches() {
+    found("https://a.example/1", keep("Never public", jan(20), null, false));
+    rejected("https://a.example/1", "Taken down by the publisher");
+    assertThat(taught()).containsExactly("Never public");
+  }
+
+  @Test
+  void aLongNoteOfATakeDownIsCutToFit() {
+    found("https://a.example/1", keep("Was public", jan(20), null, false));
+    approved("https://a.example/1");
+    rejected("https://a.example/1", "x".repeat(500));
+    assertThat(story("https://a.example/1").getReviewNote())
+        .startsWith("Taken down: x")
+        .hasSize(500);
   }
 
   @Test

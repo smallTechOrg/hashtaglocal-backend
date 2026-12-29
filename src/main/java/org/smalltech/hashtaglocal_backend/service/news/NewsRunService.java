@@ -122,7 +122,7 @@ public class NewsRunService {
     Found found = findNewPages(channel, deadline);
     List<String> notes = new ArrayList<>();
     if (found.failedSearches() > 0) {
-      notes.add(found.failedSearches() + " searches failed: " + found.lastError());
+      notes.add(found.failedSearches() + " searches failed: " + found.firstError());
     }
 
     // A page that fails gets a second try at the end: a page found by a last-day search may not be
@@ -196,7 +196,7 @@ public class NewsRunService {
   }
 
   /** What the searches found: pages not read before, the best result of every search first. */
-  private record Found(List<NewsPage> pages, int searches, int failedSearches, String lastError) {
+  private record Found(List<NewsPage> pages, int searches, int failedSearches, String firstError) {
     boolean allSearchesFailed() {
       return searches > 0 && failedSearches == searches;
     }
@@ -205,7 +205,7 @@ public class NewsRunService {
   private Found findNewPages(NewsChannelEntity channel, Instant deadline) {
     List<List<NewsPage>> results = new ArrayList<>();
     int failed = 0;
-    String lastError = null;
+    String firstError = null;
 
     List<NewsSearchEntity> channelSearches =
         searches.findAllByChannelIdAndEnabledTrueOrderByIdAsc(channel.getId());
@@ -219,7 +219,7 @@ public class NewsRunService {
         searches.recordRun(search.getId(), clock.instant(), pages.size(), null);
       } catch (SearchException e) {
         failed++;
-        lastError = e.getMessage();
+        firstError = firstError == null ? e.getMessage() : firstError;
         searches.recordRun(search.getId(), clock.instant(), null, e.getMessage());
         log.warn("[NEWS] Search \"{}\" failed: {}", search.getQuery(), e.getMessage());
       }
@@ -237,7 +237,7 @@ public class NewsRunService {
         importService.followedUp(story);
       } catch (SearchException e) {
         failed++;
-        lastError = e.getMessage();
+        firstError = firstError == null ? e.getMessage() : firstError;
       }
     }
 
@@ -255,10 +255,10 @@ public class NewsRunService {
       }
     }
     return new Found(
-        List.copyOf(pages.values()), channelSearches.size() + followUps.size(), failed, lastError);
+        List.copyOf(pages.values()), channelSearches.size() + followUps.size(), failed, firstError);
   }
 
-  /** When router0 hangs, a search takes three minutes to fail. */
+  /** When router0 hangs, a search takes three minutes to fail. The first error names the cause. */
   private void checkTime(Instant deadline) {
     if (!clock.instant().isBefore(deadline)) {
       throw new SearchException("no time left");

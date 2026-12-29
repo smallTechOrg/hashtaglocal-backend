@@ -58,8 +58,9 @@ class NewsFilter {
       traffic across the city, flyovers, highways, metro lines, the airport, large stations, cuts or \
       works in several neighbourhoods or a whole zone, big festivals, government services, weather.
          ONE_AREA: mostly people who live in or go to exactly one neighbourhood. An inner road, a \
-      local park, a cut in a few streets. Name that neighbourhood in "area". If you would name two or \
-      more, it is WHOLE_PLACE.
+      local park, a cut in a few streets. Name that neighbourhood in "area". Its sectors, \
+      blocks, stages and streets are still one neighbourhood. If you would name two or more \
+      neighbourhoods, it is WHOLE_PLACE.
          ELSEWHERE: another place; state news without a direct effect here; or national news that \
       is the same for the whole country (a tax deadline, a national scheme).
          What counts is who is affected, not where it happens: a festival, match or rally that \

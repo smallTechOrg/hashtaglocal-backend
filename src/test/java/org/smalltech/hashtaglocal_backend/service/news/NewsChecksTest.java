@@ -143,7 +143,7 @@ class NewsChecksTest {
 
   @Test
   void aDayThePageDoesNotSayIsNoticed() {
-    for (String day : List.of("2 February", "2nd February", "February 2")) {
+    for (String day : List.of("2 February", "2nd February", "February 2", "February 2nd")) {
       summary = "Ring Road is shut from " + day + ".";
       assertThat(check(PAGE, PAPER).failed()).containsExactly("The page does not say " + day);
     }
@@ -162,7 +162,8 @@ class NewsChecksTest {
       })
   void aDayMayBeWrittenInManyWaysInThePage(String inPage) {
     summary = "Ring Road is shut from 2 to 15 January, and one lane opens on 11 January.";
-    NewsPage page = new NewsPage(PAGE.url(), PAGE.title(), TEXT + " " + inPage, true, TODAY);
+    String apart = " The notice gives one more date for the lane: ";
+    NewsPage page = new NewsPage(PAGE.url(), PAGE.title(), TEXT + apart + inPage, true, TODAY);
     assertThat(check(page, PAPER).failed()).isEmpty();
   }
 

@@ -43,8 +43,9 @@ public.
 A story is filed under the hashtag it is about, and only that one.
 
 - `#bengaluru`: matters to the city as a whole (main roads, metro lines, the airport, citywide power or
-  water, big festivals, government services).
-- `#koramangala`: matters mostly to people who live in or go to Koramangala.
+  water, big festivals, government services). What hits several neighbourhoods at once, such as a power
+  cut in Fraser Town, Cox Town and Benson Town, counts too: no single hashtag fits, and it would be lost.
+- `#koramangala`: matters mostly to people who live in or go to Koramangala, including any of its blocks.
 
 A Koramangala-only story is **not** shown on `#bengaluru`. If the app has a locality with the
 neighbourhood's hashtag, the story is filed there; if not, it is dropped with the reason "Only about

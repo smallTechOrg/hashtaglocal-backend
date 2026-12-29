@@ -503,6 +503,15 @@ cases:
       website.
     expect: {verdict: KEEP}
 
+  - name: two sectors of one neighbourhood
+    source: Morning Times
+    published: 2026-12-29
+    title: Two HSR sectors to go without power
+    text: >
+      Homes in Sector 2 and Sector 5 of HSR Layout will have no electricity from 10 am to 1 pm on December
+      31, 2026, while engineers replace cables, the power company said on Tuesday.
+    expect: {verdict: DROP}
+
   # ---- unsure: Ops must look
   - name: rumour on social media
     source: citylife_updates on Instagram

@@ -133,8 +133,7 @@ class NewsImportService {
   private List<NewsStoryEntity> corrections(Long channelId) {
     return stories.findCorrections(channelId, Limit.of(CORRECTIONS * 3)).stream()
         .filter(s -> !s.getHeadline().isBlank())
-        .filter(
-            s -> s.getReviewNote() == null || !s.getReviewNote().startsWith(NewsService.TAKEN_DOWN))
+        .filter(s -> !NewsService.isTakenDown(s))
         .filter(
             s ->
                 !LocalDate.ofInstant(s.getReviewedAt(), TimeConstants.APP_ZONE)

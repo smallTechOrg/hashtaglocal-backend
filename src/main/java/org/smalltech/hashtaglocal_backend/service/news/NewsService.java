@@ -201,25 +201,33 @@ public class NewsService {
   public NewsAdminData.Story approve(Long id, Long adminId) {
     NewsStoryEntity story = find(id);
     requireComplete(story);
-    retireOtherVersions(story);
+    leaveWhenApproved(story).forEach(version -> version.setStatus(NewsStatus.REPLACED));
     story.setDuplicateOfId(null);
     return review(story, NewsStatus.APPROVED, null, adminId);
   }
 
   /**
    * Keeps a story out of the app, or takes it out. When that leaves no version of it public or
-   * waiting, the one that was public last (else the newest) waits for Ops again.
+   * waiting, the one that was public last (else the newest) waits for Ops again. Versions whose
+   * last day has passed do not count: nobody sees them.
    */
   @Transactional
   public NewsAdminData.Story reject(Long id, String note, Long adminId) {
     NewsStoryEntity story = find(id);
     String why = blankToNull(note);
-    if (story.getStatus() == NewsStatus.APPROVED) {
+    if (wasPublic(story)) {
       why = why == null ? TAKEN_DOWN : TAKEN_DOWN + ": " + why;
       why = why.substring(0, Math.min(why.length(), MAX_NOTE));
     }
     story.setStatus(NewsStatus.REJECTED);
-    List<NewsStoryEntity> versions = allVersions(story);
+    LocalDate today = LocalDate.now(clock);
+    List<NewsStoryEntity> versions =
+        allVersions(story).stream()
+            .filter(
+                version ->
+                    version.getStatus() == NewsStatus.APPROVED
+                        || !version.getShowUntil().isBefore(today))
+            .toList();
     if (versions.stream().noneMatch(NewsService::isPublicOrWaiting)) {
       versions.stream()
           .filter(version -> version.getStatus() == NewsStatus.REPLACED)
@@ -231,6 +239,21 @@ public class NewsService {
           .ifPresent(version -> version.setStatus(NewsStatus.PENDING));
     }
     return review(story, NewsStatus.REJECTED, why, adminId);
+  }
+
+  /** A waiting story was reviewed before only if it was public and an update replaced it. */
+  private static boolean wasPublic(NewsStoryEntity story) {
+    return story.getStatus() == NewsStatus.APPROVED
+        || (story.getStatus() == NewsStatus.PENDING && story.getReviewedAt() != null)
+        || isTakenDown(story);
+  }
+
+  /** True for a rejected story that was public before. */
+  static boolean isTakenDown(NewsStoryEntity story) {
+    String note = story.getReviewNote();
+    return story.getStatus() == NewsStatus.REJECTED
+        && note != null
+        && (note.equals(TAKEN_DOWN) || note.startsWith(TAKEN_DOWN + ": "));
   }
 
   private static boolean isPublicOrWaiting(NewsStoryEntity story) {
@@ -261,16 +284,17 @@ public class NewsService {
     return all;
   }
 
-  /** The public version and the waiting ones before {@code story} become {@code REPLACED}. */
-  private void retireOtherVersions(NewsStoryEntity story) {
+  /**
+   * What leaves when {@code story} is approved: the public version and the waiting ones before it.
+   */
+  private Stream<NewsStoryEntity> leaveWhenApproved(NewsStoryEntity story) {
     List<NewsStoryEntity> earlier = earlierVersions(story);
-    allVersions(story).stream()
+    return allVersions(story).stream()
         .filter(version -> version != story)
         .filter(
             version ->
                 version.getStatus() == NewsStatus.APPROVED
-                    || (version.getStatus() == NewsStatus.PENDING && earlier.contains(version)))
-        .forEach(version -> version.setStatus(NewsStatus.REPLACED));
+                    || (version.getStatus() == NewsStatus.PENDING && earlier.contains(version)));
   }
 
   private void requireComplete(NewsStoryEntity story) {
@@ -341,15 +365,17 @@ public class NewsService {
                 NewsAdminData.Story.from(
                     s,
                     toSources(others.getOrDefault(s.getId(), List.of()).stream()),
-                    leavesWhenApproved(s)))
+                    oldVersion(s)))
         .toList();
   }
 
-  /** The earlier version that is public or waiting; null when there is none. */
-  private NewsStoryEntity leavesWhenApproved(NewsStoryEntity story) {
-    return earlierVersions(story).stream()
-        .filter(NewsService::isPublicOrWaiting)
-        .findFirst()
+  /** The version Ops sees next to this one: the public one, else the latest that waits; or null. */
+  private NewsStoryEntity oldVersion(NewsStoryEntity story) {
+    return leaveWhenApproved(story)
+        .max(
+            Comparator.comparing(
+                    (NewsStoryEntity version) -> version.getStatus() == NewsStatus.APPROVED)
+                .thenComparing(NewsStoryEntity::getId))
         .orElse(null);
   }
 
