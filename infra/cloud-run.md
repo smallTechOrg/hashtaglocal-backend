@@ -67,7 +67,7 @@ Cloud Scheduler --(cron, OIDC token)--> POST /jobs/{name} --> the job runs insid
 | `portal-issue-tracking` | `/jobs/portal-issue-tracking` | `PORTALISSUE_CRON` | `0 0 1 * * *` | `PORTALISSUE_ENABLED=false` |
 | `session-cleanup` | `/jobs/session-cleanup` | `AUTH_SESSION_CLEANUP_CRON` | `0 0 3 * * *` | cron is `-` |
 | `feed-moderation-sweep` | `/jobs/feed-moderation-sweep` | `FEED_MODERATION_SWEEP_CRON` | `0 * * * * *` | cron is `-` |
-| `scrape-bbmp` | `/jobs/scrape/BBMP` | `ISSUEIMPORT_BBMP_CRON` | `0 0 2 * * *` | `ISSUEIMPORT_BBMP_ENABLED=false` (the default until scraper0 has `fetch_issues`) |
+| `scrape-bbmp` | `/jobs/scrape/BBMP` (manual runs; the daily run is the Cloud Run job below) | `ISSUEIMPORT_BBMP_CRON` | `0 0 2 * * *` | `ISSUEIMPORT_BBMP_ENABLED=false` |
 
 - **The schedule lives in `smallTechOrg/infra`** (Terraform, `hashtaglocal.tf`). Change a cron there
   by pull request. The cron comes
@@ -84,6 +84,28 @@ Cloud Scheduler --(cron, OIDC token)--> POST /jobs/{name} --> the job runs insid
   second instance cannot overlap it; an overlapping call answers 409 and does nothing.
 - **Responses:** 200 finished (or the job is switched off in this environment), 401 caller not allowed,
   404 unknown job, 409 already running, 500 the run failed, 503 database unreachable.
+
+### BBMP scrape: a Cloud Run job
+
+The daily BBMP scrape (issue importer) can take more than the 30 minutes Cloud Scheduler waits for a
+reply, and should not load the instances that serve users, so it runs as its own Cloud Run job:
+
+```
+Cloud Scheduler (02:00 IST) --> Cloud Run job <service>-scrape-bbmp --> scrapes once, exits
+```
+
+- **Same image and settings as the service.** After the service is healthy, the deploy updates the job
+  (`gcloud run jobs update`) with the service's env file and secrets, plus `ISSUEIMPORT_RUN_ONCE=BBMP`
+  (scrape once, then exit: 0 finished, 1 failed) and `ISSUEIMPORT_BBMP_MAX_RUN_MINUTES=110`. Task
+  timeout 2 hours, no retries.
+- **Created by `smallTechOrg/infra`**, with its schedule and IAM (the deploy account may update it, the
+  scheduler account may start it). Until it exists the deploy step is skipped with a warning.
+- **Same lock as `POST /jobs/scrape/BBMP`**, so a manual run and the job never overlap; the second one
+  exits 1 (job) or answers 409 (endpoint).
+- Safe to re-run: each run continues after the highest complaint number saved, and the import matches
+  on platform and complaint number.
+
+Run it now: `gcloud run jobs execute hashtaglocal-backend-staging-scrape-bbmp --region us-central1`
 
 Run one now, without waiting for its cron:
 
