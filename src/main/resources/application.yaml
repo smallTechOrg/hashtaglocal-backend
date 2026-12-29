@@ -28,6 +28,9 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: true
     baseline-version: ${FLYWAY_BASELINE_VERSION:1}
+    # V19 (News) may run before V18, which waits in pull request #183. That branch needs this line too
+    # before it is deployed where V19 has run. Remove it once V18 has run everywhere.
+    out-of-order: true
   # Added: SMTP settings for sending admin notification emails on account deletion requests
   mail:
     host: ${SPRING_MAIL_HOST:}
@@ -182,6 +185,12 @@ events:
     # Cron expression for the in-process job; '-' disables it. On Cloud Run, Cloud Scheduler calls
     # POST /jobs/event-ingestion instead.
     cron: ${EVENTS_SCRAPE_CRON:0 */30 * * * *}
+
+# News (see NEWS_DESIGN.md): searched through router0 (ai.router0 below), so it needs no key of its own.
+news:
+  # Cron for the in-process job, India time; '-' = off. Each run spends search credits, so it is off
+  # unless asked for. On Cloud Run, Cloud Scheduler calls POST /jobs/news once a day instead.
+  cron: ${NEWS_CRON:-}
 
 # Per-hashtag feed / broadcast channel (see FEED_DESIGN.md)
 feed:

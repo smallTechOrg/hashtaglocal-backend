@@ -71,7 +71,7 @@ To run all the test cases, use this command:
 ## AI (router0)
 
 All AI (quiz generation and review, the bulletin weather summary and quiz explanation, feed
-moderation) goes through **router0**, smallTech's OpenAI-compatible LLM gateway
+moderation, the News filter) goes through **router0**, smallTech's OpenAI-compatible LLM gateway
 (`https://api.router0.smalltech.in/v1`, `POST /chat/completions`). There is no other provider: the
 Groq, Gemini, OpenAI, OpenRouter and direct Anthropic clients, the `QUIZ_*` fallback chain and the
 Ops Dashboard's editable connection are gone.
@@ -92,6 +92,13 @@ Ops Dashboard's editable connection are gone.
   written. It is left in place (migrations are never edited); a later migration can drop it.
   `AI_CONFIG_ENCRYPTION_KEY` is no longer used.
 
+## News
+
+Once a day the `news` job searches the web through router0 (`POST /v1/search`, same key as the AI), lets
+an AI filter keep only what changes a resident's day, and queues the stories for review in Ops → News.
+Approved stories are public at `GET /api/v1/news?hashtag=bengaluru`. How it works, the data, the API and
+how to measure a change to the filter: [NEWS_DESIGN.md](NEWS_DESIGN.md).
+
 ## Deployment
 
 The app runs on Google Cloud Run. Pushing to `main` deploys production (`.github/workflows/deploy-prod.yml`).
@@ -100,7 +107,7 @@ there is no `staging` branch. Both run `_deploy.yml`: test, build the image, dep
 smoke-test `/actuator/health`, then move traffic. All settings and credentials are GitHub repository
 variables (`NAME`, with `NAME_STAGING` / `NAME_PRODUCTION` overrides); see [infra/cloud-run.md](infra/cloud-run.md).
 
-- **Background jobs** (event ingestion, weather bulletin, portal issues, session cleanup, feed moderation)
+- **Background jobs** (event ingestion, weather bulletin, portal issues, session cleanup, feed moderation, News)
   run from Cloud Scheduler calling `POST /jobs/{name}`, not from in-process timers
   (`SCHEDULER_ENABLED=false` on Cloud Run). Locally the `@Scheduled` timers still run as before.
 - **Event ingestion and BBMP complaints** use the scraper0 v2 API (`SCRAPER0_BASE_URL`, `SCRAPER0_API_KEY`).
