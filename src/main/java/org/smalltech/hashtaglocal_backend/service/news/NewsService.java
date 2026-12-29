@@ -20,6 +20,7 @@ import org.smalltech.hashtaglocal_backend.model.enums.NewsVerdict;
 import org.smalltech.hashtaglocal_backend.model.request.NewsAdminInput;
 import org.smalltech.hashtaglocal_backend.model.response.NewsAdminData;
 import org.smalltech.hashtaglocal_backend.model.response.NewsListResponseData;
+import org.smalltech.hashtaglocal_backend.repository.LocalityRepository;
 import org.smalltech.hashtaglocal_backend.repository.NewsChannelRepository;
 import org.smalltech.hashtaglocal_backend.repository.NewsSourceRepository;
 import org.smalltech.hashtaglocal_backend.repository.NewsStoryRepository;
@@ -46,22 +47,28 @@ public class NewsService {
   private final NewsStoryRepository stories;
   private final NewsSourceRepository sources;
   private final NewsChannelRepository channels;
+  private final LocalityRepository localities;
   private final Clock clock;
 
   @Autowired
   public NewsService(
-      NewsStoryRepository stories, NewsSourceRepository sources, NewsChannelRepository channels) {
-    this(stories, sources, channels, Clock.system(TimeConstants.APP_ZONE));
+      NewsStoryRepository stories,
+      NewsSourceRepository sources,
+      NewsChannelRepository channels,
+      LocalityRepository localities) {
+    this(stories, sources, channels, localities, Clock.system(TimeConstants.APP_ZONE));
   }
 
   NewsService(
       NewsStoryRepository stories,
       NewsSourceRepository sources,
       NewsChannelRepository channels,
+      LocalityRepository localities,
       Clock clock) {
     this.stories = stories;
     this.sources = sources;
     this.channels = channels;
+    this.localities = localities;
     this.clock = clock;
   }
 
@@ -189,6 +196,11 @@ public class NewsService {
   @Transactional
   public NewsAdminData.Story edit(Long id, NewsAdminInput.Story input) {
     NewsStoryEntity story = find(id);
+    String hashtag = normaliseHashtag(input.hashtag());
+    if (hashtag != null && !hashtag.equals(story.getHashtag()) && !isPlace(hashtag)) {
+      throw new NewsException(
+          HttpStatus.BAD_REQUEST, "No place in the app has the hashtag " + hashtag);
+    }
     apply(story, input);
     if (story.getStatus() == NewsStatus.DROPPED) {
       story.setChecks(null); // or the next run may read the page again and undo the edit
@@ -330,11 +342,21 @@ public class NewsService {
     return story;
   }
 
+  private boolean isPlace(String hashtag) {
+    return channels.findByHashtag(hashtag).isPresent()
+        || localities.findByHashtagFlexible(hashtag).isPresent();
+  }
+
   private void apply(NewsStoryEntity story, NewsAdminInput.Story input) {
     if (input.startsOn() != null
         && input.endsOn() != null
         && input.endsOn().isBefore(input.startsOn())) {
       throw new NewsException(HttpStatus.BAD_REQUEST, "It ends before it starts");
+    }
+    if (input.startsOn() != null
+        && input.showUntil() != null
+        && input.showUntil().isBefore(input.startsOn())) {
+      throw new NewsException(HttpStatus.BAD_REQUEST, "It would leave the app before it starts");
     }
     String hashtag = normaliseHashtag(input.hashtag());
     if (hashtag == null) {

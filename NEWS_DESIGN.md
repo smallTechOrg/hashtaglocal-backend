@@ -195,10 +195,14 @@ runs are off unless `NEWS_CRON` is set, so a developer's machine never spends se
 News needs no new key: search and AI both use `ROUTER0_API_KEY`. If that router0 token has a list of
 allowed models, `web-search` must be on it. With no key the job logs that it is off and does nothing.
 
-A run starts no new search or page after 20 minutes, and reads at most 120 pages per channel. After a rate limit or a short
-outage it waits and goes on; a page whose AI call failed is tried once more at the end, and a failed
-search once more at once. A page that was still not read is not stored, so the next run reads it if a
-search finds it again (nearly always: most searches look back a week, only the last-day ones do not).
+A run starts no new search or page after 20 minutes, and reads at most 120 pages per channel. One city
+takes about ten minutes. A channel that got no time is first in the next run, so with more than two
+cities the scheduler has to call the job more often.
+
+After a rate limit or a short outage a run waits and goes on; a page whose AI call failed is tried once
+more at the end, and a failed search once more at once. A page that was still not read is not stored, so
+the next run reads it if a search finds it again (nearly always: most searches look back a week, only the
+last-day ones do not).
 
 `POST /jobs/news` answers 500 when a channel got nothing done, so the scheduler's alert goes out; Ops →
 News → Setup shows why.

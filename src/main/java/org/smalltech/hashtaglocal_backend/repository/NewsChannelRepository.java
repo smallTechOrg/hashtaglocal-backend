@@ -16,7 +16,9 @@ public interface NewsChannelRepository extends JpaRepository<NewsChannelEntity, 
 
   List<NewsChannelEntity> findAllByOrderByIdAsc();
 
-  List<NewsChannelEntity> findAllByEnabledTrueOrderByIdAsc();
+  /** The enabled channels; the one that waits longest for a run comes first. */
+  @Query("SELECT c FROM NewsChannelEntity c WHERE c.enabled ORDER BY c.lastRunAt NULLS FIRST, c.id")
+  List<NewsChannelEntity> findNextToRun();
 
   Optional<NewsChannelEntity> findByHashtag(String hashtag);
 

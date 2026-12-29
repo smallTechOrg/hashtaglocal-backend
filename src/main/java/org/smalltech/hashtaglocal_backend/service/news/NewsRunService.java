@@ -105,7 +105,11 @@ public class NewsRunService {
     }
     Instant deadline = clock.instant().plus(TIME_LIMIT);
     boolean allWorked = true;
-    for (NewsChannelEntity channel : channels.findAllByEnabledTrueOrderByIdAsc()) {
+    for (NewsChannelEntity channel : channels.findNextToRun()) {
+      if (!clock.instant().isBefore(deadline)) {
+        log.warn("[NEWS] No time left for {}; it comes first next time", channel.getHashtag());
+        break;
+      }
       try {
         allWorked &= run(channel, deadline);
       } catch (RuntimeException e) {

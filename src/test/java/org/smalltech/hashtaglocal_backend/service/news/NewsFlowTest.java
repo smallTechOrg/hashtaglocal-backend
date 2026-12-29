@@ -100,7 +100,7 @@ class NewsFlowTest {
     runs =
         new NewsRunService(
             channels, searches, search, imports, filter, clock, Duration.ofMillis(20));
-    news = new NewsService(stories, sources, channels, clock);
+    news = new NewsService(stories, sources, channels, localities, clock);
     channel =
         channels.save(NewsChannelEntity.builder().hashtag("#testcity").brief("Roads").build());
     searches.save(NewsSearchEntity.builder().channelId(channel.getId()).query("roads").build());
@@ -668,6 +668,54 @@ class NewsFlowTest {
             });
     run();
     verify(search, never()).search(eq("Ring Road shut"), anyString(), any(), any());
+  }
+
+  @Test
+  void theChannelThatWaitsLongestRunsFirst() {
+    NewsChannelEntity second =
+        channels.save(NewsChannelEntity.builder().hashtag("#secondcity").brief("Roads").build());
+    searches.save(NewsSearchEntity.builder().channelId(second.getId()).query("streets").build());
+    when(search.search(any(), any(), any(), any()))
+        .thenAnswer(
+            call -> {
+              clock.now = clock.now.plus(Duration.ofMinutes(21));
+              return List.of();
+            });
+    run(); // no time is left for the second one
+    verify(search, never()).search(eq("streets"), any(), any(), any());
+    assertThat(channels.findById(second.getId()).orElseThrow().getLastRunAt()).isNull();
+    run();
+    verify(search).search(eq("streets"), any(), any(), any());
+    verify(search, times(1)).search(eq("roads"), any(), any(), any());
+  }
+
+  @Test
+  void anEditCannotFileAStoryUnderAHashtagThatDoesNotExist() {
+    found("https://a.example/1", keep("Shut", null, null, false));
+    assertThatThrownBy(() -> edit("https://a.example/1", "#tetscity", null, null))
+        .hasMessage("No place in the app has the hashtag #tetscity");
+  }
+
+  @Test
+  void anEditCannotHideAStoryBeforeItStarts() {
+    found("https://a.example/1", keep("Shut", null, null, false));
+    assertThatThrownBy(() -> edit("https://a.example/1", "testcity", jan(20), jan(6)))
+        .hasMessage("It would leave the app before it starts");
+  }
+
+  private void edit(String url, String hashtag, LocalDate startsOn, LocalDate showUntil) {
+    news.edit(
+        story(url).getId(),
+        new NewsAdminInput.Story(
+            null,
+            "By Ops",
+            "By Ops.",
+            NewsCategory.TRAFFIC,
+            hashtag,
+            null,
+            startsOn,
+            null,
+            showUntil));
   }
 
   @Test

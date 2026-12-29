@@ -66,8 +66,9 @@ class NewsFilter {
          What counts is who is affected, not where it happens: a festival, match or rally that \
       draws people from across the city, or a blocked main road, is WHOLE_PLACE even when it is in \
       one neighbourhood. If you cannot tell, use WHOLE_PLACE.
-      2. starts_on and ends_on: YYYY-MM-DD, only when the page says so. For something on one day, \
-      give that day twice. Work out words like "tomorrow" or "Sunday" from the day the page was \
+      2. starts_on and ends_on: YYYY-MM-DD, only when the page says so. They are the days of the \
+      closure, cut, works or event itself, never the day of a meeting, visit, post or announcement \
+      about it. For something on one day, give that day twice. Work out words like "tomorrow" or "Sunday" from the day the page was \
       published. When the page gives no date but only words like "today" or "tomorrow", work it out \
       the same way and answer UNSURE, because the day of publishing can be one day too early. \
       Without anything to work it out from, use null.

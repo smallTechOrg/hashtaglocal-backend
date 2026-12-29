@@ -503,6 +503,16 @@ cases:
       website.
     expect: {verdict: KEEP}
 
+  - name: works going on, seen at a review meeting
+    source: Morning Times
+    published: 2026-12-22
+    title: Metro chief reviews airport line
+    text: >
+      Bengaluru's metro chief inspected the airport line between Hebbal and Yelahanka on December 22, 2026.
+      Pillar work on this stretch is 70 percent complete and the two service lanes beside it stay narrowed
+      until the pillars are ready, he told reporters after the visit.
+    expect: {verdict: KEEP, ends_on: none}
+
   - name: two sectors of one neighbourhood
     source: Morning Times
     published: 2026-12-29
