@@ -161,13 +161,20 @@ class IssueImportControllerSecurityTest {
                 IssueImportStatus.builder()
                     .sourceIssueId("TYG-2")
                     .importStatus(IssueImportStatus.ImportStatus.UPDATED)
+                    .build(),
+                IssueImportStatus.builder()
+                    .sourceIssueId("TYG-3")
+                    .importStatus(IssueImportStatus.ImportStatus.SKIPPED)
+                    .errorMessage("no location")
                     .build()));
 
     mvc.perform(get("/admin/issues/import/11/status").header("Authorization", "Bearer admin-token"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$[0].source_issue_id").value("TYG-1"))
         .andExpect(jsonPath("$[0].import_status").value("SUCCESS"))
-        .andExpect(jsonPath("$[1].import_status").value("UPDATED"));
+        .andExpect(jsonPath("$[1].import_status").value("UPDATED"))
+        .andExpect(jsonPath("$[2].import_status").value("SKIPPED"))
+        .andExpect(jsonPath("$[2].error_message").value("no location"));
   }
 
   @Test
