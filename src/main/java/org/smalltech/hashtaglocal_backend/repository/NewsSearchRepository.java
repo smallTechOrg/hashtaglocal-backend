@@ -15,9 +15,9 @@ public interface NewsSearchRepository extends JpaRepository<NewsSearchEntity, Lo
 
   List<NewsSearchEntity> findAllByOrderByIdAsc();
 
-  List<NewsSearchEntity> findAllByChannelIdAndEnabledTrueOrderByIdAsc(Long channelId);
+  List<NewsSearchEntity> findAllByEnabledTrueOrderByIdAsc();
 
-  /** Stores how a search went: the number of results, or the error. */
+  /** Stores how a search went the last time: the number of results, or the error. */
   @Transactional
   @Modifying
   @Query(

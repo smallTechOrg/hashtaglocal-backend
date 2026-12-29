@@ -56,7 +56,8 @@ class NewsChecksTest {
         page,
         source,
         "#bengaluru",
-        tag -> List.of("#koramangala", "#bengaluru").contains(tag),
+        tag -> List.of("#koramangala", "#indiranagar", "#bengaluru").contains(tag),
+        tag -> List.of("#indiranagar", "#bengaluru").contains(tag),
         updated,
         TODAY);
   }
@@ -245,6 +246,15 @@ class NewsChecksTest {
     NewsChecks.Result known = check(PAGE, PAPER);
     assertThat(known.verdict()).isEqualTo(NewsVerdict.KEEP);
     assertThat(known.hashtag()).isEqualTo("#koramangala");
+
+    area = "Indiranagar";
+    NewsChecks.Result withOwnNews = check(PAGE, PAPER);
+    assertThat(withOwnNews.verdict()).isEqualTo(NewsVerdict.DROP);
+    assertThat(withOwnNews.reason()).isEqualTo("Only about Indiranagar, which has its own news");
+
+    area = "Bengaluru";
+    assertThat(check(PAGE, PAPER).failed())
+        .containsExactly("It is about one part of #bengaluru, but which one is not named");
   }
 
   @Test

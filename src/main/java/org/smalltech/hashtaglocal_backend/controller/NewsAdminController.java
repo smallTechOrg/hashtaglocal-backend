@@ -85,7 +85,7 @@ public class NewsAdminController {
   @PostMapping("/stories/{id}/reject")
   @Operation(
       summary = "Reject a story, or take it out of the app",
-      description = "The optional note teaches the filter.")
+      description = "The note says why; the filter learns only from a rejection that has one.")
   public NewsAdminData.Story reject(
       @PathVariable Long id,
       @Valid @RequestBody(required = false) NewsAdminInput.Rejection input,
@@ -93,26 +93,60 @@ public class NewsAdminController {
     return newsService.reject(id, input == null ? null : input.note(), adminUserId);
   }
 
-  @GetMapping("/channels")
-  @Operation(summary = "List channels with their searches and last run")
-  public List<NewsAdminData.Channel> channels() {
-    return setupService.channels();
+  @GetMapping("/setup")
+  @Operation(summary = "The brief and searches for every locality, and the localities with news")
+  public NewsAdminData.Setup setup() {
+    return setupService.setup();
   }
 
-  @PatchMapping("/channels/{id}")
+  @PutMapping("/brief")
+  @Operation(summary = "Change what belongs in the news of every locality")
+  public ResponseEntity<Void> updateBrief(@Valid @RequestBody NewsAdminInput.Brief input) {
+    setupService.updateBrief(input);
+    return ResponseEntity.noContent().build();
+  }
+
+  @GetMapping("/localities/available")
+  @Operation(summary = "List the app's localities that have no news yet")
+  public List<NewsAdminData.LocalityOption> availableLocalities() {
+    return setupService.availableLocalities();
+  }
+
+  @PostMapping("/localities")
+  @Operation(summary = "Collect news for one more locality", description = "From the next run on.")
+  public ResponseEntity<NewsAdminData.Locality> addLocality(
+      @Valid @RequestBody NewsAdminInput.NewLocality input) {
+    return ResponseEntity.status(HttpStatus.CREATED).body(setupService.addLocality(input));
+  }
+
+  @PatchMapping("/localities/{id}")
   @Operation(
-      summary = "Change a channel's brief, or turn it on or off",
-      description = "Fields that are left out stay as they are.")
-  public NewsAdminData.Channel updateChannel(
-      @PathVariable Long id, @Valid @RequestBody NewsAdminInput.ChannelChange input) {
-    return setupService.updateChannel(id, input);
+      summary = "Turn a locality's news on or off",
+      description = "Off: nothing new is collected; its public stories stay until they expire.")
+  public ResponseEntity<Void> updateLocality(
+      @PathVariable Long id, @Valid @RequestBody NewsAdminInput.LocalityChange input) {
+    setupService.updateLocality(id, input);
+    return ResponseEntity.noContent().build();
   }
 
-  @PostMapping("/channels/{id}/searches")
-  @Operation(summary = "Add a search")
+  @PostMapping("/localities/{id}/run")
+  @Operation(
+      summary = "Collect a locality's news now",
+      description =
+          "Answers when the run is done, which can take many minutes. 409 when one is"
+              + " already in progress.")
+  public ResponseEntity<Map<String, Object>> run(@PathVariable Long id) {
+    return newsJob.runNow(id)
+        ? ResponseEntity.ok(Map.of("finished", true))
+        : ResponseEntity.status(HttpStatus.CONFLICT)
+            .body(Map.of("message", "News is already being collected; try again later"));
+  }
+
+  @PostMapping("/searches")
+  @Operation(summary = "Add a search", description = "It runs for every locality.")
   public ResponseEntity<NewsAdminData.Search> addSearch(
-      @PathVariable Long id, @Valid @RequestBody NewsAdminInput.Search input) {
-    return ResponseEntity.status(HttpStatus.CREATED).body(setupService.addSearch(id, input));
+      @Valid @RequestBody NewsAdminInput.Search input) {
+    return ResponseEntity.status(HttpStatus.CREATED).body(setupService.addSearch(input));
   }
 
   @PatchMapping("/searches/{id}")
@@ -147,19 +181,6 @@ public class NewsAdminController {
       @PathVariable Long id, @Valid @RequestBody NewsAdminInput.SourceChange input) {
     setupService.updateSource(id, input);
     return ResponseEntity.noContent().build();
-  }
-
-  @PostMapping("/run")
-  @Operation(
-      summary = "Collect news now",
-      description =
-          "Answers when the run is done, which can take many minutes. 409 when one is"
-              + " already in progress.")
-  public ResponseEntity<Map<String, Object>> run() {
-    return newsJob.runNow()
-        ? ResponseEntity.ok(Map.of("finished", true))
-        : ResponseEntity.status(HttpStatus.CONFLICT)
-            .body(Map.of("message", "News is already being collected; try again later"));
   }
 
   @ExceptionHandler(NewsException.class)

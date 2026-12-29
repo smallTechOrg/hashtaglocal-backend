@@ -29,8 +29,8 @@ class NewsJobTest {
   @Test
   void runNowRunsOnlyUnderTheLock() throws SQLException {
     when(lock.runExclusive(eq("news"), any())).thenReturn(false);
-    assertThat(job.runNow()).isFalse();
-    verify(runs, never()).run();
+    assertThat(job.runNow(7L)).isFalse();
+    verify(runs, never()).run(7L);
 
     when(lock.runExclusive(eq("news"), any()))
         .thenAnswer(
@@ -38,7 +38,7 @@ class NewsJobTest {
               call.<Runnable>getArgument(1).run();
               return true;
             });
-    assertThat(job.runNow()).isTrue();
-    verify(runs).run();
+    assertThat(job.runNow(7L)).isTrue();
+    verify(runs).run(7L);
   }
 }

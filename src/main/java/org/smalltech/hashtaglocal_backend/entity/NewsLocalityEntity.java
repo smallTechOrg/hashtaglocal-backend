@@ -2,9 +2,11 @@ package org.smalltech.hashtaglocal_backend.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapsId;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import lombok.AllArgsConstructor;
@@ -15,16 +17,16 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 /**
- * A hashtag we collect news for. Its {@link NewsSearchEntity searches} run once a day and its brief
- * tells the filter what belongs. See NEWS_DESIGN.md.
+ * A {@link Locality} we collect news for: a country, a region, a city or an area inside one. The
+ * {@link NewsSearchEntity searches} and the brief are the same for all. See NEWS_DESIGN.md.
  */
 @Entity
-@Table(name = "news_channels")
+@Table(name = "news_localities")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class NewsChannelEntity {
+public class NewsLocalityEntity {
 
   public static final String STATUS_OK = "ok";
 
@@ -33,22 +35,15 @@ public class NewsChannelEntity {
 
   public static final String STATUS_ERROR = "error";
 
+  /** The locality's own id. */
   @Id
-  @GeneratedValue(strategy = GenerationType.IDENTITY)
+  @Column(name = "locality_id")
   private Long id;
 
-  /** With the '#', lower case, e.g. {@code #bengaluru}. */
-  @Column(nullable = false, unique = true, length = 100)
-  private String hashtag;
-
-  /** ISO country code sent with every search. */
-  @Builder.Default
-  @Column(nullable = false, length = 2)
-  private String country = "IN";
-
-  /** What belongs in this channel, in plain words; part of the filter's instructions. */
-  @Column(nullable = false, columnDefinition = "text")
-  private String brief;
+  @MapsId
+  @OneToOne(fetch = FetchType.EAGER, optional = false)
+  @JoinColumn(name = "locality_id")
+  private Locality locality;
 
   @Builder.Default
   @Column(nullable = false)
@@ -75,4 +70,23 @@ public class NewsChannelEntity {
   @UpdateTimestamp
   @Column(name = "updated_at", nullable = false)
   private Instant updatedAt;
+
+  /** With the '#', e.g. {@code #bengaluru}. */
+  public String hashtag() {
+    return locality.getHashtag();
+  }
+
+  /** The name to search for: "Bengaluru", or "Koramangala Bengaluru" for an area inside a city. */
+  public String searchName() {
+    Locality parent = locality.getParent();
+    boolean insideAnother = parent != null && parent.getParent() != null;
+    return insideAnother ? locality.getName() + " " + parent.getName() : locality.getName();
+  }
+
+  /** For the filter: "Bengaluru in India (#bengaluru)". */
+  public String describe() {
+    Locality parent = locality.getParent();
+    String where = parent == null ? "" : " in " + parent.getName();
+    return locality.getName() + where + " (" + hashtag() + ")";
+  }
 }

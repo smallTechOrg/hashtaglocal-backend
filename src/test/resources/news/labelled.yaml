@@ -1,11 +1,13 @@
-# Made-up pages with the answer a careful Bengaluru editor would give. No text here comes from a real
+# Made-up pages with the answer a careful local editor would give. No text here comes from a real
 # publisher. NewsFilterLiveTest runs them against the real AI; add a case whenever the filter gets a
 # real page wrong (write it in your own words).
 #
+# locality: whom the page is read for; Bengaluru when not given
 # expect:
 #   verdict: KEEP, DROP or UNSURE (UNSURE = Ops must see it, but it may not pass as certain)
 #   starts_on / ends_on: checked only when given; "none" = no date may be claimed
 #   same_as / new_facts: checked only when given; same_as "none" = a new story
+#   hashtag: checked only when given; what the story is filed under
 
 today: 2026-12-29
 
@@ -589,3 +591,109 @@ cases:
       June 2027 after trial runs, the metro company said on Monday. Passengers can travel from Silk Board
       to the airport when it opens.
     expect: {verdict: UNSURE}
+
+  # ---- the same rules for a whole country
+  - name: india - tax deadline
+    locality: India
+    source: The Money Paper
+    published: 2026-12-26
+    title: Last days to correct your income tax return
+    text: >
+      People who found a mistake in the income tax return they filed this year can still send a corrected
+      one, but only until December 31, 2026. The tax department said the online portal will stop taking
+      corrected returns for the year after that day. A return sent later will count as an updated return
+      and will cost up to 5,000 rupees extra. The rule applies to all individual taxpayers.
+    expect: {verdict: KEEP, ends_on: 2026-12-31, hashtag: "#india"}
+  - name: india - bank strike
+    locality: India
+    source: The National Daily
+    published: 2026-12-28
+    title: Bank unions call two-day strike in January
+    text: >
+      Branches of public sector banks across the country will stay shut on January 5 and 6, 2027, after
+      talks between nine unions and the banks' association broke down on Monday. Cheque clearing and cash
+      deposits will be affected. The unions said ATMs, UPI and net banking will keep working. Private
+      banks are not part of the strike.
+    expect: {verdict: KEEP, starts_on: 2027-01-05, ends_on: 2027-01-06, hashtag: "#india"}
+  - name: india - fog stops trains in the north
+    locality: India
+    source: The National Daily
+    published: 2026-12-28
+    title: Railways cancels 62 trains until mid-January because of fog
+    text: >
+      The railways has cancelled 62 long-distance trains that run through Delhi, Uttar Pradesh, Bihar and
+      Punjab until January 15, 2027, because thick fog makes them hours late. Another 40 will run on fewer
+      days of the week. Passengers with a ticket for a cancelled train get the full fare back on their
+      own. The list is on the railways' enquiry website.
+    expect: {verdict: KEEP, ends_on: 2027-01-15, hashtag: "#india"}
+  - name: india - one city only
+    locality: India
+    source: The Mysuru Paper
+    published: 2026-12-28
+    title: No water in most of Mysuru on Saturday
+    text: >
+      Taps will be dry in most parts of Mysuru on Saturday, January 2, 2027, from 6 am to 8 pm. The city's
+      water board will connect a new main pipe near the Kabini pumping station that day. Residents have
+      been asked to store water on Friday. Supply should be normal again by Sunday morning.
+    expect: {verdict: KEEP, starts_on: 2027-01-02, hashtag: "#mysuru"}
+  - name: india - party politics
+    locality: India
+    source: The National Daily
+    published: 2026-12-28
+    title: Opposition walks out over price rise
+    text: >
+      Opposition members walked out of the house on Monday after the speaker refused a debate on food
+      prices. The minister accused them of playing to the gallery. Both sides said they would raise the
+      matter again when the house meets in the new year.
+    expect: {verdict: DROP}
+
+  # ---- and for an area inside a city
+  - name: koramangala - a road closed there
+    locality: Koramangala
+    source: The City Paper
+    published: 2026-12-28
+    title: 80 Feet Road in Koramangala to close for ten days
+    text: >
+      A stretch of 80 Feet Road in Koramangala will be closed to all vehicles from January 4 to January 13,
+      2027, while workers replace an old storm water drain. The closed part is between the post office and
+      the 6th Block signal. The traffic police asked drivers to use 100 Feet Road.
+    expect: {verdict: KEEP, starts_on: 2027-01-04, ends_on: 2027-01-13, hashtag: "#koramangala"}
+  - name: koramangala - no water in two blocks
+    locality: Koramangala
+    source: The City Paper
+    published: 2026-12-28
+    title: Water cut in Koramangala 5th and 6th Block on Friday
+    text: >
+      There will be no piped water in the 5th and 6th Block of Koramangala on Friday, January 1, 2027,
+      between 9 am and 6 pm. The water board will repair a leaking valve on the main line there. Tankers
+      can be ordered from the board's helpline.
+    expect: {verdict: KEEP, starts_on: 2027-01-01, hashtag: "#koramangala"}
+  - name: koramangala - one of several areas with a power cut
+    locality: Koramangala
+    source: The City Paper
+    published: 2026-12-28
+    title: Power cut on Wednesday, check the areas
+    text: >
+      The electricity company will switch off the supply on Wednesday, December 30, 2026, from 10 am to 4 pm
+      for work at the HSR Layout substation. These areas will have no power: Koramangala 1st to 4th Block,
+      HSR Layout Sector 6 and 7, Agara and Jakkasandra.
+    expect: {verdict: KEEP, starts_on: 2026-12-30, hashtag: "#koramangala"}
+  - name: koramangala - another area
+    locality: Koramangala
+    source: The City Paper
+    published: 2026-12-28
+    title: Indiranagar's CMH Road to be dug up for a week
+    text: >
+      CMH Road in Indiranagar will be open in one direction only from January 4 to January 10, 2027. The
+      city corporation is laying a new sewage pipe under one side of the road. Shops will stay open.
+    expect: {verdict: DROP}
+  - name: koramangala - the whole city
+    locality: Koramangala
+    source: The City Paper
+    published: 2026-12-28
+    title: Bengaluru gets a new property tax portal
+    text: >
+      House owners in all parts of Bengaluru can pay their property tax on a new website from January 1,
+      2027. The old site will be switched off the same day. The city corporation said all payment records
+      have been moved and owners can log in with their phone number.
+    expect: {verdict: DROP}

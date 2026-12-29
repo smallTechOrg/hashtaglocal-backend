@@ -38,6 +38,7 @@ class NewsSearchClient {
   /** …a few chosen sites still do; this is also router0's limit. The price is the same. */
   static final int SITE_RESULTS = 20;
 
+  private static final String COUNTRY = "IN";
   private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
   // router0 gives each provider 30 seconds and may try a second one.
   private static final Duration READ_TIMEOUT = Duration.ofSeconds(90);
@@ -80,10 +81,10 @@ class NewsSearchClient {
    *
    * @param sites only these sites; empty for the whole web
    */
-  List<NewsPage> search(String query, String country, List<String> sites, NewsPeriod period) {
+  List<NewsPage> search(String query, List<String> sites, NewsPeriod period) {
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("query", query);
-    body.put("country", country);
+    body.put("country", COUNTRY);
     body.put("max_results", sites.isEmpty() ? WEB_RESULTS : SITE_RESULTS);
     body.put("search_recency_filter", period == NewsPeriod.DAY ? "day" : "week");
     body.put("include_raw_content", true);

@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.smalltech.hashtaglocal_backend.entity.NewsSearchEntity;
+import org.smalltech.hashtaglocal_backend.model.enums.NewsCategory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
@@ -30,31 +32,46 @@ class NewsMigrationTest {
   @Autowired private JdbcTemplate jdbc;
 
   @Test
-  void createsTheTablesTheEntitiesNeedAndTheFirstChannel() {
+  void createsTheTablesTheEntitiesNeedAndKeepsWhatWasCollected() {
     String tests = jdbc.queryForObject("SELECT current_schema()", String.class);
     jdbc.execute("CREATE SCHEMA news_migration_test");
     jdbc.execute("SET LOCAL search_path TO news_migration_test");
+    jdbc.execute("CREATE TABLE localities (id BIGINT PRIMARY KEY, hashtag VARCHAR(255) UNIQUE)");
+    jdbc.execute("INSERT INTO localities VALUES (41, '#mysuru'), (42, '#bengaluru')");
+    migrate("V19__news.sql", "V20__news_more_searches.sql");
+    jdbc.execute(
+        "INSERT INTO news_stories (channel_id, source_id, url, hashtag, category, headline,"
+            + " summary, show_until, status) SELECT c.id, s.id, 'https://a.example/1',"
+            + " '#koramangala', 'WATER', 'H', 'S', '2027-01-01', 'PENDING'"
+            + " FROM news_channels c, news_sources s LIMIT 1");
+    migrate("V21__news_localities.sql");
+
+    List<String> migrated = jdbc.queryForList(COLUMNS, String.class, "news_migration_test");
+    assertThat(migrated).isNotEmpty().isEqualTo(jdbc.queryForList(COLUMNS, String.class, tests));
+    assertThat(jdbc.queryForList("SELECT locality_id FROM news_localities", Long.class))
+        .containsExactly(42L);
+    assertThat(jdbc.queryForList("SELECT locality_id FROM news_stories", Long.class))
+        .containsExactly(42L);
+    assertThat(jdbc.queryForList("SELECT query FROM news_searches", String.class))
+        .hasSize(17)
+        .allMatch(query -> query.startsWith(NewsSearchEntity.LOCALITY + " "));
+    assertThat(jdbc.queryForList("SELECT DISTINCT category FROM news_searches", String.class))
+        .allSatisfy(NewsCategory::valueOf);
+    assertThat(jdbc.queryForList("SELECT brief FROM news_settings", String.class)).hasSize(1);
+    assertThat(
+            jdbc.queryForObject("SELECT count(*) FROM news_sources WHERE official", Integer.class))
+        .isEqualTo(19);
+  }
+
+  private void migrate(String... files) {
     jdbc.execute(
         (ConnectionCallback<Void>)
             connection -> {
-              for (String file : List.of("V19__news.sql", "V20__news_more_searches.sql")) {
+              for (String file : files) {
                 ScriptUtils.executeSqlScript(
                     connection, new ClassPathResource("db/migration/" + file));
               }
               return null;
             });
-
-    List<String> migrated = jdbc.queryForList(COLUMNS, String.class, "news_migration_test");
-    assertThat(migrated).isNotEmpty().isEqualTo(jdbc.queryForList(COLUMNS, String.class, tests));
-    assertThat(jdbc.queryForList("SELECT hashtag FROM news_channels", String.class))
-        .containsExactly("#bengaluru");
-    assertThat(jdbc.queryForObject("SELECT count(*) FROM news_searches", Integer.class))
-        .isEqualTo(17);
-    assertThat(jdbc.queryForObject("SELECT brief FROM news_channels", String.class))
-        .containsOnlyOnce("\n- Elections: ")
-        .containsOnlyOnce("\n- Festivals, pilgrimages");
-    assertThat(
-            jdbc.queryForObject("SELECT count(*) FROM news_sources WHERE official", Integer.class))
-        .isEqualTo(19);
   }
 }

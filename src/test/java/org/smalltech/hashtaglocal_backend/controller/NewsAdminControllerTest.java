@@ -24,6 +24,7 @@ import org.smalltech.hashtaglocal_backend.entity.UserEntity;
 import org.smalltech.hashtaglocal_backend.job.NewsJob;
 import org.smalltech.hashtaglocal_backend.model.UserRole;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsCategory;
+import org.smalltech.hashtaglocal_backend.model.enums.NewsPeriod;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsStatus;
 import org.smalltech.hashtaglocal_backend.model.request.NewsAdminInput;
 import org.smalltech.hashtaglocal_backend.model.response.NewsAdminData;
@@ -80,7 +81,7 @@ class NewsAdminControllerTest {
     mvc.perform(get("/admin/news/stories")).andExpect(status().isUnauthorized());
     mvc.perform(post("/admin/news/stories/1/approve").header("Authorization", "Bearer user"))
         .andExpect(status().isForbidden());
-    mvc.perform(post("/admin/news/run").header("Authorization", "Bearer user"))
+    mvc.perform(post("/admin/news/localities/7/run").header("Authorization", "Bearer user"))
         .andExpect(status().isForbidden());
     verifyNoInteractions(newsService, setupService, newsJob);
   }
@@ -151,11 +152,11 @@ class NewsAdminControllerTest {
 
   @Test
   void aRunInProgressIsAConflict() throws Exception {
-    when(newsJob.runNow()).thenReturn(false, true);
-    mvc.perform(post("/admin/news/run").header("Authorization", "Bearer admin"))
+    when(newsJob.runNow(7L)).thenReturn(false, true);
+    mvc.perform(post("/admin/news/localities/7/run").header("Authorization", "Bearer admin"))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.message").isNotEmpty());
-    mvc.perform(post("/admin/news/run").header("Authorization", "Bearer admin"))
+    mvc.perform(post("/admin/news/localities/7/run").header("Authorization", "Bearer admin"))
         .andExpect(status().isOk());
   }
 
@@ -165,16 +166,45 @@ class NewsAdminControllerTest {
         .andExpect(status().isNoContent());
     verify(setupService).updateSource(3L, new NewsAdminInput.SourceChange(null, null, false));
 
-    mvc.perform(settings("/admin/news/channels/3", "{\"brief\": \" \"}"))
-        .andExpect(status().isBadRequest());
-    mvc.perform(settings("/admin/news/channels/3", "{\"brief\": \"Roads\\nand water\"}"))
-        .andExpect(status().isOk());
+    mvc.perform(settings("/admin/news/localities/3", "{\"enabled\": false}"))
+        .andExpect(status().isNoContent());
+    verify(setupService).updateLocality(3L, new NewsAdminInput.LocalityChange(false));
+  }
+
+  @Test
+  void aSearchMustSayWhereTheLocalitysNameGoes() throws Exception {
+    String search =
+        """
+        {"category":"WATER","query":"{locality} water cut","sites":[],"period":"WEEK",
+         "enabled":true}
+        """;
+    mvc.perform(send(post("/admin/news/searches"), search)).andExpect(status().isCreated());
     verify(setupService)
-        .updateChannel(3L, new NewsAdminInput.ChannelChange("Roads\nand water", null));
+        .addSearch(
+            new NewsAdminInput.Search(
+                NewsCategory.WATER, "{locality} water cut", List.of(), NewsPeriod.WEEK, true));
+    mvc.perform(send(post("/admin/news/searches"), search.replace("{locality}", "Bengaluru")))
+        .andExpect(status().isBadRequest());
+    mvc.perform(settings("/admin/news/searches/3", "{\"query\": \"water cut\"}"))
+        .andExpect(status().isBadRequest());
+  }
+
+  @Test
+  void theBriefCannotBeEmptied() throws Exception {
+    mvc.perform(send(put("/admin/news/brief"), "{\"brief\": \" \"}"))
+        .andExpect(status().isBadRequest());
+    mvc.perform(send(put("/admin/news/brief"), "{\"brief\": \"Roads\\nand water\"}"))
+        .andExpect(status().isNoContent());
+    verify(setupService).updateBrief(new NewsAdminInput.Brief("Roads\nand water"));
   }
 
   private static MockHttpServletRequestBuilder settings(String url, String body) {
-    return patch(url)
+    return send(patch(url), body);
+  }
+
+  private static MockHttpServletRequestBuilder send(
+      MockHttpServletRequestBuilder request, String body) {
+    return request
         .header("Authorization", "Bearer admin")
         .contentType(MediaType.APPLICATION_JSON)
         .content(body);

@@ -24,17 +24,17 @@ public interface NewsStoryRepository extends JpaRepository<NewsStoryEntity, Long
           + " AND u.showUntil >= :today"
           + " AND u.status = org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.PENDING)";
 
-  boolean existsByChannelIdAndUrl(Long channelId, String url);
+  boolean existsByLocalityIdAndUrl(Long localityId, String url);
 
-  boolean existsByChannelIdAndUrlAndStatusAndChecks(
-      Long channelId, String url, NewsStatus status, String checks);
+  boolean existsByLocalityIdAndUrlAndStatusAndChecks(
+      Long localityId, String url, NewsStatus status, String checks);
 
   @Modifying
   @Query(
-      "DELETE FROM NewsStoryEntity s WHERE s.channelId = :channelId AND s.url = :url"
+      "DELETE FROM NewsStoryEntity s WHERE s.localityId = :localityId AND s.url = :url"
           + " AND s.status = :status AND s.checks = :checks")
   void deletePage(
-      @Param("channelId") Long channelId,
+      @Param("localityId") Long localityId,
       @Param("url") String url,
       @Param("status") NewsStatus status,
       @Param("checks") String checks);
@@ -67,38 +67,46 @@ public interface NewsStoryRepository extends JpaRepository<NewsStoryEntity, Long
   /**
    * The stories a new page may be about: waiting, public or rejected ones that have not expired. A
    * story with an update waiting for review is left out, so the next page is compared with the
-   * update.
+   * update. Also those that another locality's run filed under this one's hashtag.
    */
   @Query(
-      "SELECT s FROM NewsStoryEntity s WHERE s.channelId = :channelId AND s.showUntil >= :today"
+      "SELECT s FROM NewsStoryEntity s"
+          + " WHERE (s.localityId = :localityId OR s.hashtag = :hashtag) AND s.showUntil >= :today"
           + " AND s.status IN (org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.PENDING,"
           + " org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.APPROVED, org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.REJECTED)"
           + " AND "
           + NO_UPDATE_WAITS
           + " ORDER BY s.id")
   List<NewsStoryEntity> findCurrent(
-      @Param("channelId") Long channelId, @Param("today") LocalDate today);
+      @Param("localityId") Long localityId,
+      @Param("hashtag") String hashtag,
+      @Param("today") LocalDate today);
 
-  /** Where Ops disagreed with the filter, latest first. */
+  /**
+   * Where Ops disagreed with the filter, for any locality, latest first. A rejection counts only
+   * when it says why: without a reason the filter takes the whole topic for unwanted, also when the
+   * story was rejected as a duplicate, and drops what matters.
+   */
   @Query(
-      "SELECT s FROM NewsStoryEntity s WHERE s.channelId = :channelId AND ("
+      "SELECT s FROM NewsStoryEntity s WHERE ("
           + "(s.status = org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.REJECTED"
+          + " AND s.reviewNote IS NOT NULL"
           + " AND s.verdict <> org.smalltech.hashtaglocal_backend.model.enums.NewsVerdict.DROP)"
           + " OR (s.status = org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.APPROVED"
           + " AND s.verdict = org.smalltech.hashtaglocal_backend.model.enums.NewsVerdict.DROP))"
           + " ORDER BY s.reviewedAt DESC")
-  List<NewsStoryEntity> findCorrections(@Param("channelId") Long channelId, Limit limit);
+  List<NewsStoryEntity> findCorrections(Limit limit);
 
   /**
    * Public stories that go on after today and were not checked for changes since {@code before}.
    */
   @Query(
-      "SELECT s FROM NewsStoryEntity s WHERE s.channelId = :channelId"
+      "SELECT s FROM NewsStoryEntity s WHERE s.localityId = :localityId"
           + " AND s.status = org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.APPROVED AND s.showUntil > :today"
           + " AND COALESCE(s.followedUpAt, s.createdAt) < :before"
           + " ORDER BY COALESCE(s.followedUpAt, s.createdAt)")
   List<NewsStoryEntity> findDueForFollowUp(
-      @Param("channelId") Long channelId,
+      @Param("localityId") Long localityId,
       @Param("today") LocalDate today,
       @Param("before") Instant before,
       Limit limit);

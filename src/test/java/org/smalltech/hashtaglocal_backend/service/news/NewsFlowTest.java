@@ -3,7 +3,6 @@ package org.smalltech.hashtaglocal_backend.service.news;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
@@ -25,8 +24,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.smalltech.hashtaglocal_backend.config.TimeConstants;
-import org.smalltech.hashtaglocal_backend.entity.NewsChannelEntity;
+import org.smalltech.hashtaglocal_backend.entity.Locality;
+import org.smalltech.hashtaglocal_backend.entity.NewsLocalityEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsSearchEntity;
+import org.smalltech.hashtaglocal_backend.entity.NewsSettingsEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsSourceEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsStoryEntity;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsCategory;
@@ -37,8 +38,9 @@ import org.smalltech.hashtaglocal_backend.model.request.NewsAdminInput;
 import org.smalltech.hashtaglocal_backend.model.response.NewsAdminData;
 import org.smalltech.hashtaglocal_backend.model.response.NewsListResponseData;
 import org.smalltech.hashtaglocal_backend.repository.LocalityRepository;
-import org.smalltech.hashtaglocal_backend.repository.NewsChannelRepository;
+import org.smalltech.hashtaglocal_backend.repository.NewsLocalityRepository;
 import org.smalltech.hashtaglocal_backend.repository.NewsSearchRepository;
+import org.smalltech.hashtaglocal_backend.repository.NewsSettingsRepository;
 import org.smalltech.hashtaglocal_backend.repository.NewsSourceRepository;
 import org.smalltech.hashtaglocal_backend.repository.NewsStoryRepository;
 import org.smalltech.hashtaglocal_backend.service.ai.AiFailure;
@@ -79,7 +81,8 @@ class NewsFlowTest {
     }
   }
 
-  @Autowired private NewsChannelRepository channels;
+  @Autowired private NewsLocalityRepository newsLocalities;
+  @Autowired private NewsSettingsRepository settings;
   @Autowired private NewsSearchRepository searches;
   @Autowired private NewsSourceRepository sources;
   @Autowired private NewsStoryRepository stories;
@@ -90,7 +93,7 @@ class NewsFlowTest {
   private final TestClock clock = new TestClock();
   private final NewsFilter filter = mock(NewsFilter.class);
   private final NewsSearchClient search = mock(NewsSearchClient.class);
-  private NewsChannelEntity channel;
+  private NewsLocalityEntity city;
   private NewsRunService runs;
   private NewsService news;
 
@@ -98,15 +101,49 @@ class NewsFlowTest {
   void setUp() {
     NewsImportService imports =
         new NewsImportService(
-            filter, stories, sources, localities, new TransactionTemplate(transactions), db, clock);
+            filter,
+            stories,
+            sources,
+            localities,
+            newsLocalities,
+            settings,
+            new TransactionTemplate(transactions),
+            db,
+            clock);
     runs =
         new NewsRunService(
-            channels, searches, search, imports, filter, clock, Duration.ofMillis(20));
-    news = new NewsService(stories, sources, channels, localities, clock);
-    channel =
-        channels.save(NewsChannelEntity.builder().hashtag("#testcity").brief("Roads").build());
-    searches.save(NewsSearchEntity.builder().channelId(channel.getId()).query("roads").build());
+            newsLocalities, searches, search, imports, filter, clock, Duration.ofMillis(20));
+    news = new NewsService(stories, sources, localities, clock);
+    settings.save(new NewsSettingsEntity(NewsSettingsEntity.ONLY_ROW, "Roads", null));
+    Locality country = localities.save(locality("Testland", null));
+    city = withNews(localities.save(locality("Testcity", country)));
+    addSearch("roads");
     when(filter.isConfigured()).thenReturn(true);
+  }
+
+  /** "Testcity" has the hashtag #testcity. */
+  private static Locality locality(String name, Locality parent) {
+    String hashtag = "#" + name.toLowerCase(java.util.Locale.ROOT);
+    return Locality.builder().hashtag(hashtag).name(name).parent(parent).build();
+  }
+
+  private NewsLocalityEntity withNews(Locality locality) {
+    Locality current = localities.findById(locality.getId()).orElseThrow();
+    return newsLocalities.saveAndFlush(NewsLocalityEntity.builder().locality(current).build());
+  }
+
+  private void addSearch(String words) {
+    searches.save(
+        NewsSearchEntity.builder()
+            .category(NewsCategory.OTHER)
+            .query("{locality} " + words)
+            .build());
+  }
+
+  private NewsLocalityEntity reload(NewsLocalityEntity locality) {
+    db.flush();
+    db.clear();
+    return newsLocalities.findWithLocality(locality.getId()).orElseThrow();
   }
 
   private NewsJudgement answer(
@@ -181,7 +218,7 @@ class NewsFlowTest {
     for (String url : urls) {
       found.add(page(url));
     }
-    when(search.search(eq("roads"), any(), any(), any())).thenReturn(found);
+    when(search.search(eq("Testcity roads"), any(), any())).thenReturn(found);
   }
 
   private void filterSays(String url, NewsJudgement answer) {
@@ -189,11 +226,10 @@ class NewsFlowTest {
         .thenReturn(answer);
   }
 
+  /** Runs the city now; it may have run today already. */
   private void run() {
-    runs.run();
-    db.flush();
-    db.clear();
-    channel = channels.findById(channel.getId()).orElseThrow();
+    runs.run(city.getId());
+    city = reload(city);
   }
 
   private NewsStoryEntity story(String url) {
@@ -207,7 +243,7 @@ class NewsFlowTest {
 
   /** The same, for a page published on this day; null when that is not known. */
   private Long foundOn(LocalDate publishedOn, String url, NewsJudgement answer) {
-    when(search.search(eq("roads"), any(), any(), any()))
+    when(search.search(eq("Testcity roads"), any(), any()))
         .thenReturn(List.of(page(url, publishedOn)));
     filterSays(url, answer);
     run();
@@ -254,8 +290,8 @@ class NewsFlowTest {
     run();
     assertThat(news.publicStories("testcity")).isEmpty();
     assertThat(news.list(NewsStatus.PENDING, 0, 50).total()).isEqualTo(1);
-    assertThat(channel.getLastStatus()).isEqualTo("ok");
-    assertThat(channel.getLastNewCount()).isEqualTo(1);
+    assertThat(city.getLastStatus()).isEqualTo("ok");
+    assertThat(city.getLastNewCount()).isEqualTo(1);
 
     approved("https://a.example/1");
     NewsListResponseData.Story shown = news.publicStories("#TestCity").getFirst();
@@ -280,7 +316,7 @@ class NewsFlowTest {
     run();
     run();
     verify(filter, times(1)).judge(any(), any(), any());
-    assertThat(channel.getLastNote()).startsWith("0 new pages");
+    assertThat(city.getLastNote()).startsWith("0 new pages");
   }
 
   @Test
@@ -289,14 +325,14 @@ class NewsFlowTest {
     when(filter.judge(any(), any(), any())).thenThrow(new IllegalStateException("bad reply"));
     run();
     assertThat(stories.count()).isZero();
-    assertThat(channel.getLastStatus()).isEqualTo("error");
+    assertThat(city.getLastStatus()).isEqualTo("partial");
 
     org.mockito.Mockito.reset(filter);
     when(filter.isConfigured()).thenReturn(true);
     filterSays("https://a.example/1", keep("A", null, null, false));
     run();
     assertThat(story("https://a.example/1").getStatus()).isEqualTo(NewsStatus.PENDING);
-    assertThat(channel.getLastStatus()).isEqualTo("ok");
+    assertThat(city.getLastStatus()).isEqualTo("ok");
   }
 
   @Test
@@ -306,19 +342,19 @@ class NewsFlowTest {
         .thenThrow(new AiProviderException("key rejected", AiFailure.AUTH_FAILED));
     run();
     verify(filter, times(1)).judge(any(), any(), any());
-    assertThat(channel.getLastNote()).contains("Stopped early: key rejected");
+    assertThat(city.getLastNote()).contains("Stopped early: key rejected");
   }
 
   @Test
   void oneFailedSearchDoesNotStopTheOthers() {
-    searches.save(NewsSearchEntity.builder().channelId(channel.getId()).query("power").build());
-    when(search.search(eq("power"), any(), any(), any()))
+    addSearch("power");
+    when(search.search(eq("Testcity power"), any(), any()))
         .thenThrow(new SearchException("router0 is down"));
     searchFinds("https://a.example/1");
     filterSays("https://a.example/1", keep("A", null, null, false));
     run();
-    assertThat(channel.getLastStatus()).isEqualTo("partial");
-    assertThat(channel.getLastNote()).contains("1 searches failed: router0 is down");
+    assertThat(city.getLastStatus()).isEqualTo("partial");
+    assertThat(city.getLastNote()).contains("1 searches failed: router0 is down");
     assertThat(stories.count()).isEqualTo(1);
     assertThat(searches.findAll())
         .extracting(NewsSearchEntity::getLastError)
@@ -598,7 +634,7 @@ class NewsFlowTest {
     approved("https://a.example/1");
     found("https://b.example/2", keep("Open one day", LocalDate.of(2026, 12, 30), a, true));
     clock.now = clock.now.plus(Duration.ofDays(3));
-    assertThat(stories.findCurrent(channel.getId(), LocalDate.now(clock)))
+    assertThat(stories.findCurrent(city.getId(), city.hashtag(), LocalDate.now(clock)))
         .extracting(NewsStoryEntity::getHeadline)
         .containsExactly("Till March");
   }
@@ -644,7 +680,7 @@ class NewsFlowTest {
   @Test
   void aPageDroppedOnAnExtractIsReadAgainWhenItsTextIsThere() {
     NewsPage extract = new NewsPage("https://a.example/1", "t", "Ring", false, null);
-    when(search.search(eq("roads"), any(), any(), any())).thenReturn(List.of(extract));
+    when(search.search(eq("Testcity roads"), any(), any())).thenReturn(List.of(extract));
     filterSays(
         "https://a.example/1",
         answer(NewsVerdict.DROP, Scope.WHOLE_PLACE, null, null, null, false));
@@ -660,7 +696,7 @@ class NewsFlowTest {
   @Test
   void anEditOfADroppedStoryIsNotUndoneByTheNextRun() {
     NewsPage extract = new NewsPage("https://a.example/1", "t", "Ring", false, null);
-    when(search.search(eq("roads"), any(), any(), any())).thenReturn(List.of(extract));
+    when(search.search(eq("Testcity roads"), any(), any())).thenReturn(List.of(extract));
     filterSays(
         "https://a.example/1",
         answer(NewsVerdict.DROP, Scope.WHOLE_PLACE, null, null, null, false));
@@ -676,19 +712,19 @@ class NewsFlowTest {
   @Test
   void searchesThatHangDoNotOutlastTheServer() {
     for (int i = 0; i < 12; i++) {
-      searches.save(NewsSearchEntity.builder().channelId(channel.getId()).query("q" + i).build());
+      addSearch("q" + i);
     }
     Instant start = clock.now;
-    when(search.search(any(), any(), any(), any()))
+    when(search.search(any(), any(), any()))
         .thenAnswer(
             call -> {
               clock.now = clock.now.plusSeconds(190);
               throw new SearchException("router0 could not be reached");
             });
     assertThat(runs.run()).isFalse();
-    assertThat(Duration.between(start, clock.now)).isLessThan(Duration.ofMinutes(25));
+    assertThat(Duration.between(start, clock.now)).isLessThan(Duration.ofMinutes(29));
     db.clear();
-    assertThat(channels.findById(channel.getId()).orElseThrow().getLastNote())
+    assertThat(reload(city).getLastNote())
         .contains("13 searches failed: router0 could not be reached");
   }
 
@@ -697,40 +733,119 @@ class NewsFlowTest {
     found("https://a.example/1", keep("Ring Road shut", LocalDate.of(2027, 3, 1), null, false));
     approved("https://a.example/1");
     clock.now = clock.now.plus(Duration.ofDays(4));
-    when(search.search(eq("roads"), any(), any(), any()))
+    when(search.search(eq("Testcity roads"), any(), any()))
         .thenAnswer(
             call -> {
-              clock.now = clock.now.plus(Duration.ofMinutes(21));
+              clock.now = clock.now.plus(Duration.ofMinutes(26));
               return List.of();
             });
     run();
-    verify(search, never()).search(eq("Ring Road shut"), anyString(), any(), any());
+    verify(search, never()).search(eq("Ring Road shut"), any(), any());
   }
 
   @Test
-  void theChannelThatWaitsLongestRunsFirst() {
-    NewsChannelEntity second =
-        channels.save(NewsChannelEntity.builder().hashtag("#secondcity").brief("Roads").build());
-    searches.save(NewsSearchEntity.builder().channelId(second.getId()).query("streets").build());
-    when(search.search(any(), any(), any(), any()))
+  void everyLocalityRunsOnceADayTheOneThatWaitsLongestFirst() {
+    NewsLocalityEntity second = withNews(localities.save(locality("Secondcity", null)));
+    when(search.search(any(), any(), any()))
         .thenAnswer(
             call -> {
-              clock.now = clock.now.plus(Duration.ofMinutes(21));
+              clock.now = clock.now.plus(Duration.ofMinutes(10));
               return List.of();
             });
-    run(); // no time is left for the second one
-    verify(search, never()).search(eq("streets"), any(), any(), any());
-    assertThat(channels.findById(second.getId()).orElseThrow().getLastRunAt()).isNull();
+    assertThat(runs.run()).isTrue(); // then it is too late to start the second one
+    verify(search, never()).search(eq("Secondcity roads"), any(), any());
+    assertThat(reload(second).getLastRunAt()).isNull();
+    assertThat(runs.run()).isTrue();
+    verify(search).search(eq("Secondcity roads"), any(), any());
+    db.clear();
+    assertThat(runs.run()).isTrue(); // all done for today
+    verify(search, times(2)).search(any(), any(), any());
+
+    clock.now = Instant.parse("2026-12-29T18:31:00Z"); // 30 December in India
+    runs.run();
+    verify(search, times(2)).search(eq("Testcity roads"), any(), any());
+  }
+
+  @Test
+  void aLocalityThatIsOffRunsOnlyWhenOpsAsks() {
+    city.setEnabled(false);
+    newsLocalities.saveAndFlush(city);
+    runs.run();
+    verify(search, never()).search(any(), any(), any());
     run();
-    verify(search).search(eq("streets"), any(), any(), any());
-    verify(search, times(1)).search(eq("roads"), any(), any(), any());
+    verify(search).search(any(), any(), any());
+    assertThatThrownBy(() -> runs.run(-1L)).hasMessageContaining("not found");
+  }
+
+  @Test
+  void whenNothingWorksNoOtherLocalityIsTriedAndTheNextCallTriesAgain() {
+    withNews(localities.save(locality("Secondcity", null)));
+    when(search.search(any(), any(), any())).thenThrow(new SearchException("no credit left"));
+    assertThat(runs.run()).isFalse();
+    verify(search, times(1)).search(any(), any(), any());
+    db.clear();
+    assertThat(runs.run()).isFalse();
+    verify(search).search(eq("Secondcity roads"), any(), any());
+    db.clear();
+    assertThat(runs.run()).isFalse();
+    verify(search, times(2)).search(eq("Testcity roads"), any(), any());
+  }
+
+  @Test
+  void whenTheAiStopsWorkingHalfwayNoOtherLocalityIsSearched() {
+    withNews(localities.save(locality("Secondcity", null)));
+    searchFinds("https://a.example/1", "https://a.example/2");
+    when(filter.judge(any(), any(), any()))
+        .thenReturn(keep("A", null, null, false))
+        .thenThrow(new AiProviderException("no credit left", AiFailure.AUTH_FAILED));
+    assertThat(runs.run()).isFalse();
+    verify(search, never()).search(eq("Secondcity roads"), any(), any());
+    assertThat(reload(city).getLastStatus()).isEqualTo("partial");
+  }
+
+  @Test
+  void theSameSearchFitsACountryACityAndAnAreaInsideOne() {
+    Locality country = localities.findByHashtagFlexible("#testland").orElseThrow();
+    withNews(country);
+    withNews(localities.save(locality("Testarea", city.getLocality())));
+    db.flush();
+    db.clear();
+    runs.run();
+    ArgumentCaptor<String> query = ArgumentCaptor.forClass(String.class);
+    verify(search, times(3)).search(query.capture(), any(), any());
+    assertThat(query.getAllValues())
+        .containsExactlyInAnyOrder("Testland roads", "Testcity roads", "Testarea Testcity roads");
+  }
+
+  @Test
+  void anAreaWithItsOwnNewsFilesItsStoriesItself() {
+    Locality area = localities.save(locality("Testarea", city.getLocality()));
+    NewsJudgement local = answer(NewsVerdict.KEEP, Scope.ONE_AREA, "Testarea", null, null, false);
+    found("https://a.example/1", local);
+    assertThat(story("https://a.example/1").getHashtag()).isEqualTo("#testarea");
+    assertThat(story("https://a.example/1").getStatus()).isEqualTo(NewsStatus.PENDING);
+
+    NewsLocalityEntity own = withNews(area);
+    found("https://a.example/2", local);
+    assertThat(story("https://a.example/2").getStatus()).isEqualTo(NewsStatus.DROPPED);
+    assertThat(story("https://a.example/2").getReason())
+        .isEqualTo("Only about Testarea, which has its own news");
+    // Its own run knows the story that the city's run filed under its hashtag.
+    assertThat(stories.findCurrent(own.getId(), "#testarea", LocalDate.now(clock)))
+        .extracting(NewsStoryEntity::getUrl)
+        .containsExactly("https://a.example/1");
+
+    own.setEnabled(false);
+    newsLocalities.saveAndFlush(own);
+    found("https://a.example/3", local);
+    assertThat(story("https://a.example/3").getStatus()).isEqualTo(NewsStatus.PENDING);
   }
 
   @Test
   void anEditCannotFileAStoryUnderAHashtagThatDoesNotExist() {
     found("https://a.example/1", keep("Shut", null, null, false));
     assertThatThrownBy(() -> edit("https://a.example/1", "#tetscity", null, null))
-        .hasMessage("No place in the app has the hashtag #tetscity");
+        .hasMessage("No locality in the app has the hashtag #tetscity");
   }
 
   @Test
@@ -757,18 +872,17 @@ class NewsFlowTest {
 
   @Test
   void aDayWithoutNewPagesIsNoFailure() {
-    when(search.search(any(), any(), any(), any())).thenReturn(List.of());
+    when(search.search(any(), any(), any())).thenReturn(List.of());
     assertThat(runs.run()).isTrue();
     db.clear();
-    assertThat(channels.findById(channel.getId()).orElseThrow().getLastStatus())
-        .isEqualTo(NewsChannelEntity.STATUS_OK);
+    assertThat(reload(city).getLastStatus()).isEqualTo(NewsLocalityEntity.STATUS_OK);
   }
 
   @Test
   void anEditKeepsTheChecksOpsStillHasToSee() {
     NewsPage extract =
         new NewsPage("https://a.example/1", "t", "The road will be closed.", false, null);
-    when(search.search(eq("roads"), any(), any(), any())).thenReturn(List.of(extract));
+    when(search.search(eq("Testcity roads"), any(), any())).thenReturn(List.of(extract));
     filterSays("https://a.example/1", keep("Shut", null, null, false));
     run();
     news.edit(
@@ -780,10 +894,10 @@ class NewsFlowTest {
 
   @Test
   void aRunWithoutTimeToReadAnythingIsReported() {
-    when(search.search(any(), any(), any(), any()))
+    when(search.search(any(), any(), any()))
         .thenAnswer(
             call -> {
-              clock.now = clock.now.plus(Duration.ofMinutes(21));
+              clock.now = clock.now.plus(Duration.ofMinutes(26));
               return List.of(page("https://a.example/1"));
             });
     assertThat(runs.run()).isFalse();
@@ -798,8 +912,8 @@ class NewsFlowTest {
     run();
     assertThat(waiting()).containsExactly("Good");
     verify(filter, times(3)).judge(any(), any(), any());
-    assertThat(channel.getLastStatus()).isEqualTo("partial");
-    assertThat(channel.getLastNote()).contains("2 new pages, 1 read").contains("1 pages could not");
+    assertThat(city.getLastStatus()).isEqualTo("partial");
+    assertThat(city.getLastNote()).contains("2 new pages, 1 read").contains("1 pages could not");
   }
 
   @Test
@@ -812,7 +926,7 @@ class NewsFlowTest {
     run();
     assertThat(Duration.ofNanos(System.nanoTime() - start)).isGreaterThan(Duration.ofMillis(20));
     assertThat(waiting()).containsExactly("A");
-    assertThat(channel.getLastStatus()).isEqualTo("ok");
+    assertThat(city.getLastStatus()).isEqualTo("ok");
   }
 
   private static String[] pages(int count) {
@@ -834,19 +948,19 @@ class NewsFlowTest {
     // 20 results a search at most, so several searches.
     int searchCount = NewsRunService.MAX_PAGES / 20 + 1;
     for (int i = 0; i < searchCount; i++) {
-      searches.save(NewsSearchEntity.builder().channelId(channel.getId()).query("q" + i).build());
+      addSearch("q" + i);
       int from = i * 20;
       List<NewsPage> found =
           java.util.stream.IntStream.range(from, from + 20)
               .mapToObj(n -> page("https://a.example/" + n))
               .toList();
-      when(search.search(eq("q" + i), any(), any(), any())).thenReturn(found);
+      when(search.search(eq("Testcity q" + i), any(), any())).thenReturn(found);
     }
     when(filter.judge(any(), any(), any()))
         .thenAnswer(call -> answer(NewsVerdict.DROP, Scope.WHOLE_PLACE, null, null, null, false));
     run();
     assertThat(stories.count()).isEqualTo(NewsRunService.MAX_PAGES);
-    assertThat(channel.getLastNote()).contains("20 pages left for the next run");
+    assertThat(city.getLastNote()).contains("20 pages left for the next run");
     run();
     assertThat(stories.count()).isEqualTo(NewsRunService.MAX_PAGES + 20);
   }
@@ -857,11 +971,11 @@ class NewsFlowTest {
     when(filter.judge(any(), any(), any()))
         .thenAnswer(
             call -> {
-              clock.now = clock.now.plus(Duration.ofMinutes(11));
+              clock.now = clock.now.plus(Duration.ofMinutes(13));
               return keep("A", null, null, false);
             });
     run();
-    assertThat(channel.getLastNote()).contains("3 new pages, 2 read").contains("1 pages left");
+    assertThat(city.getLastNote()).contains("3 new pages, 2 read").contains("1 pages left");
   }
 
   @Test
@@ -873,7 +987,7 @@ class NewsFlowTest {
     searchFinds("https://a.example/2");
     filterSays("https://a.example/2", keep("Update", null, old, true));
     run();
-    assertThat(stories.findCurrent(channel.getId(), LocalDate.now(clock)))
+    assertThat(stories.findCurrent(city.getId(), city.hashtag(), LocalDate.now(clock)))
         .extracting(NewsStoryEntity::getHeadline)
         .containsExactly("Update");
   }
@@ -922,7 +1036,7 @@ class NewsFlowTest {
     run();
     NewsStoryEntity dropped = story("https://a.example/1");
     assertThat(dropped.getStatus()).isEqualTo(NewsStatus.DROPPED);
-    assertThat(channel.getLastNewCount()).isZero();
+    assertThat(city.getLastNewCount()).isZero();
 
     // The page's own title and the filter's reason are for Ops only.
     assertThatThrownBy(() -> news.approve(dropped.getId(), 1L))
@@ -996,59 +1110,104 @@ class NewsFlowTest {
     rejected("https://a.example/1", "only talk");
     clock.now = clock.now.plus(Duration.ofDays(3));
     assertThat(waiting()).isEmpty();
-    rejected("https://a.example/2", null);
+    rejected("https://a.example/2", "too late");
     // Was right, and ended early.
     found("https://a.example/3", keep("Reopened since", jan(20), null, false));
     approved("https://a.example/3");
     rejected("https://a.example/3", "it reopened");
     assertThat(story("https://a.example/3").getReviewNote()).isEqualTo("Taken down: it reopened");
-    // Nothing to learn from without a headline.
+    // Nothing to learn from without a headline, or without a reason.
     found("https://a.example/4", noText());
-    rejected("https://a.example/4", null);
+    rejected("https://a.example/4", "says nothing");
+    found("https://a.example/6", keep("Rejected, but why?", null, null, false));
+    rejected("https://a.example/6", " ");
 
     found("https://a.example/5", keep("C", null, null, false));
     ArgumentCaptor<NewsFilter.Context> context = ArgumentCaptor.forClass(NewsFilter.Context.class);
-    verify(filter, times(5)).judge(any(), any(), context.capture());
+    verify(filter, times(6)).judge(any(), any(), context.capture());
     assertThat(context.getValue().corrections())
         .extracting(NewsStoryEntity::getHeadline)
         .containsExactly("Minister's wish");
   }
 
+  private NewsSetupService setup() {
+    return new NewsSetupService(settings, newsLocalities, localities, searches, sources);
+  }
+
+  @Test
+  void aNewLocalityNeedsNothingButToBeAdded() {
+    Locality other = localities.save(locality("Othercity", city.getLocality().getParent()));
+    assertThat(setup().availableLocalities())
+        .contains(new NewsAdminData.LocalityOption(other.getId(), "#othercity", "Othercity"))
+        .extracting(NewsAdminData.LocalityOption::hashtag)
+        .doesNotContain("#testcity");
+
+    NewsAdminInput.NewLocality input = new NewsAdminInput.NewLocality(other.getId());
+    assertThat(setup().addLocality(input).hashtag()).isEqualTo("#othercity");
+    db.flush();
+    db.clear();
+    assertThat(setup().setup().localities())
+        .extracting(NewsAdminData.Locality::hashtag, NewsAdminData.Locality::enabled)
+        .containsExactly(
+            org.assertj.core.groups.Tuple.tuple("#othercity", true),
+            org.assertj.core.groups.Tuple.tuple("#testcity", true));
+    runs.run();
+    verify(search).search(eq("Othercity roads"), any(), any());
+
+    assertThatThrownBy(() -> setup().addLocality(input)).hasMessage("#othercity has news already");
+    assertThatThrownBy(() -> setup().addLocality(new NewsAdminInput.NewLocality(-1L)))
+        .hasMessageContaining("not found");
+  }
+
+  @Test
+  void theBriefIsTheSameForEveryLocality() {
+    setup().updateBrief(new NewsAdminInput.Brief(" Only water "));
+    db.flush();
+    db.clear();
+    assertThat(setup().setup().brief()).isEqualTo("Only water");
+    found("https://a.example/1", keep("A", null, null, false));
+    ArgumentCaptor<NewsFilter.Context> context = ArgumentCaptor.forClass(NewsFilter.Context.class);
+    verify(filter).judge(any(), any(), context.capture());
+    assertThat(context.getValue().brief()).isEqualTo("Only water");
+  }
+
   @Test
   void aSettingChangesOnlyWhatItIsSent() {
-    NewsSetupService setup = new NewsSetupService(channels, searches, sources);
+    NewsSetupService setup = setup();
     Long search =
         setup
             .addSearch(
-                channel.getId(),
-                new NewsAdminInput.Search("power", List.of("a.example"), NewsPeriod.DAY, true))
+                new NewsAdminInput.Search(
+                    NewsCategory.POWER,
+                    "{locality} power",
+                    List.of("a.example"),
+                    NewsPeriod.DAY,
+                    true))
             .id();
     found("https://a.example/1", keep("A", null, null, false));
     Long source = sources.findByKey("a.example").orElseThrow().getId();
 
-    setup.updateChannel(channel.getId(), new NewsAdminInput.ChannelChange(" New brief ", null));
-    setup.updateChannel(channel.getId(), new NewsAdminInput.ChannelChange(null, false));
+    setup.updateLocality(city.getId(), new NewsAdminInput.LocalityChange(false));
     setup.updateSource(source, new NewsAdminInput.SourceChange(null, null, false));
     setup.updateSource(source, new NewsAdminInput.SourceChange(null, true, null));
-    setup.updateSearch(search, new NewsAdminInput.SearchChange(null, null, null, false));
+    setup.updateSearch(search, new NewsAdminInput.SearchChange(null, null, null, null, false));
     setup.updateSearch(
-        search, new NewsAdminInput.SearchChange("water", null, NewsPeriod.WEEK, null));
-    db.flush();
-    db.clear();
+        search,
+        new NewsAdminInput.SearchChange(
+            NewsCategory.WATER, "{locality} water", null, NewsPeriod.WEEK, null));
 
-    assertThat(channels.findById(channel.getId()).orElseThrow())
-        .returns("New brief", NewsChannelEntity::getBrief)
-        .returns(false, NewsChannelEntity::isEnabled);
+    assertThat(reload(city).isEnabled()).isFalse();
     assertThat(sources.findById(source).orElseThrow())
         .returns("a.example", NewsSourceEntity::getName)
         .returns(true, NewsSourceEntity::isOfficial)
         .returns(false, NewsSourceEntity::isShowInApp);
     assertThat(searches.findById(search).orElseThrow())
-        .returns("water", NewsSearchEntity::getQuery)
+        .returns(NewsCategory.WATER, NewsSearchEntity::getCategory)
+        .returns("{locality} water", NewsSearchEntity::getQuery)
         .returns("a.example", NewsSearchEntity::getSites)
         .returns(NewsPeriod.WEEK, NewsSearchEntity::getPeriod)
         .returns(false, NewsSearchEntity::isEnabled);
-    setup.updateSearch(search, new NewsAdminInput.SearchChange(null, List.of(), null, null));
+    setup.updateSearch(search, new NewsAdminInput.SearchChange(null, null, List.of(), null, null));
     assertThat(searches.findById(search).orElseThrow().getSites()).isNull();
   }
 
@@ -1056,7 +1215,7 @@ class NewsFlowTest {
   void turningASourceOffHidesItsStoriesButKeepsOthersThatReportIt() {
     Long id = found("https://a.example/1", keep("A", null, null, false));
     approved("https://a.example/1");
-    NewsSetupService setup = new NewsSetupService(channels, searches, sources);
+    NewsSetupService setup = setup();
     Long source = sources.findByKey("a.example").orElseThrow().getId();
     setup.updateSource(source, new NewsAdminInput.SourceChange("A Paper", null, false));
     db.flush();
@@ -1084,22 +1243,22 @@ class NewsFlowTest {
     approved("https://a.example/1");
 
     run();
-    verify(search, never()).search(eq("Ring Road shut"), anyString(), any(), any());
+    verify(search, never()).search(eq("Ring Road shut"), any(), any());
 
     clock.now = clock.now.plus(Duration.ofDays(3)).plusSeconds(60);
-    when(search.search(eq("Ring Road shut"), any(), any(), any()))
+    when(search.search(eq("Ring Road shut"), any(), any()))
         .thenThrow(new SearchException("router0 is down"))
         .thenReturn(List.of());
     run(); // failed, so it stays due
     run();
     run();
-    verify(search, times(2)).search(eq("Ring Road shut"), anyString(), any(), any());
+    verify(search, times(2)).search(eq("Ring Road shut"), any(), any());
   }
 
   @Test
   void oldPagesAreNotRead() {
     NewsPage old = new NewsPage("https://a.example/1", "t", "x", true, LocalDate.of(2026, 11, 1));
-    when(search.search(any(), any(), any(), any())).thenReturn(List.of(old));
+    when(search.search(any(), any(), any())).thenReturn(List.of(old));
     run();
     verify(filter, never()).judge(any(), any(), any());
   }
@@ -1108,8 +1267,8 @@ class NewsFlowTest {
   void nothingHappensWithoutAKey() {
     when(filter.isConfigured()).thenReturn(false);
     run();
-    verify(search, never()).search(any(), any(), any(), any());
-    assertThat(channel.getLastRunAt()).isNull();
+    verify(search, never()).search(any(), any(), any());
+    assertThat(city.getLastRunAt()).isNull();
   }
 
   @Test

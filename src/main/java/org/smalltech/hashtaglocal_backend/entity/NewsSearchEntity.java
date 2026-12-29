@@ -17,29 +17,35 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
+import org.smalltech.hashtaglocal_backend.model.enums.NewsCategory;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsPeriod;
 
-/** One web search a {@link NewsChannelEntity news channel} runs every day. */
+/** One web search, run once a day for every {@link NewsLocalityEntity locality with news}. */
 @Entity
 @Table(
     name = "news_searches",
     uniqueConstraints =
         @UniqueConstraint(
-            name = "news_searches_channel_query_key",
-            columnNames = {"channel_id", "query"}))
+            name = "news_searches_query_key",
+            columnNames = {"query"}))
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
 public class NewsSearchEntity {
 
+  public static final String LOCALITY = "{locality}";
+
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
 
-  @Column(name = "channel_id", nullable = false)
-  private Long channelId;
+  /** What it looks for; {@code OTHER} for one that looks for several. */
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 20)
+  private NewsCategory category;
 
+  /** The words to search for; {@link #LOCALITY} stands for the locality's name. */
   @Column(nullable = false, length = 300)
   private String query;
 
@@ -68,6 +74,11 @@ public class NewsSearchEntity {
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)
   private Instant createdAt;
+
+  /** The words to search for, for this locality. */
+  public String queryFor(NewsLocalityEntity locality) {
+    return query.replace(LOCALITY, locality.searchName());
+  }
 
   /** {@link #sites} as a list; empty for the whole web. */
   public List<String> siteList() {

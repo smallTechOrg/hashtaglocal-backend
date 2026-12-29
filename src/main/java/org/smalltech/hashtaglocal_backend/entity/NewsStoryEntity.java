@@ -25,16 +25,15 @@ import org.smalltech.hashtaglocal_backend.model.enums.NewsVerdict;
 
 /**
  * One page the news filter read, or a story Ops added. The headline and summary are our own words;
- * the page's text is never stored. Created by {@code db/migration/V19__news.sql}; the whole flow is
- * in NEWS_DESIGN.md.
+ * the page's text is never stored. The whole flow is in NEWS_DESIGN.md.
  */
 @Entity
 @Table(
     name = "news_stories",
     uniqueConstraints =
         @UniqueConstraint(
-            name = "news_stories_channel_url_key",
-            columnNames = {"channel_id", "url"}))
+            name = "news_stories_locality_url_key",
+            columnNames = {"locality_id", "url"}))
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -45,8 +44,9 @@ public class NewsStoryEntity {
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
 
-  @Column(name = "channel_id", nullable = false)
-  private Long channelId;
+  /** The locality whose searches found it; {@link #hashtag} says what it is about. */
+  @Column(name = "locality_id", nullable = false)
+  private Long localityId;
 
   @ManyToOne(fetch = FetchType.EAGER, optional = false)
   @JoinColumn(name = "source_id", nullable = false)

@@ -50,33 +50,41 @@ final class NewsChecks {
   /**
    * The final decision on a page.
    *
-   * @param hashtag the one the story is about; empty when the neighbourhood is not named
+   * @param hashtag the one the story is about; empty when the area is not named
    * @param failed what Ops should look at, in plain words; empty when all is well
    */
   record Result(NewsVerdict verdict, String reason, String hashtag, List<String> failed) {}
 
   /**
-   * @param channelHashtag the hashtag of the place as a whole
+   * @param ownHashtag the hashtag of the locality the page is read for
    * @param isLocality whether the app has a locality with this hashtag
+   * @param hasOwnNews whether that locality has its own news run, which then files the story
    * @param updated the current story that this page has news about, or null
    */
   static Result check(
       NewsJudgement answer,
       NewsPage page,
       NewsSourceEntity source,
-      String channelHashtag,
+      String ownHashtag,
       Predicate<String> isLocality,
+      Predicate<String> hasOwnNews,
       NewsStoryEntity updated,
       LocalDate today) {
     boolean oneArea = answer.scope() == Scope.ONE_AREA;
-    String hashtag = oneArea ? hashtagOf(answer.area()) : channelHashtag;
+    String hashtag = oneArea ? hashtagOf(answer.area()) : ownHashtag;
     List<String> failed = new ArrayList<>();
     if (!page.fullText()) {
       failed.add(EXTRACT_ONLY);
     }
 
-    String dropReason =
-        dropReason(answer, oneArea && (hashtag.isEmpty() || !isLocality.test(hashtag)), today);
+    String dropReason = dropReason(answer, today);
+    if (dropReason == null && oneArea && !hashtag.equals(ownHashtag)) {
+      if (hashtag.isEmpty() || !isLocality.test(hashtag)) {
+        dropReason = "Only about " + (answer.area() == null ? "one part of it" : answer.area());
+      } else if (hasOwnNews.test(hashtag)) {
+        dropReason = "Only about " + answer.area() + ", which has its own news";
+      }
+    }
     if (dropReason != null) {
       if (updated == null) {
         return new Result(NewsVerdict.DROP, dropReason, hashtag, failed);
@@ -86,8 +94,8 @@ final class NewsChecks {
       hashtag = updated.getHashtag();
     }
 
-    if (oneArea && channelHashtag.equals(hashtag) && updated == null) {
-      failed.add("It is about one neighbourhood, but none is named");
+    if (oneArea && ownHashtag.equals(hashtag) && updated == null) {
+      failed.add("It is about one part of " + ownHashtag + ", but which one is not named");
     }
     if (answer.headline() == null || answer.summary() == null) {
       failed.add("The headline or summary is missing");
@@ -111,7 +119,7 @@ final class NewsChecks {
     return new Result(verdict, answer.reason(), hashtag, failed);
   }
 
-  private static String dropReason(NewsJudgement answer, boolean noSuchLocality, LocalDate today) {
+  private static String dropReason(NewsJudgement answer, LocalDate today) {
     if (answer.verdict() == NewsVerdict.DROP) {
       return answer.reason().trim();
     }
@@ -120,9 +128,6 @@ final class NewsChecks {
     }
     if (answer.endsOn() != null && answer.endsOn().isBefore(today)) {
       return "Already over: it ended on " + answer.endsOn();
-    }
-    if (noSuchLocality) {
-      return "Only about " + (answer.area() == null ? "one neighbourhood" : answer.area());
     }
     return null;
   }

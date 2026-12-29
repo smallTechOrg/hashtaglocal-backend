@@ -14,6 +14,8 @@ public final class NewsAdminInput {
 
   private static final String NOT_BLANK = "(?s).*\\S.*";
 
+  private static final String HAS_LOCALITY = "(?s).*\\{locality}.*";
+
   private NewsAdminInput() {}
 
   /**
@@ -33,30 +35,41 @@ public final class NewsAdminInput {
       LocalDate endsOn,
       LocalDate showUntil) {}
 
-  /** Why a story was rejected; the filter learns from it. */
+  /** Why a story was rejected. The filter learns from the reason; without one it learns nothing. */
   public record Rejection(@Size(max = 500) String note) {}
 
-  // The changes below hold only the fields to change; null keeps what is stored. A page with old
-  // data can then never write it back, for instance show a source again that someone just hid.
+  /** What belongs in the news of every locality. */
+  public record Brief(@NotBlank @Size(max = 10000) String brief) {}
 
-  public record ChannelChange(
-      @Pattern(regexp = NOT_BLANK, message = "must not be blank") @Size(max = 10000) String brief,
-      Boolean enabled) {}
+  public record NewLocality(@NotNull Long localityId) {}
+
+  public record LocalityChange(@NotNull Boolean enabled) {}
 
   /**
+   * A search that runs for every locality.
+   *
+   * @param category {@code OTHER} for one that looks for several
+   * @param query the words to search for, with {@code {locality}} in place of the name
    * @param sites only these sites, e.g. {@code bescom.karnataka.gov.in}; empty = the whole web
    */
   public record Search(
-      @NotBlank @Size(max = 300) String query,
+      @NotNull NewsCategory category,
+      @NotNull @Pattern(regexp = HAS_LOCALITY, message = "must contain {locality}") @Size(max = 300)
+          String query,
       @Size(max = 50) List<@NotBlank @Size(max = 200) String> sites,
       @NotNull NewsPeriod period,
       @NotNull Boolean enabled) {}
+
+  // The changes below hold only the fields to change; null keeps what is stored. A page with old
+  // data can then never write it back, for instance show a source again that someone just hid.
 
   /**
    * @param sites an empty list = the whole web
    */
   public record SearchChange(
-      @Pattern(regexp = NOT_BLANK, message = "must not be blank") @Size(max = 300) String query,
+      NewsCategory category,
+      @Pattern(regexp = HAS_LOCALITY, message = "must contain {locality}") @Size(max = 300)
+          String query,
       @Size(max = 50) List<@NotBlank @Size(max = 200) String> sites,
       NewsPeriod period,
       Boolean enabled) {}

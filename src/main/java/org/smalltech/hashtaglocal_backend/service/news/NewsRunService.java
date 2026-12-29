@@ -14,23 +14,24 @@ import java.util.Map;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.config.TimeConstants;
-import org.smalltech.hashtaglocal_backend.entity.NewsChannelEntity;
+import org.smalltech.hashtaglocal_backend.entity.NewsLocalityEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsSearchEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsStoryEntity;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsPeriod;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsStatus;
-import org.smalltech.hashtaglocal_backend.repository.NewsChannelRepository;
+import org.smalltech.hashtaglocal_backend.repository.NewsLocalityRepository;
 import org.smalltech.hashtaglocal_backend.repository.NewsSearchRepository;
 import org.smalltech.hashtaglocal_backend.service.ai.AiFailure;
 import org.smalltech.hashtaglocal_backend.service.ai.AiProviderException;
 import org.smalltech.hashtaglocal_backend.service.news.NewsSearchClient.SearchException;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /**
- * One news run: for every enabled channel, search the web, read the new pages one by one and store
- * what the filter says. Pages are read in order, so a page can be recognised as the same story as
- * one read a moment ago.
+ * One news run: for every locality whose turn it is, search the web, read the new pages one by one
+ * and store what the filter says. Pages are read in order, so a page can be recognised as the same
+ * story as one read a moment ago.
  */
 @Service
 @Slf4j
@@ -45,13 +46,17 @@ public class NewsRunService {
   static final int MAX_PAGES = 120;
   static final int MAX_FOLLOW_UPS = 5;
   private static final Duration FOLLOW_UP_EVERY = Duration.ofDays(3);
-  // Cloud Scheduler and Cloud Run stop a job after 30 minutes.
-  private static final Duration TIME_LIMIT = Duration.ofMinutes(20);
+  // Cloud Scheduler and Cloud Run stop a job after 30 minutes. No locality is started late in a
+  // run:
+  // its searches would be paid for without time to read what they find, and its next turn is
+  // tomorrow.
+  private static final Duration TIME_LIMIT = Duration.ofMinutes(25);
+  private static final Duration START_LIMIT = Duration.ofMinutes(10);
   private static final int MAX_FAILURES_IN_A_ROW = 5;
   // After a rate limit or a short outage; longer after each failure, about three minutes in all.
   private static final Duration RETRY_WAIT = Duration.ofSeconds(20);
 
-  private final NewsChannelRepository channels;
+  private final NewsLocalityRepository localities;
   private final NewsSearchRepository searches;
   private final NewsSearchClient searchClient;
   private final NewsImportService importService;
@@ -61,13 +66,13 @@ public class NewsRunService {
 
   @Autowired
   NewsRunService(
-      NewsChannelRepository channels,
+      NewsLocalityRepository localities,
       NewsSearchRepository searches,
       NewsSearchClient searchClient,
       NewsImportService importService,
       NewsFilter filter) {
     this(
-        channels,
+        localities,
         searches,
         searchClient,
         importService,
@@ -77,14 +82,14 @@ public class NewsRunService {
   }
 
   NewsRunService(
-      NewsChannelRepository channels,
+      NewsLocalityRepository localities,
       NewsSearchRepository searches,
       NewsSearchClient searchClient,
       NewsImportService importService,
       NewsFilter filter,
       Clock clock,
       Duration retryWait) {
-    this.channels = channels;
+    this.localities = localities;
     this.searches = searches;
     this.searchClient = searchClient;
     this.importService = importService;
@@ -94,36 +99,58 @@ public class NewsRunService {
   }
 
   /**
-   * Runs every enabled channel. A channel that fails is recorded and the next one still runs.
+   * Runs the localities that did not run today, the one that waits longest first, until the time is
+   * up. The scheduler calls this often enough for all to get their turn.
    *
-   * @return false when a channel got nothing done, so someone has to look
+   * @return false when the search or the AI stopped working, so someone has to look
    */
   public boolean run() {
+    Instant today = LocalDate.now(clock).atStartOfDay(clock.getZone()).toInstant();
+    return run(localities.findDue(today));
+  }
+
+  /** Runs one locality now, also when it ran today or is turned off. */
+  public boolean run(Long localityId) {
+    return run(
+        List.of(
+            localities
+                .findWithLocality(localityId)
+                .orElseThrow(
+                    () ->
+                        new NewsException(
+                            HttpStatus.NOT_FOUND, "Locality not found: " + localityId))));
+  }
+
+  private boolean run(List<NewsLocalityEntity> due) {
     if (!filter.isConfigured()) {
       log.warn("[NEWS] Skipped: ROUTER0_API_KEY is not set, so there is no search and no AI");
       return true;
     }
-    Instant deadline = clock.instant().plus(TIME_LIMIT);
+    Instant start = clock.instant();
     boolean allWorked = true;
-    for (NewsChannelEntity channel : channels.findNextToRun()) {
-      if (!clock.instant().isBefore(deadline)) {
-        log.warn("[NEWS] No time left for {}; it comes first next time", channel.getHashtag());
+    int done = 0;
+    for (NewsLocalityEntity locality : due) {
+      if (!clock.instant().isBefore(start.plus(START_LIMIT))) {
+        log.info("[NEWS] {} localities are left for the next call", due.size() - done);
         break;
       }
+      done++;
       try {
-        allWorked &= run(channel, deadline);
+        if (!run(locality, start.plus(TIME_LIMIT))) {
+          return false; // the others would only spend searches
+        }
       } catch (RuntimeException e) {
-        log.error("[NEWS] {} failed", channel.getHashtag(), e);
-        record(channel, NewsChannelEntity.STATUS_ERROR, "The run stopped: " + e.getMessage(), 0);
+        log.error("[NEWS] {} failed", locality.hashtag(), e);
+        record(locality, NewsLocalityEntity.STATUS_ERROR, "The run stopped: " + e.getMessage(), 0);
         allWorked = false;
       }
     }
     return allWorked;
   }
 
-  /** False when nothing worked. */
-  private boolean run(NewsChannelEntity channel, Instant deadline) {
-    Found found = findNewPages(channel, deadline);
+  /** False when the search or the AI stopped working, which hits every other locality too. */
+  private boolean run(NewsLocalityEntity locality, Instant deadline) {
+    Found found = findNewPages(locality, deadline);
     List<String> notes = new ArrayList<>();
     if (found.failedSearches() > 0) {
       notes.add(found.failedSearches() + " searches failed: " + found.firstError());
@@ -137,18 +164,19 @@ public class NewsRunService {
     int read = 0;
     int added = 0;
     int failedInARow = 0;
+    boolean gaveUp = false;
     while (!queue.isEmpty() && calls < MAX_PAGES && clock.instant().isBefore(deadline)) {
       NewsPage page = queue.poll();
       calls++;
       try {
-        NewsStoryEntity story = importService.importPage(channel, page);
+        NewsStoryEntity story = importService.importPage(locality, page);
         read++;
         unread.remove(page.url());
         failedInARow = 0;
         if (story.getStatus() == NewsStatus.PENDING) {
           added++;
         }
-        log.info("[NEWS] {} {} {}", channel.getHashtag(), story.getStatus(), page.url());
+        log.info("[NEWS] {} {} {}", locality.hashtag(), story.getStatus(), page.url());
       } catch (RuntimeException e) {
         failedInARow++;
         if (unread.add(page.url())) {
@@ -157,6 +185,7 @@ public class NewsRunService {
         log.warn("[NEWS] Could not read {}: {}", page.url(), e.getMessage());
         if (needsFixing(e) || failedInARow == MAX_FAILURES_IN_A_ROW) {
           notes.add("Stopped early: " + e.getMessage());
+          gaveUp = true;
           break;
         }
         if (e instanceof AiProviderException ai && ai.isTemporary()) {
@@ -172,15 +201,15 @@ public class NewsRunService {
       notes.add(unread.size() + " pages could not be read; the next run tries them again");
     }
 
-    boolean nothingWorked = found.allSearchesFailed() || (read == 0 && !found.pages().isEmpty());
+    boolean nothingWorked = found.allSearchesFailed() || (read == 0 && (gaveUp || left > 0));
     String status =
         nothingWorked
-            ? NewsChannelEntity.STATUS_ERROR
-            : notes.isEmpty() ? NewsChannelEntity.STATUS_OK : NewsChannelEntity.STATUS_PARTIAL;
+            ? NewsLocalityEntity.STATUS_ERROR
+            : notes.isEmpty() ? NewsLocalityEntity.STATUS_OK : NewsLocalityEntity.STATUS_PARTIAL;
     notes.addFirst(
         "%d new pages, %d read, %d for review".formatted(found.pages().size(), read, added));
-    record(channel, status, String.join(". ", notes), added);
-    return !nothingWorked;
+    record(locality, status, String.join(". ", notes), added);
+    return !nothingWorked && !gaveUp;
   }
 
   private static void pause(Duration time) {
@@ -206,38 +235,34 @@ public class NewsRunService {
     }
   }
 
-  private Found findNewPages(NewsChannelEntity channel, Instant deadline) {
+  private Found findNewPages(NewsLocalityEntity locality, Instant deadline) {
     List<List<NewsPage>> results = new ArrayList<>();
     int failed = 0;
     String firstError = null;
 
-    List<NewsSearchEntity> channelSearches =
-        searches.findAllByChannelIdAndEnabledTrueOrderByIdAsc(channel.getId());
-    for (NewsSearchEntity search : channelSearches) {
+    List<NewsSearchEntity> all = searches.findAllByEnabledTrueOrderByIdAsc();
+    for (NewsSearchEntity search : all) {
       try {
         checkTime(deadline);
         List<NewsPage> pages =
-            searchClient.search(
-                search.getQuery(), channel.getCountry(), search.siteList(), search.getPeriod());
+            searchClient.search(search.queryFor(locality), search.siteList(), search.getPeriod());
         results.add(pages);
         searches.recordRun(search.getId(), clock.instant(), pages.size(), null);
       } catch (SearchException e) {
         failed++;
         firstError = firstError == null ? e.getMessage() : firstError;
         searches.recordRun(search.getId(), clock.instant(), null, e.getMessage());
-        log.warn("[NEWS] Search \"{}\" failed: {}", search.getQuery(), e.getMessage());
+        log.warn("[NEWS] Search \"{}\" failed: {}", search.queryFor(locality), e.getMessage());
       }
     }
 
     List<NewsStoryEntity> followUps =
         importService.dueForFollowUp(
-            channel, clock.instant().minus(FOLLOW_UP_EVERY), MAX_FOLLOW_UPS);
+            locality, clock.instant().minus(FOLLOW_UP_EVERY), MAX_FOLLOW_UPS);
     for (NewsStoryEntity story : followUps) {
       try {
         checkTime(deadline);
-        results.add(
-            searchClient.search(
-                story.getHeadline(), channel.getCountry(), List.of(), NewsPeriod.WEEK));
+        results.add(searchClient.search(story.getHeadline(), List.of(), NewsPeriod.WEEK));
         importService.followedUp(story);
       } catch (SearchException e) {
         failed++;
@@ -252,14 +277,14 @@ public class NewsRunService {
         if (rank < result.size()) {
           NewsPage page = result.get(rank);
           boolean old = page.publishedOn() != null && page.publishedOn().isBefore(oldest);
-          if (!old && !pages.containsKey(page.url()) && importService.isNew(channel, page)) {
+          if (!old && !pages.containsKey(page.url()) && importService.isNew(locality, page)) {
             pages.put(page.url(), page);
           }
         }
       }
     }
     return new Found(
-        List.copyOf(pages.values()), channelSearches.size() + followUps.size(), failed, firstError);
+        List.copyOf(pages.values()), all.size() + followUps.size(), failed, firstError);
   }
 
   /** When router0 hangs, a search takes three minutes to fail. The first error names the cause. */
@@ -269,8 +294,8 @@ public class NewsRunService {
     }
   }
 
-  private void record(NewsChannelEntity channel, String status, String note, int added) {
-    log.info("[NEWS] {} finished, {}: {}", channel.getHashtag(), status, note);
-    channels.recordRun(channel.getId(), clock.instant(), status, note, added);
+  private void record(NewsLocalityEntity locality, String status, String note, int added) {
+    log.info("[NEWS] {} finished, {}: {}", locality.hashtag(), status, note);
+    localities.recordRun(locality.getId(), clock.instant(), status, note, added);
   }
 }

@@ -3,7 +3,7 @@ package org.smalltech.hashtaglocal_backend.model.response;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
-import org.smalltech.hashtaglocal_backend.entity.NewsChannelEntity;
+import org.smalltech.hashtaglocal_backend.entity.NewsLocalityEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsSearchEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsSourceEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsStoryEntity;
@@ -95,35 +95,38 @@ public final class NewsAdminData {
 
   public record OldVersion(Long id, String headline, String summary, LocalDate endsOn) {}
 
-  public record Channel(
+  /** The brief and the searches are the same for every locality. */
+  public record Setup(String brief, List<Search> searches, List<Locality> localities) {}
+
+  /** A locality we collect news for, and how its last run went. */
+  public record Locality(
       Long id,
       String hashtag,
-      String country,
-      String brief,
+      String name,
       boolean enabled,
       Instant lastRunAt,
       String lastStatus,
       String lastNote,
-      Integer lastNewCount,
-      List<Search> searches) {
+      Integer lastNewCount) {
 
-    public static Channel from(NewsChannelEntity c, List<NewsSearchEntity> searches) {
-      return new Channel(
-          c.getId(),
-          c.getHashtag(),
-          c.getCountry(),
-          c.getBrief(),
-          c.isEnabled(),
-          c.getLastRunAt(),
-          c.getLastStatus(),
-          c.getLastNote(),
-          c.getLastNewCount(),
-          searches.stream().map(Search::from).toList());
+    public static Locality from(NewsLocalityEntity l) {
+      return new Locality(
+          l.getLocality().getId(),
+          l.hashtag(),
+          l.getLocality().getName(),
+          l.isEnabled(),
+          l.getLastRunAt(),
+          l.getLastStatus(),
+          l.getLastNote(),
+          l.getLastNewCount());
     }
   }
 
+  public record LocalityOption(Long id, String hashtag, String name) {}
+
   public record Search(
       Long id,
+      NewsCategory category,
       String query,
       List<String> sites,
       NewsPeriod period,
@@ -135,6 +138,7 @@ public final class NewsAdminData {
     public static Search from(NewsSearchEntity s) {
       return new Search(
           s.getId(),
+          s.getCategory(),
           s.getQuery(),
           s.siteList(),
           s.getPeriod(),

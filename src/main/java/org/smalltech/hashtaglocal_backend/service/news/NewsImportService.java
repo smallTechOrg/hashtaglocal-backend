@@ -6,12 +6,15 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import org.smalltech.hashtaglocal_backend.config.TimeConstants;
-import org.smalltech.hashtaglocal_backend.entity.NewsChannelEntity;
+import org.smalltech.hashtaglocal_backend.entity.NewsLocalityEntity;
+import org.smalltech.hashtaglocal_backend.entity.NewsSettingsEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsSourceEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsStoryEntity;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsStatus;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsVerdict;
 import org.smalltech.hashtaglocal_backend.repository.LocalityRepository;
+import org.smalltech.hashtaglocal_backend.repository.NewsLocalityRepository;
+import org.smalltech.hashtaglocal_backend.repository.NewsSettingsRepository;
 import org.smalltech.hashtaglocal_backend.repository.NewsSourceRepository;
 import org.smalltech.hashtaglocal_backend.repository.NewsStoryRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +38,8 @@ class NewsImportService {
   private final NewsStoryRepository stories;
   private final NewsSourceRepository sources;
   private final LocalityRepository localities;
+  private final NewsLocalityRepository newsLocalities;
+  private final NewsSettingsRepository settings;
   private final TransactionTemplate transaction;
   private final EntityManager entityManager;
   private final Clock clock;
@@ -45,6 +50,8 @@ class NewsImportService {
       NewsStoryRepository stories,
       NewsSourceRepository sources,
       LocalityRepository localities,
+      NewsLocalityRepository newsLocalities,
+      NewsSettingsRepository settings,
       TransactionTemplate transaction,
       EntityManager entityManager) {
     this(
@@ -52,6 +59,8 @@ class NewsImportService {
         stories,
         sources,
         localities,
+        newsLocalities,
+        settings,
         transaction,
         entityManager,
         Clock.system(TimeConstants.APP_ZONE));
@@ -62,6 +71,8 @@ class NewsImportService {
       NewsStoryRepository stories,
       NewsSourceRepository sources,
       LocalityRepository localities,
+      NewsLocalityRepository newsLocalities,
+      NewsSettingsRepository settings,
       TransactionTemplate transaction,
       EntityManager entityManager,
       Clock clock) {
@@ -69,6 +80,8 @@ class NewsImportService {
     this.stories = stories;
     this.sources = sources;
     this.localities = localities;
+    this.newsLocalities = newsLocalities;
+    this.settings = settings;
     this.transaction = transaction;
     this.entityManager = entityManager;
     this.clock = clock;
@@ -78,11 +91,11 @@ class NewsImportService {
    * Whether the page still has to be read: it was never read, or it was dropped on a short extract
    * and now has its full text.
    */
-  boolean isNew(NewsChannelEntity channel, NewsPage page) {
-    return !stories.existsByChannelIdAndUrl(channel.getId(), page.url())
+  boolean isNew(NewsLocalityEntity locality, NewsPage page) {
+    return !stories.existsByLocalityIdAndUrl(locality.getId(), page.url())
         || (page.fullText()
-            && stories.existsByChannelIdAndUrlAndStatusAndChecks(
-                channel.getId(), page.url(), NewsStatus.DROPPED, NewsChecks.EXTRACT_ONLY));
+            && stories.existsByLocalityIdAndUrlAndStatusAndChecks(
+                locality.getId(), page.url(), NewsStatus.DROPPED, NewsChecks.EXTRACT_ONLY));
   }
 
   /**
@@ -90,23 +103,24 @@ class NewsImportService {
    *
    * @throws RuntimeException when the AI fails; nothing is stored, so the next run tries again
    */
-  NewsStoryEntity importPage(NewsChannelEntity channel, NewsPage page) {
+  NewsStoryEntity importPage(NewsLocalityEntity locality, NewsPage page) {
     // A run started from Ops is one web request, which would otherwise keep showing the stories as
     // they were when it began, without what Ops approved, edited or rejected meanwhile.
     entityManager.clear();
     LocalDate today = LocalDate.now(clock);
     NewsSourceEntity source = source(page.url());
-    List<NewsStoryEntity> current = stories.findCurrent(channel.getId(), today);
+    List<NewsStoryEntity> current =
+        stories.findCurrent(locality.getId(), locality.hashtag(), today);
     NewsJudgement answer =
         filter.judge(
             page,
             source,
             new NewsFilter.Context(
-                channel.getHashtag(),
-                channel.getBrief(),
+                locality,
+                settings.findById(NewsSettingsEntity.ONLY_ROW).orElseThrow().getBrief(),
                 today,
                 current,
-                corrections(channel.getId())));
+                corrections()));
     NewsStoryEntity same =
         current.stream().filter(s -> s.getId().equals(answer.sameAs())).findFirst().orElse(null);
     boolean newFacts = answer.newFacts() && !isOlder(page, same);
@@ -116,16 +130,17 @@ class NewsImportService {
             answer,
             page,
             source,
-            channel.getHashtag(),
+            locality.hashtag(),
             hashtag -> localities.findByHashtagFlexible(hashtag).isPresent(),
+            newsLocalities::isEnabled,
             updates ? same : null,
             today);
-    NewsStoryEntity story = story(channel, page, source, answer, result, today);
+    NewsStoryEntity story = story(locality, page, source, answer, result, today);
     link(story, same, newFacts);
     return transaction.execute(
         status -> {
           stories.deletePage(
-              channel.getId(), page.url(), NewsStatus.DROPPED, NewsChecks.EXTRACT_ONLY);
+              locality.getId(), page.url(), NewsStatus.DROPPED, NewsChecks.EXTRACT_ONLY);
           return stories.save(story);
         });
   }
@@ -142,8 +157,8 @@ class NewsImportService {
   }
 
   /** Where Ops disagreed with the filter. That a story is over by now is no disagreement. */
-  private List<NewsStoryEntity> corrections(Long channelId) {
-    return stories.findCorrections(channelId, Limit.of(CORRECTIONS * 3)).stream()
+  private List<NewsStoryEntity> corrections() {
+    return stories.findCorrections(Limit.of(CORRECTIONS * 3)).stream()
         .filter(s -> !s.getHeadline().isBlank())
         .filter(s -> !NewsService.isTakenDown(s))
         .filter(
@@ -165,7 +180,7 @@ class NewsImportService {
   }
 
   private NewsStoryEntity story(
-      NewsChannelEntity channel,
+      NewsLocalityEntity locality,
       NewsPage page,
       NewsSourceEntity source,
       NewsJudgement answer,
@@ -178,7 +193,7 @@ class NewsImportService {
             && answer.endsOn() != null
             && answer.endsOn().isBefore(today);
     return NewsStoryEntity.builder()
-        .channelId(channel.getId())
+        .localityId(locality.getId())
         .source(source)
         .url(page.url())
         .sourceTitle(cut(title, 500))
@@ -233,9 +248,9 @@ class NewsImportService {
   }
 
   /** Public stories to search again, because something about them may have changed. */
-  List<NewsStoryEntity> dueForFollowUp(NewsChannelEntity channel, Instant before, int limit) {
+  List<NewsStoryEntity> dueForFollowUp(NewsLocalityEntity locality, Instant before, int limit) {
     return stories.findDueForFollowUp(
-        channel.getId(), LocalDate.now(clock), before, Limit.of(limit));
+        locality.getId(), LocalDate.now(clock), before, Limit.of(limit));
   }
 
   void followedUp(NewsStoryEntity story) {

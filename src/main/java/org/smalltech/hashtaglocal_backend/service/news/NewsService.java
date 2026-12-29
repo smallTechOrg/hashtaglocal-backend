@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.smalltech.hashtaglocal_backend.config.TimeConstants;
-import org.smalltech.hashtaglocal_backend.entity.NewsChannelEntity;
+import org.smalltech.hashtaglocal_backend.entity.Locality;
 import org.smalltech.hashtaglocal_backend.entity.NewsSourceEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsStoryEntity;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsStatus;
@@ -21,7 +21,6 @@ import org.smalltech.hashtaglocal_backend.model.request.NewsAdminInput;
 import org.smalltech.hashtaglocal_backend.model.response.NewsAdminData;
 import org.smalltech.hashtaglocal_backend.model.response.NewsListResponseData;
 import org.smalltech.hashtaglocal_backend.repository.LocalityRepository;
-import org.smalltech.hashtaglocal_backend.repository.NewsChannelRepository;
 import org.smalltech.hashtaglocal_backend.repository.NewsSourceRepository;
 import org.smalltech.hashtaglocal_backend.repository.NewsStoryRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,28 +45,22 @@ public class NewsService {
 
   private final NewsStoryRepository stories;
   private final NewsSourceRepository sources;
-  private final NewsChannelRepository channels;
   private final LocalityRepository localities;
   private final Clock clock;
 
   @Autowired
   public NewsService(
-      NewsStoryRepository stories,
-      NewsSourceRepository sources,
-      NewsChannelRepository channels,
-      LocalityRepository localities) {
-    this(stories, sources, channels, localities, Clock.system(TimeConstants.APP_ZONE));
+      NewsStoryRepository stories, NewsSourceRepository sources, LocalityRepository localities) {
+    this(stories, sources, localities, Clock.system(TimeConstants.APP_ZONE));
   }
 
   NewsService(
       NewsStoryRepository stories,
       NewsSourceRepository sources,
-      NewsChannelRepository channels,
       LocalityRepository localities,
       Clock clock) {
     this.stories = stories;
     this.sources = sources;
-    this.channels = channels;
     this.localities = localities;
     this.clock = clock;
   }
@@ -165,19 +158,13 @@ public class NewsService {
     NewsStoryEntity story = new NewsStoryEntity();
     apply(story, input);
     requireComplete(story);
-    NewsChannelEntity channel =
-        channels
-            .findByHashtag(story.getHashtag())
-            .orElseThrow(
-                () ->
-                    new NewsException(
-                        HttpStatus.BAD_REQUEST, "There is no news for " + story.getHashtag()));
-    if (stories.existsByChannelIdAndUrl(channel.getId(), url)) {
+    Locality locality = locality(story.getHashtag());
+    if (stories.existsByLocalityIdAndUrl(locality.getId(), url)) {
       throw new NewsException(
           HttpStatus.CONFLICT, "This page was read before; look for it in the other lists");
     }
     String key = NewsLinks.sourceKey(url);
-    story.setChannelId(channel.getId());
+    story.setLocalityId(locality.getId());
     story.setUrl(url);
     story.setCreatedAt(clock.instant());
     story.setSource(
@@ -197,9 +184,8 @@ public class NewsService {
   public NewsAdminData.Story edit(Long id, NewsAdminInput.Story input) {
     NewsStoryEntity story = find(id);
     String hashtag = normaliseHashtag(input.hashtag());
-    if (hashtag != null && !hashtag.equals(story.getHashtag()) && !isPlace(hashtag)) {
-      throw new NewsException(
-          HttpStatus.BAD_REQUEST, "No place in the app has the hashtag " + hashtag);
+    if (hashtag != null && !hashtag.equals(story.getHashtag())) {
+      locality(hashtag);
     }
     apply(story, input);
     if (story.getStatus() == NewsStatus.DROPPED) {
@@ -342,9 +328,13 @@ public class NewsService {
     return story;
   }
 
-  private boolean isPlace(String hashtag) {
-    return channels.findByHashtag(hashtag).isPresent()
-        || localities.findByHashtagFlexible(hashtag).isPresent();
+  private Locality locality(String hashtag) {
+    return localities
+        .findByHashtagFlexible(hashtag)
+        .orElseThrow(
+            () ->
+                new NewsException(
+                    HttpStatus.BAD_REQUEST, "No locality in the app has the hashtag " + hashtag));
   }
 
   private void apply(NewsStoryEntity story, NewsAdminInput.Story input) {

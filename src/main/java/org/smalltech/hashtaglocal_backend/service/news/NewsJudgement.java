@@ -8,7 +8,7 @@ import org.smalltech.hashtaglocal_backend.model.enums.NewsVerdict;
 /**
  * The filter's answer about one page.
  *
- * @param area the neighbourhood, when {@code scope} is {@link Scope#ONE_AREA}
+ * @param area the smaller locality, when {@code scope} is {@link Scope#ONE_AREA}
  * @param proof quotes from the page that support the story
  * @param sameAs the current story this page is also about, or null
  * @param newFacts the page changes something a reader of {@code sameAs} needs to know
@@ -32,9 +32,9 @@ record NewsJudgement(
 
   /** Whom the story matters to. */
   enum Scope {
-    /** The city (or whatever the channel's hashtag stands for) as a whole. */
+    /** The locality as a whole. */
     WHOLE_PLACE,
-    /** Mostly one neighbourhood of it. */
+    /** Mostly one smaller locality inside it. */
     ONE_AREA,
     ELSEWHERE
   }

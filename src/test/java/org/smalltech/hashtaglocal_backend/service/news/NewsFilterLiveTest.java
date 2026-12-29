@@ -10,15 +10,17 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.smalltech.hashtaglocal_backend.entity.Locality;
+import org.smalltech.hashtaglocal_backend.entity.NewsLocalityEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsSourceEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsStoryEntity;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsVerdict;
@@ -29,21 +31,35 @@ import org.smalltech.hashtaglocal_backend.service.ai.Router0Properties;
 import org.springframework.web.client.RestClient;
 
 /**
- * Measures the filter on {@code news/labelled.yaml} with the real AI (about 40 calls, a few cents).
+ * Measures the filter on {@code news/labelled.yaml} with the real AI (about 70 calls, a few cents).
  * No database needed:
  *
  * <pre>NEWS_FILTER_LIVE=1 ./gradlew test --tests '*NewsFilterLiveTest'</pre>
  *
  * with {@code ROUTER0_API_KEY} (and, to compare models, {@code ROUTER0_MODEL}) in {@code .env} or
- * the environment. The brief is the one the migrations give {@code #bengaluru}.
+ * the environment. The brief is the one from the migration.
  */
 @EnabledIfEnvironmentVariable(named = "NEWS_FILTER_LIVE", matches = "1")
 class NewsFilterLiveTest {
 
   private static final double TARGET = 0.9;
-  private static final Path MIGRATIONS = Path.of("src/main/resources/db/migration");
-  private static final Pattern BRIEF_CHANGE =
-      Pattern.compile("replace\\(brief, '([^']*)',\\s*'([^']*)'\\)");
+  private static final Path MIGRATION =
+      Path.of("src/main/resources/db/migration/V21__news_localities.sql");
+
+  private static final Locality INDIA = Locality.builder().hashtag("#india").name("India").build();
+  private static final Locality BENGALURU = inside(INDIA, "Bengaluru");
+
+  /** Whom the pages are read for; {@code BENGALURU} when a case does not say. */
+  private static final List<Locality> READERS =
+      List.of(INDIA, BENGALURU, inside(BENGALURU, "Koramangala"));
+
+  /** The app's localities. It has none inside Bengaluru, so stories about those are dropped. */
+  private static final Set<String> IN_THE_APP = Set.of("#india", "#bengaluru", "#mysuru");
+
+  private static Locality inside(Locality parent, String name) {
+    String hashtag = "#" + name.toLowerCase(Locale.ROOT);
+    return Locality.builder().hashtag(hashtag).name(name).parent(parent).build();
+  }
 
   private record Answer(
       String name, Map<String, Object> expect, NewsJudgement ai, NewsChecks.Result result) {
@@ -57,6 +73,7 @@ class NewsFilterLiveTest {
       compare(wrong, "starts_on", ai.startsOn());
       compare(wrong, "ends_on", ai.endsOn());
       compare(wrong, "same_as", ai.sameAs());
+      compare(wrong, "hashtag", result.hashtag());
       if (ai.sameAs() != null) {
         compare(wrong, "new_facts", ai.newFacts());
       }
@@ -91,14 +108,25 @@ class NewsFilterLiveTest {
                             .endsOn(date(s.get("ends_on")))
                             .build())
                 .toList();
-    NewsFilter.Context context =
-        new NewsFilter.Context("#bengaluru", seededBrief(), today, current, List.of());
+    String brief = seededBrief();
     NewsFilter filter = filter();
 
     List<Answer> answers = new ArrayList<>();
     try (ExecutorService pool = Executors.newFixedThreadPool(3)) {
       List<Callable<Answer>> calls = new ArrayList<>();
       for (Map<String, Object> c : (List<Map<String, Object>>) set.get("cases")) {
+        Locality reader =
+            READERS.stream()
+                .filter(l -> l.getName().equals(c.getOrDefault("locality", "Bengaluru")))
+                .findFirst()
+                .orElseThrow();
+        NewsFilter.Context context =
+            new NewsFilter.Context(
+                NewsLocalityEntity.builder().locality(reader).build(),
+                brief,
+                today,
+                reader == BENGALURU ? current : List.of(),
+                List.of());
         calls.add(() -> ask(filter, c, context));
       }
       for (Future<Answer> call : pool.invokeAll(calls)) {
@@ -148,7 +176,14 @@ class NewsFilterLiveTest {
             .orElse(null);
     NewsChecks.Result result =
         NewsChecks.check(
-            ai, page, source, context.hashtag(), tag -> false, updated, context.today());
+            ai,
+            page,
+            source,
+            context.locality().hashtag(),
+            IN_THE_APP::contains,
+            tag -> false,
+            updated,
+            context.today());
     return new Answer(c.get("name").toString(), castMap(c.get("expect")), ai, result);
   }
 
@@ -199,14 +234,9 @@ class NewsFilterLiveTest {
 
   /** The brief as the migration inserts it, so the test always uses the real one. */
   private static String seededBrief() throws Exception {
-    String sql = Files.readString(MIGRATIONS.resolve("V19__news.sql"));
-    int start = sql.indexOf("('#bengaluru',");
-    int from = sql.indexOf('\'', start + "('#bengaluru',".length()) + 1;
-    String first = sql.substring(from, sql.indexOf("')", from)).replace("''", "'");
-    Matcher change =
-        BRIEF_CHANGE.matcher(Files.readString(MIGRATIONS.resolve("V20__news_more_searches.sql")));
-    assertThat(change.find()).isTrue();
-    return first.replace(change.group(1), change.group(2));
+    String sql = Files.readString(MIGRATION);
+    int from = sql.indexOf('\'', sql.indexOf("INSERT INTO news_settings")) + 1;
+    return sql.substring(from, sql.indexOf("')", from)).replace("''", "'");
   }
 
   private static Map<String, Object> load() throws Exception {

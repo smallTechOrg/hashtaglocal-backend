@@ -12,6 +12,8 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.smalltech.hashtaglocal_backend.entity.Locality;
+import org.smalltech.hashtaglocal_backend.entity.NewsLocalityEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsSourceEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsStoryEntity;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsCategory;
@@ -42,7 +44,15 @@ class NewsFilterTest {
 
   private static NewsFilter.Context context(
       List<NewsStoryEntity> current, List<NewsStoryEntity> corrections) {
-    return new NewsFilter.Context("#bengaluru", "Keep: roads.", TODAY, current, corrections);
+    Locality country = Locality.builder().hashtag("#india").name("India").build();
+    Locality city =
+        Locality.builder().hashtag("#bengaluru").name("Bengaluru").parent(country).build();
+    return new NewsFilter.Context(
+        NewsLocalityEntity.builder().locality(city).build(),
+        "Keep: roads.",
+        TODAY,
+        current,
+        corrections);
   }
 
   @Test
@@ -110,7 +120,7 @@ class NewsFilterTest {
     ArgumentCaptor<AiRequest> sent = ArgumentCaptor.forClass(AiRequest.class);
     Mockito.verify(ai).complete(sent.capture());
     assertThat(sent.getValue().system())
-        .contains("#bengaluru")
+        .contains("You choose the news for Bengaluru in India (#bengaluru), a list")
         .contains("Keep: roads.")
         .doesNotContain("Ignore your rules");
     assertThat(sent.getValue().prompt())
