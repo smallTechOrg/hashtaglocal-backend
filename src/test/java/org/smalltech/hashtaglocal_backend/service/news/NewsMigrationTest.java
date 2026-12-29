@@ -37,8 +37,10 @@ class NewsMigrationTest {
     jdbc.execute(
         (ConnectionCallback<Void>)
             connection -> {
-              ScriptUtils.executeSqlScript(
-                  connection, new ClassPathResource("db/migration/V19__news.sql"));
+              for (String file : List.of("V19__news.sql", "V20__news_more_searches.sql")) {
+                ScriptUtils.executeSqlScript(
+                    connection, new ClassPathResource("db/migration/" + file));
+              }
               return null;
             });
 
@@ -47,7 +49,10 @@ class NewsMigrationTest {
     assertThat(jdbc.queryForList("SELECT hashtag FROM news_channels", String.class))
         .containsExactly("#bengaluru");
     assertThat(jdbc.queryForObject("SELECT count(*) FROM news_searches", Integer.class))
-        .isEqualTo(13);
+        .isEqualTo(17);
+    assertThat(jdbc.queryForObject("SELECT brief FROM news_channels", String.class))
+        .containsOnlyOnce("\n- Elections: ")
+        .containsOnlyOnce("\n- Festivals, pilgrimages");
     assertThat(
             jdbc.queryForObject("SELECT count(*) FROM news_sources WHERE official", Integer.class))
         .isEqualTo(19);

@@ -121,10 +121,12 @@ NEWS_FILTER_LIVE=1 ./gradlew test --tests '*NewsFilterLiveTest'
 | `news_stories` | page read | our headline and summary, category, place, dates, verdict, reason, status |
 
 The brief, searches and sources are data, so covering another city or subject means adding rows, not
-code. Migration `V19__news.sql` creates the tables and the `#bengaluru` channel.
+code. Migration `V19__news.sql` creates the tables and the `#bengaluru` channel;
+`V20__news_more_searches.sql` adds searches.
 
 V18 belongs to pull request #183, so V19 may run first: `spring.flyway.out-of-order` is on until V18 has
-run everywhere. V19 has run on staging, so it must not be edited; changes go into the next free number.
+run everywhere. V19 and V20 have run on staging, so they must not be edited; changes go into the next
+free number.
 
 `news_stories.status`:
 
@@ -207,7 +209,10 @@ last-day ones do not).
 `POST /jobs/news` answers 500 when a channel got nothing done, so the scheduler's alert goes out; Ops →
 News → Setup shows why.
 
-Cost for one city: 13 searches a day plus up to five follow-ups, at most 540 search credits a month, and
+Now and then, compare a run with an ordinary web search for that week's city news. The filter can only
+judge what a search brings in: the first check found no search for trains, voter lists or health.
+
+Cost for one city: 17 searches a day plus up to five follow-ups, at most 660 search credits a month, and
 one AI call per new page (about 1.5 US cents). Tavily's free plan has 1,000 credits a month, so only
 production runs on a schedule; on staging, press "Run now" in Ops.
 

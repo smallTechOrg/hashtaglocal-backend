@@ -513,6 +513,45 @@ cases:
       until the pillars are ready, he told reporters after the visit.
     expect: {verdict: KEEP, ends_on: none}
 
+  - name: trains cancelled for yard work
+    source: Morning Times
+    published: 2026-12-27
+    title: Weeks of train changes ahead for the city
+    text: >
+      Around 90 trains to and from Bengaluru will be cancelled and 50 more will take another route between
+      January 25 and March 20, 2027, the railways said. Tracks at an eastern yard of the city are being
+      rebuilt for two extra lines. Passengers can look up their train on the railway enquiry site.
+    expect: {verdict: KEEP, starts_on: 2027-01-25, ends_on: 2027-03-20}
+
+  - name: last day for voter list corrections
+    source: Morning Times
+    published: 2026-12-28
+    title: Three days left to fix the voter list
+    text: >
+      Bengaluru voters whose names are missing or wrong on the draft voter list can ask for a correction
+      until December 31, 2026, the city's election officer said. Forms are accepted online and at ward
+      offices. The final list comes out in January.
+    expect: {verdict: KEEP, ends_on: 2026-12-31}
+
+  - name: voting day only proposed
+    source: Morning Times
+    published: 2026-12-27
+    title: Commission offers court two dates for city polls
+    text: >
+      The state election commission has told the Supreme Court that polls to Bengaluru's corporations could be
+      held either in late February or in mid-March. The court has not picked a date yet. Party leaders said
+      they were ready for both.
+    expect: {verdict: DROP}
+
+  - name: party picks candidates
+    source: Morning Times
+    published: 2026-12-27
+    title: Party sets up panels for city polls
+    text: >
+      A state party has formed fifteen-member panels to choose its candidates for the Bengaluru corporation
+      elections. The panels will interview applicants in January, the party president said.
+    expect: {verdict: DROP}
+
   - name: two sectors of one neighbourhood
     source: Morning Times
     published: 2026-12-29

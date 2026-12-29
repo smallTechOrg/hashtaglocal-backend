@@ -15,6 +15,8 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.smalltech.hashtaglocal_backend.entity.NewsSourceEntity;
@@ -33,13 +35,15 @@ import org.springframework.web.client.RestClient;
  * <pre>NEWS_FILTER_LIVE=1 ./gradlew test --tests '*NewsFilterLiveTest'</pre>
  *
  * with {@code ROUTER0_API_KEY} (and, to compare models, {@code ROUTER0_MODEL}) in {@code .env} or
- * the environment. The brief is the one the migration gives {@code #bengaluru}.
+ * the environment. The brief is the one the migrations give {@code #bengaluru}.
  */
 @EnabledIfEnvironmentVariable(named = "NEWS_FILTER_LIVE", matches = "1")
 class NewsFilterLiveTest {
 
   private static final double TARGET = 0.9;
-  private static final Path MIGRATION = Path.of("src/main/resources/db/migration/V19__news.sql");
+  private static final Path MIGRATIONS = Path.of("src/main/resources/db/migration");
+  private static final Pattern BRIEF_CHANGE =
+      Pattern.compile("replace\\(brief, '([^']*)',\\s*'([^']*)'\\)");
 
   private record Answer(
       String name, Map<String, Object> expect, NewsJudgement ai, NewsChecks.Result result) {
@@ -195,10 +199,14 @@ class NewsFilterLiveTest {
 
   /** The brief as the migration inserts it, so the test always uses the real one. */
   private static String seededBrief() throws Exception {
-    String sql = Files.readString(MIGRATION);
+    String sql = Files.readString(MIGRATIONS.resolve("V19__news.sql"));
     int start = sql.indexOf("('#bengaluru',");
     int from = sql.indexOf('\'', start + "('#bengaluru',".length()) + 1;
-    return sql.substring(from, sql.indexOf("')", from)).replace("''", "'");
+    String first = sql.substring(from, sql.indexOf("')", from)).replace("''", "'");
+    Matcher change =
+        BRIEF_CHANGE.matcher(Files.readString(MIGRATIONS.resolve("V20__news_more_searches.sql")));
+    assertThat(change.find()).isTrue();
+    return first.replace(change.group(1), change.group(2));
   }
 
   private static Map<String, Object> load() throws Exception {
