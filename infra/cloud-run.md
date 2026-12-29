@@ -96,8 +96,14 @@ Cloud Scheduler (02:00 IST) --> Cloud Run job <service>-scrape-bbmp --> scrapes 
 
 - **Same image and settings as the service.** After the service is healthy, the deploy updates the job
   (`gcloud run jobs update`) with the service's env file and secrets, plus `ISSUEIMPORT_RUN_ONCE=BBMP`
-  (scrape once, then exit: 0 finished, 1 failed) and `ISSUEIMPORT_BBMP_MAX_RUN_MINUTES=110`. Task
-  timeout 2 hours, no retries.
+  (scrape once, then exit) and `ISSUEIMPORT_BBMP_MAX_RUN_MINUTES=110`. Task timeout 2 hours, no
+  retries.
+- **Exit code.** 0: the run finished, with or without new complaints. 1: the run failed, or scraper0
+  failed and cut it short (what was found before is still saved, and the next run continues from it),
+  or another run held the lock. So a night when scraper0 is down shows as a failed execution.
+- **Switched off with the endpoint:** when `ISSUEIMPORT_BBMP_ENABLED` is not `true` in the environment,
+  the job only logs that the scrape is off and exits 0, as `POST /jobs/scrape/BBMP` answers 200 then.
+  Set it to `true` in the GitHub Environment before resuming the schedule.
 - **Created by `smallTechOrg/infra`**, with its schedule and IAM (the deploy account may update it, the
   scheduler account may start it). Until it exists the deploy step is skipped with a warning.
 - **Same lock as `POST /jobs/scrape/BBMP`**, so a manual run and the job never overlap; the second one

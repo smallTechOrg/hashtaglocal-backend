@@ -247,7 +247,7 @@ ai:
 # On Cloud Run the scrape runs as its own Cloud Run job (<service>-scrape-bbmp, started by Cloud
 # Scheduler at 02:00 IST): the deploy sets ISSUEIMPORT_RUN_ONCE=BBMP on the job only, so the app scrapes
 # once and exits (IssueScrapeRunOnce). Not set here on purpose: any value turns that mode on.
-# POST /jobs/scrape/BBMP stays for a manual run.
+# POST /jobs/scrape/BBMP stays for a manual run. Both do nothing unless enabled below is true.
 issueimport:
   bbmp:
     enabled: ${ISSUEIMPORT_BBMP_ENABLED:false}

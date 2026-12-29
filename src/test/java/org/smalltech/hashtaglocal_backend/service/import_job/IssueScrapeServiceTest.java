@@ -220,10 +220,37 @@ class IssueScrapeServiceTest {
     when(dumps.saveScrapedDump(any(), any(), anyInt()))
         .thenReturn(DataDump.builder().id(1L).build());
 
-    service(100L, 50, 5).scrape(IssueImportSource.BBMP);
+    IssueScrapeService.ScrapeRun run = service(100L, 50, 5).run(IssueImportSource.BBMP);
 
     assertEquals(1, savedItems().size());
     verify(scraper0, times(2)).lookup(any(), any(), anyMap(), any(), anyInt());
+    // The run says scraper0 cut it short, so the Cloud Run job can fail the night.
+    assertEquals(1L, run.dump().getId());
+    assertTrue(run.stoppedByScraper0());
+    assertTrue(run.scraper0Failure().startsWith("scraper0 failed at 101"));
+  }
+
+  @Test
+  void scraper0DownFromTheFirstLookupSavesNothingAndSaysSo() {
+    when(dumpRepository.findBySourceOrderByCreatedAtDesc(any())).thenReturn(List.of());
+    lookupFails("100", new Scraper0Exception(0, Scraper0Exception.UNREACHABLE, "scraper0 is down"));
+
+    IssueScrapeService.ScrapeRun run = service(100L, 50, 5).run(IssueImportSource.BBMP);
+
+    assertNull(run.dump());
+    assertTrue(run.stoppedByScraper0());
+    verify(dumps, never()).saveScrapedDump(any(), any(), anyInt());
+  }
+
+  @Test
+  void aRunThatEndsAtTheNewestComplaintWasNotStoppedByScraper0() {
+    when(dumpRepository.findBySourceOrderByCreatedAtDesc(any())).thenReturn(List.of());
+    when(scraper0.lookup(any(), any(), anyMap(), any(), anyInt())).thenThrow(notFound());
+
+    IssueScrapeService.ScrapeRun run = service(100L, 50, 3).run(IssueImportSource.BBMP);
+
+    assertNull(run.dump());
+    assertFalse(run.stoppedByScraper0());
   }
 
   @Test
