@@ -59,7 +59,8 @@ A story is filed under the hashtag it is about, and only that one.
   cut in Fraser Town, Cox Town and Benson Town, counts too: no single hashtag fits, and it would be lost.
 - `#koramangala`: matters mostly to people who live in or go to Koramangala, including any of its blocks.
 - `#india`: is the same all over the country or in many of its states, such as a tax deadline, a national
-  strike or fog that stops trains across the north. What happens in one city is that city's news, however
+  strike, fog that stops trains across the north, or a pilgrimage that people come to from everywhere
+  (Sabarimala). What happens in one city is that city's news, however
   big it is there. What is the same everywhere in India is not repeated under each city.
 
 **Every locality has exactly one run that covers it:** its own if its news is on, otherwise that of the

@@ -688,6 +688,17 @@ cases:
       is allowed at the exhibition grounds only. Shuttle buses leave every ten minutes. Mumbai will run
       late suburban trains as well.
     expect: {verdict: KEEP, hashtag: "#mysuru"}
+  - name: india - a pilgrimage
+    locality: India
+    source: The Southern Paper
+    published: 2026-12-28
+    title: Temple board stops spot booking for pilgrims
+    text: >
+      Pilgrims to the hill temple at Sabarimala in Kerala will need a virtual queue booking from January 2,
+      2027, the temple board said on Monday. Booking at the counters in Nilakkal and Pampa stops that day
+      and stays closed until the season ends on January 20. No more than 70,000 people will be let in each
+      day.
+    expect: {verdict: KEEP, starts_on: 2027-01-02, hashtag: "#india"}
   - name: india - party politics
     locality: India
     source: The National Daily

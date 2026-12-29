@@ -130,7 +130,8 @@ class NewsFilter {
       """
          WHOLE_PLACE: the same all over %1$s, or in many of its states: a national rule, fee, \
       deadline or online service, a national strike or holiday, trains or flights cancelled across \
-      several states, weather over a large part of the country.
+      several states, weather over a large part of the country, \
+      a pilgrimage that people come to from all over it (Sabarimala, Vaishno Devi, Tirumala, Kumbh).
          ONE_AREA: it happens in one city or state, however big it is there: a city's metro, \
       flyover, roads, power cut or festival, a state's rule or election, a highway between two \
       cities. Name that city or state in "area", only its name and one only: when the page is about a few of them, \
