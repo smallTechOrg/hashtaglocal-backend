@@ -104,7 +104,6 @@ class NewsFlowTest {
             filter,
             stories,
             sources,
-            localities,
             newsLocalities,
             settings,
             new TransactionTemplate(transactions),
@@ -118,7 +117,6 @@ class NewsFlowTest {
     Locality country = localities.save(locality("Testland", null));
     city = withNews(localities.save(locality("Testcity", country)));
     addSearch("roads");
-    when(filter.isConfigured()).thenReturn(true);
   }
 
   /** "Testcity" has the hashtag #testcity. */
@@ -328,7 +326,6 @@ class NewsFlowTest {
     assertThat(city.getLastStatus()).isEqualTo("partial");
 
     org.mockito.Mockito.reset(filter);
-    when(filter.isConfigured()).thenReturn(true);
     filterSays("https://a.example/1", keep("A", null, null, false));
     run();
     assertThat(story("https://a.example/1").getStatus()).isEqualTo(NewsStatus.PENDING);
@@ -634,7 +631,7 @@ class NewsFlowTest {
     approved("https://a.example/1");
     found("https://b.example/2", keep("Open one day", LocalDate.of(2026, 12, 30), a, true));
     clock.now = clock.now.plus(Duration.ofDays(3));
-    assertThat(stories.findCurrent(city.getId(), city.hashtag(), LocalDate.now(clock)))
+    assertThat(stories.findCurrent(List.of("#testcity"), LocalDate.now(clock)))
         .extracting(NewsStoryEntity::getHeadline)
         .containsExactly("Till March");
   }
@@ -668,13 +665,18 @@ class NewsFlowTest {
     NewsStoryEntity dropped = story("https://a.example/1");
     assertThat(dropped.getStatus()).isEqualTo(NewsStatus.DROPPED);
     assertThat(dropped.getReason()).isEqualTo("Only about HSR Layout");
-    approved("https://a.example/1");
-    assertThat(shown()).isEmpty();
-    assertThat(news.publicStories("hsrlayout")).hasSize(1);
+    assertThatThrownBy(() -> news.approve(dropped.getId(), 1L))
+        .hasMessageContaining("which hashtag");
 
-    found("https://a.example/2", answer(NewsVerdict.KEEP, Scope.ONE_AREA, null, null, null, false));
-    Long unnamed = story("https://a.example/2").getId();
-    assertThatThrownBy(() -> news.approve(unnamed, 1L)).hasMessageContaining("which hashtag");
+    // The app has a city with the name of this neighbourhood, somewhere else.
+    localities.save(locality("Namesake", city.getLocality().getParent()));
+    found(
+        "https://a.example/2",
+        answer(NewsVerdict.KEEP, Scope.ONE_AREA, "Namesake", null, null, false));
+    NewsStoryEntity namesake = story("https://a.example/2");
+    assertThat(namesake.getStatus()).isEqualTo(NewsStatus.DROPPED);
+    assertThatThrownBy(() -> news.approve(namesake.getId(), 1L))
+        .hasMessageContaining("which hashtag");
   }
 
   @Test
@@ -783,24 +785,48 @@ class NewsFlowTest {
     when(search.search(any(), any(), any())).thenThrow(new SearchException("no credit left"));
     assertThat(runs.run()).isFalse();
     verify(search, times(1)).search(any(), any(), any());
-    db.clear();
+    clock.now = clock.now.plus(Duration.ofMinutes(30));
     assertThat(runs.run()).isFalse();
     verify(search).search(eq("Secondcity roads"), any(), any());
-    db.clear();
+    clock.now = clock.now.plus(Duration.ofMinutes(30));
     assertThat(runs.run()).isFalse();
     verify(search, times(2)).search(eq("Testcity roads"), any(), any());
   }
 
   @Test
-  void whenTheAiStopsWorkingHalfwayNoOtherLocalityIsSearched() {
+  void nothingIsSearchedWhileTheAiIsDown() {
+    when(filter.problem()).thenReturn("the key was rejected");
+    for (int call = 0; call < 12; call++) {
+      assertThat(runs.run()).isFalse();
+    }
+    verify(search, never()).search(any(), any(), any());
+    city = reload(city);
+    assertThat(city.getLastStatus()).isEqualTo("error");
+    assertThat(city.getLastNote()).contains("Nothing was searched").contains("key was rejected");
+
+    when(filter.problem()).thenReturn(null);
+    assertThat(runs.run()).isTrue();
+    assertThat(reload(city).getLastStatus()).isEqualTo("ok");
+    // Nothing is due any more, so the AI is not even asked.
+    assertThat(runs.run()).isTrue();
+    verify(filter, times(13)).problem();
+  }
+
+  @Test
+  void whenTheAiStopsWorkingHalfwayTheRestIsReadTheSameDay() {
     withNews(localities.save(locality("Secondcity", null)));
     searchFinds("https://a.example/1", "https://a.example/2");
     when(filter.judge(any(), any(), any()))
         .thenReturn(keep("A", null, null, false))
-        .thenThrow(new AiProviderException("no credit left", AiFailure.AUTH_FAILED));
+        .thenThrow(new AiProviderException("no credit left", AiFailure.AUTH_FAILED))
+        .thenReturn(keep("B", null, null, false));
     assertThat(runs.run()).isFalse();
     verify(search, never()).search(eq("Secondcity roads"), any(), any());
-    assertThat(reload(city).getLastStatus()).isEqualTo("partial");
+    assertThat(reload(city).getLastNote()).contains("2 new pages, 1 read").contains("Stopped");
+
+    clock.now = clock.now.plus(Duration.ofMinutes(30));
+    assertThat(runs.run()).isTrue();
+    assertThat(waiting()).containsExactlyInAnyOrder("A", "B");
   }
 
   @Test
@@ -829,9 +855,18 @@ class NewsFlowTest {
     found("https://a.example/2", local);
     assertThat(story("https://a.example/2").getStatus()).isEqualTo(NewsStatus.DROPPED);
     assertThat(story("https://a.example/2").getReason())
-        .isEqualTo("Only about Testarea, which has its own news");
-    // Its own run knows the story that the city's run filed under its hashtag.
-    assertThat(stories.findCurrent(own.getId(), "#testarea", LocalDate.now(clock)))
+        .isEqualTo("Only about Testarea; the news for #testarea covers it");
+    // Its own run knows the story that the city's run filed under its hashtag, and reads the page
+    // that the city's run left to it.
+    when(search.search(eq("Testarea Testcity roads"), any(), any()))
+        .thenReturn(List.of(page("https://a.example/1"), page("https://a.example/2")));
+    filterSays("https://a.example/2", keep("In the area", null, null, false));
+    runs.run(own.getId());
+    own = reload(own);
+    assertThat(own.getLastNote()).startsWith("1 new pages, 1 read, 1 for review");
+    ArgumentCaptor<NewsFilter.Context> context = ArgumentCaptor.forClass(NewsFilter.Context.class);
+    verify(filter, atLeastOnce()).judge(any(), any(), context.capture());
+    assertThat(context.getValue().currentStories())
         .extracting(NewsStoryEntity::getUrl)
         .containsExactly("https://a.example/1");
 
@@ -839,6 +874,55 @@ class NewsFlowTest {
     newsLocalities.saveAndFlush(own);
     found("https://a.example/3", local);
     assertThat(story("https://a.example/3").getStatus()).isEqualTo(NewsStatus.PENDING);
+  }
+
+  @Test
+  void anAreaWithoutNewsIsCoveredByTheNearestLocalityThatHasSome() {
+    localities.save(locality("Testarea", city.getLocality()));
+    NewsLocalityEntity country = withNews(city.getLocality().getParent());
+    filterSays(
+        "https://a.example/1",
+        answer(NewsVerdict.KEEP, Scope.ONE_AREA, "Testarea", null, null, false));
+    when(search.search(any(), any(), any())).thenReturn(List.of(page("https://a.example/1")));
+    runs.run(country.getId());
+    run();
+    assertThat(stories.findAll())
+        .extracting(
+            NewsStoryEntity::getLocalityId, NewsStoryEntity::getStatus, NewsStoryEntity::getReason)
+        .containsExactlyInAnyOrder(
+            org.assertj.core.groups.Tuple.tuple(
+                country.getId(),
+                NewsStatus.DROPPED,
+                "Only about Testarea; the news for #testcity covers it"),
+            org.assertj.core.groups.Tuple.tuple(
+                city.getId(), NewsStatus.PENDING, "Many commuters"));
+  }
+
+  private static NewsAdminInput.Story written(String url, String hashtag) {
+    return new NewsAdminInput.Story(
+        url, "Lake closed", "Shut.", NewsCategory.WORKS, hashtag, null, null, jan(20), null);
+  }
+
+  @Test
+  void aStoryOpsAddsForAnAreaIsLookedAfterByTheCitysRun() {
+    localities.save(locality("Testarea", city.getLocality()));
+    news.add(written("https://a.example/1", "testarea"), 1L);
+    Long added = story("https://a.example/1").getId();
+    searchFinds("https://a.example/1", "https://a.example/2");
+    filterSays(
+        "https://a.example/2",
+        answer(NewsVerdict.KEEP, Scope.ONE_AREA, "Testarea", null, added, false));
+    run();
+    assertThat(city.getLastNote()).startsWith("1 new pages"); // not the one Ops added
+    assertThat(story("https://a.example/2").getDuplicateOfId()).isEqualTo(added);
+
+    clock.now = clock.now.plus(Duration.ofDays(3)).plusSeconds(60);
+    run();
+    verify(search).search(eq("Lake closed"), any(), any());
+
+    // What the city's run filed under the area cannot be added once more.
+    assertThatThrownBy(() -> news.add(written("https://a.example/2", "testarea"), 1L))
+        .hasMessageContaining("was read before");
   }
 
   @Test
@@ -987,7 +1071,7 @@ class NewsFlowTest {
     searchFinds("https://a.example/2");
     filterSays("https://a.example/2", keep("Update", null, old, true));
     run();
-    assertThat(stories.findCurrent(city.getId(), city.hashtag(), LocalDate.now(clock)))
+    assertThat(stories.findCurrent(List.of("#testcity"), LocalDate.now(clock)))
         .extracting(NewsStoryEntity::getHeadline)
         .containsExactly("Update");
   }
@@ -1261,14 +1345,6 @@ class NewsFlowTest {
     when(search.search(any(), any(), any())).thenReturn(List.of(old));
     run();
     verify(filter, never()).judge(any(), any(), any());
-  }
-
-  @Test
-  void nothingHappensWithoutAKey() {
-    when(filter.isConfigured()).thenReturn(false);
-    run();
-    verify(search, never()).search(any(), any(), any());
-    assertThat(city.getLastRunAt()).isNull();
   }
 
   @Test

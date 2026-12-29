@@ -68,6 +68,14 @@ public class NewsSetupService {
         newsLocalities.save(NewsLocalityEntity.builder().locality(locality).build()));
   }
 
+  @Transactional(readOnly = true)
+  public NewsAdminData.Locality locality(Long id) {
+    return newsLocalities
+        .findWithLocality(id)
+        .map(NewsAdminData.Locality::from)
+        .orElseThrow(() -> notFound("Locality", id));
+  }
+
   @Transactional
   public void updateLocality(Long id, NewsAdminInput.LocalityChange input) {
     newsLocalities

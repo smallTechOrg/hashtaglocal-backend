@@ -52,14 +52,7 @@ class NewsChecksTest {
             false,
             "router0/test");
     return NewsChecks.check(
-        answer,
-        page,
-        source,
-        "#bengaluru",
-        tag -> List.of("#koramangala", "#indiranagar", "#bengaluru").contains(tag),
-        tag -> List.of("#indiranagar", "#bengaluru").contains(tag),
-        updated,
-        TODAY);
+        answer, page, source, NewsCoverageTest.of(NewsCoverageTest.BENGALURU), updated, TODAY);
   }
 
   @Test
@@ -241,6 +234,11 @@ class NewsChecksTest {
     NewsChecks.Result unknown = check(PAGE, PAPER);
     assertThat(unknown.verdict()).isEqualTo(NewsVerdict.DROP);
     assertThat(unknown.reason()).isEqualTo("Only about HSR Layout");
+    assertThat(unknown.hashtag()).isEmpty();
+
+    area = "Gandhinagar"; // the city of that name is somewhere else
+    assertThat(check(PAGE, PAPER).reason()).isEqualTo("Only about Gandhinagar");
+    assertThat(check(PAGE, PAPER).hashtag()).isEmpty();
 
     area = "Koramangala";
     NewsChecks.Result known = check(PAGE, PAPER);
@@ -250,11 +248,15 @@ class NewsChecksTest {
     area = "Indiranagar";
     NewsChecks.Result withOwnNews = check(PAGE, PAPER);
     assertThat(withOwnNews.verdict()).isEqualTo(NewsVerdict.DROP);
-    assertThat(withOwnNews.reason()).isEqualTo("Only about Indiranagar, which has its own news");
+    assertThat(withOwnNews.reason())
+        .isEqualTo("Only about Indiranagar; the news for #indiranagar covers it");
 
-    area = "Bengaluru";
-    assertThat(check(PAGE, PAPER).failed())
-        .containsExactly("It is about one part of #bengaluru, but which one is not named");
+    for (String notNamed : java.util.Arrays.asList("Bengaluru", null)) {
+      area = notNamed;
+      assertThat(check(PAGE, PAPER).verdict()).isEqualTo(NewsVerdict.UNSURE);
+      assertThat(check(PAGE, PAPER).failed())
+          .containsExactly("It is about one part of #bengaluru, but which one is not named");
+    }
   }
 
   @Test

@@ -159,7 +159,9 @@ public class NewsService {
     apply(story, input);
     requireComplete(story);
     Locality locality = locality(story.getHashtag());
-    if (stories.existsByLocalityIdAndUrl(locality.getId(), url)) {
+    if (stories.existsByLocalityIdAndUrl(locality.getId(), url)
+        || stories.existsByUrlAndHashtagInAndStatusNot(
+            url, List.of(locality.getHashtag()), NewsStatus.DROPPED)) {
       throw new NewsException(
           HttpStatus.CONFLICT, "This page was read before; look for it in the other lists");
     }

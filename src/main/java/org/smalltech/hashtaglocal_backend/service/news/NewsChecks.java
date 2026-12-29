@@ -6,7 +6,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.function.Predicate;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -50,40 +49,44 @@ final class NewsChecks {
   /**
    * The final decision on a page.
    *
-   * @param hashtag the one the story is about; empty when the area is not named
+   * @param hashtag the one the story is about; empty when the app has none for that area
    * @param failed what Ops should look at, in plain words; empty when all is well
    */
   record Result(NewsVerdict verdict, String reason, String hashtag, List<String> failed) {}
 
   /**
-   * @param ownHashtag the hashtag of the locality the page is read for
-   * @param isLocality whether the app has a locality with this hashtag
-   * @param hasOwnNews whether that locality has its own news run, which then files the story
+   * @param coverage the locality the page is read for, and the smaller ones in it
    * @param updated the current story that this page has news about, or null
    */
   static Result check(
       NewsJudgement answer,
       NewsPage page,
       NewsSourceEntity source,
-      String ownHashtag,
-      Predicate<String> isLocality,
-      Predicate<String> hasOwnNews,
+      NewsCoverage coverage,
       NewsStoryEntity updated,
       LocalDate today) {
+    String ownHashtag = coverage.locality().hashtag();
     boolean oneArea = answer.scope() == Scope.ONE_AREA;
-    String hashtag = oneArea ? hashtagOf(answer.area()) : ownHashtag;
+    String hashtag = ownHashtag;
+    String notOurs = null;
+    if (oneArea && answer.area() != null) {
+      NewsCoverage.Place place = coverage.find(answer.area()).orElse(null);
+      hashtag = place == null ? "" : place.hashtag();
+      if (place == null) {
+        notOurs = "Only about " + answer.area();
+      } else if (!place.coveredBy().equals(ownHashtag)) {
+        notOurs =
+            "Only about " + answer.area() + "; the news for " + place.coveredBy() + " covers it";
+      }
+    }
     List<String> failed = new ArrayList<>();
     if (!page.fullText()) {
       failed.add(EXTRACT_ONLY);
     }
 
     String dropReason = dropReason(answer, today);
-    if (dropReason == null && oneArea && !hashtag.equals(ownHashtag)) {
-      if (hashtag.isEmpty() || !isLocality.test(hashtag)) {
-        dropReason = "Only about " + (answer.area() == null ? "one part of it" : answer.area());
-      } else if (hasOwnNews.test(hashtag)) {
-        dropReason = "Only about " + answer.area() + ", which has its own news";
-      }
+    if (dropReason == null) {
+      dropReason = notOurs;
     }
     if (dropReason != null) {
       if (updated == null) {
@@ -130,13 +133,6 @@ final class NewsChecks {
       return "Already over: it ended on " + answer.endsOn();
     }
     return null;
-  }
-
-  /** "HSR Layout" becomes {@code #hsrlayout}; empty when there is no name. */
-  static String hashtagOf(String area) {
-    String letters =
-        area == null ? "" : area.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", "");
-    return letters.isEmpty() ? "" : "#" + letters.substring(0, Math.min(letters.length(), 99));
   }
 
   /** There is proof, and every quote is in the page (punctuation, case and spacing aside). */

@@ -29,6 +29,10 @@ public interface NewsStoryRepository extends JpaRepository<NewsStoryEntity, Long
   boolean existsByLocalityIdAndUrlAndStatusAndChecks(
       Long localityId, String url, NewsStatus status, String checks);
 
+  /** Whether any run or Ops put this page under one of these hashtags; what was dropped is not. */
+  boolean existsByUrlAndHashtagInAndStatusNot(
+      String url, Collection<String> hashtags, NewsStatus status);
+
   @Modifying
   @Query(
       "DELETE FROM NewsStoryEntity s WHERE s.localityId = :localityId AND s.url = :url"
@@ -67,20 +71,18 @@ public interface NewsStoryRepository extends JpaRepository<NewsStoryEntity, Long
   /**
    * The stories a new page may be about: waiting, public or rejected ones that have not expired. A
    * story with an update waiting for review is left out, so the next page is compared with the
-   * update. Also those that another locality's run filed under this one's hashtag.
+   * update.
    */
   @Query(
       "SELECT s FROM NewsStoryEntity s"
-          + " WHERE (s.localityId = :localityId OR s.hashtag = :hashtag) AND s.showUntil >= :today"
+          + " WHERE s.hashtag IN :hashtags AND s.showUntil >= :today"
           + " AND s.status IN (org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.PENDING,"
           + " org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.APPROVED, org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.REJECTED)"
           + " AND "
           + NO_UPDATE_WAITS
           + " ORDER BY s.id")
   List<NewsStoryEntity> findCurrent(
-      @Param("localityId") Long localityId,
-      @Param("hashtag") String hashtag,
-      @Param("today") LocalDate today);
+      @Param("hashtags") Collection<String> hashtags, @Param("today") LocalDate today);
 
   /**
    * Where Ops disagreed with the filter, for any locality, latest first. A rejection counts only
@@ -101,12 +103,12 @@ public interface NewsStoryRepository extends JpaRepository<NewsStoryEntity, Long
    * Public stories that go on after today and were not checked for changes since {@code before}.
    */
   @Query(
-      "SELECT s FROM NewsStoryEntity s WHERE s.localityId = :localityId"
+      "SELECT s FROM NewsStoryEntity s WHERE s.hashtag IN :hashtags"
           + " AND s.status = org.smalltech.hashtaglocal_backend.model.enums.NewsStatus.APPROVED AND s.showUntil > :today"
           + " AND COALESCE(s.followedUpAt, s.createdAt) < :before"
           + " ORDER BY COALESCE(s.followedUpAt, s.createdAt)")
   List<NewsStoryEntity> findDueForFollowUp(
-      @Param("localityId") Long localityId,
+      @Param("hashtags") Collection<String> hashtags,
       @Param("today") LocalDate today,
       @Param("before") Instant before,
       Limit limit);

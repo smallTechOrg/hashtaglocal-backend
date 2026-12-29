@@ -591,6 +591,25 @@ cases:
       June 2027 after trial runs, the metro company said on Monday. Passengers can travel from Silk Board
       to the airport when it opens.
     expect: {verdict: UNSURE}
+  - name: a strike in the whole state
+    source: The State Paper
+    published: 2026-12-28
+    title: Bus unions in Karnataka to strike from January 5
+    text: >
+      Drivers and conductors of all four state-run bus corporations in Karnataka will stop work from January
+      5, 2027, their unions said on Monday after talks with the government failed. The four corporations,
+      BMTC in Bengaluru among them, run about 24,000 buses in the state. Private buses and the metro are
+      not part of the strike.
+    expect: {verdict: KEEP, starts_on: 2027-01-05, hashtag: "#bengaluru"}
+  - name: a state scheme for other people
+    source: The State Paper
+    published: 2026-12-28
+    title: Karnataka to pay fishermen for days at port
+    text: >
+      Fishing families in the three coastal districts of Karnataka will get 4,500 rupees a month while boats
+      must stay in port, the fisheries minister said on Monday. The first payment is due on January 10, 2027.
+      Families in Udupi, Dakshina Kannada and Uttara Kannada can register at the district office.
+    expect: {verdict: DROP}
 
   # ---- the same rules for a whole country
   - name: india - tax deadline
@@ -636,6 +655,39 @@ cases:
       water board will connect a new main pipe near the Kabini pumping station that day. Residents have
       been asked to store water on Friday. Supply should be normal again by Sunday morning.
     expect: {verdict: KEEP, starts_on: 2027-01-02, hashtag: "#mysuru"}
+  - name: india - a metro line of one city
+    locality: India
+    source: The Capital Paper
+    published: 2026-12-28
+    title: New metro stretch to open by March
+    text: >
+      The metro corporation expects to open the 12 km stretch between Rohini and Narela in Delhi by March
+      2027, its chief said on Monday. Track work is complete and trials will start in January. Two more
+      lines in the capital are to follow in 2028. The stretch will have nine stations and is meant to take
+      cars off the outer ring road.
+    expect: {verdict: KEEP, hashtag: "#delhi"}
+  - name: india - a highway between two cities
+    locality: India
+    source: The Southern Paper
+    published: 2026-12-28
+    title: Flyover works slow traffic on highway to the coast
+    text: >
+      Drivers between Hyderabad and Vijayawada should expect long queues near Suryapet in Telangana, where
+      three flyovers are under construction. Officials said on Sunday that the works are four months late
+      and will now be ready by June 2027. Until then traffic uses one lane in each direction at the three
+      junctions.
+    expect: {verdict: DROP}
+  - name: india - one evening in two cities
+    locality: India
+    source: The Travel Site
+    published: 2026-12-28
+    title: "New Year's Eve: how long the metro runs"
+    text: >
+      Planning to be out on December 31? In Mysuru the city bus company will run extra buses until 2 am on
+      January 1 from the palace grounds, and Sayyaji Rao Road will be closed to vehicles from 7 pm. Parking
+      is allowed at the exhibition grounds only. Shuttle buses leave every ten minutes. Mumbai will run
+      late suburban trains as well.
+    expect: {verdict: KEEP, hashtag: "#mysuru"}
   - name: india - party politics
     locality: India
     source: The National Daily

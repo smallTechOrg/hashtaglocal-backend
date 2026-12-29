@@ -30,9 +30,10 @@ public class NewsLocalityEntity {
 
   public static final String STATUS_OK = "ok";
 
-  /** Some searches or pages failed; the next run tries them again. */
+  /** Some searches or pages failed; tomorrow's run tries them again. */
   public static final String STATUS_PARTIAL = "partial";
 
+  /** The search or the AI stopped working; the next call of the same day tries again. */
   public static final String STATUS_ERROR = "error";
 
   /** The locality's own id. */

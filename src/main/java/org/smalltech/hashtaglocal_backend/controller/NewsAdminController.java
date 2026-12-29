@@ -133,11 +133,11 @@ public class NewsAdminController {
   @Operation(
       summary = "Collect a locality's news now",
       description =
-          "Answers when the run is done, which can take many minutes. 409 when one is"
-              + " already in progress.")
-  public ResponseEntity<Map<String, Object>> run(@PathVariable Long id) {
+          "Answers with how it went when the run is done, which can take many minutes. 409 when"
+              + " one is already in progress.")
+  public ResponseEntity<Object> run(@PathVariable Long id) {
     return newsJob.runNow(id)
-        ? ResponseEntity.ok(Map.of("finished", true))
+        ? ResponseEntity.ok(setupService.locality(id))
         : ResponseEntity.status(HttpStatus.CONFLICT)
             .body(Map.of("message", "News is already being collected; try again later"));
   }

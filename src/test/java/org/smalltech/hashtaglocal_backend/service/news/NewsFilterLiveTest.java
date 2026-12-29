@@ -10,9 +10,7 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -24,6 +22,7 @@ import org.smalltech.hashtaglocal_backend.entity.NewsLocalityEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsSourceEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsStoryEntity;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsVerdict;
+import org.smalltech.hashtaglocal_backend.repository.NewsLocalityRepository.Node;
 import org.smalltech.hashtaglocal_backend.service.ai.AiClient;
 import org.smalltech.hashtaglocal_backend.service.ai.AiProviderException;
 import org.smalltech.hashtaglocal_backend.service.ai.OpenAiCompatibleClient;
@@ -46,19 +45,31 @@ class NewsFilterLiveTest {
   private static final Path MIGRATION =
       Path.of("src/main/resources/db/migration/V21__news_localities.sql");
 
-  private static final Locality INDIA = Locality.builder().hashtag("#india").name("India").build();
-  private static final Locality BENGALURU = inside(INDIA, "Bengaluru");
+  private static final Node INDIA = new Node(1L, "#india", "India", null, true);
+  private static final Node BENGALURU = new Node(2L, "#bengaluru", "Bengaluru", 1L, true);
+  private static final Node KORAMANGALA = new Node(3L, "#koramangala", "Koramangala", 2L, true);
 
-  /** Whom the pages are read for; {@code BENGALURU} when a case does not say. */
-  private static final List<Locality> READERS =
-      List.of(INDIA, BENGALURU, inside(BENGALURU, "Koramangala"));
+  /** The app's localities, in which Koramangala has its own news. */
+  private static final List<Node> IN_THE_APP =
+      List.of(
+          INDIA,
+          BENGALURU,
+          KORAMANGALA,
+          new Node(4L, "#mysuru", "Mysuru", 1L, false),
+          new Node(5L, "#delhi", "Delhi", 1L, false));
 
-  /** The app's localities. It has none inside Bengaluru, so stories about those are dropped. */
-  private static final Set<String> IN_THE_APP = Set.of("#india", "#bengaluru", "#mysuru");
-
-  private static Locality inside(Locality parent, String name) {
-    String hashtag = "#" + name.toLowerCase(Locale.ROOT);
-    return Locality.builder().hashtag(hashtag).name(name).parent(parent).build();
+  private static Locality locality(Node node) {
+    return Locality.builder()
+        .id(node.id())
+        .hashtag(node.hashtag())
+        .name(node.name())
+        .parent(
+            IN_THE_APP.stream()
+                .filter(n -> n.id().equals(node.parentId()))
+                .findFirst()
+                .map(NewsFilterLiveTest::locality)
+                .orElse(null))
+        .build();
   }
 
   private record Answer(
@@ -115,14 +126,16 @@ class NewsFilterLiveTest {
     try (ExecutorService pool = Executors.newFixedThreadPool(3)) {
       List<Callable<Answer>> calls = new ArrayList<>();
       for (Map<String, Object> c : (List<Map<String, Object>>) set.get("cases")) {
-        Locality reader =
-            READERS.stream()
-                .filter(l -> l.getName().equals(c.getOrDefault("locality", "Bengaluru")))
+        Node reader =
+            IN_THE_APP.stream()
+                .filter(n -> n.name().equals(c.getOrDefault("locality", "Bengaluru")))
                 .findFirst()
                 .orElseThrow();
         NewsFilter.Context context =
             new NewsFilter.Context(
-                NewsLocalityEntity.builder().locality(reader).build(),
+                new NewsCoverage(
+                    NewsLocalityEntity.builder().id(reader.id()).locality(locality(reader)).build(),
+                    IN_THE_APP),
                 brief,
                 today,
                 reader == BENGALURU ? current : List.of(),
@@ -175,15 +188,7 @@ class NewsFilterLiveTest {
             .findFirst()
             .orElse(null);
     NewsChecks.Result result =
-        NewsChecks.check(
-            ai,
-            page,
-            source,
-            context.locality().hashtag(),
-            IN_THE_APP::contains,
-            tag -> false,
-            updated,
-            context.today());
+        NewsChecks.check(ai, page, source, context.coverage(), updated, context.today());
     return new Answer(c.get("name").toString(), castMap(c.get("expect")), ai, result);
   }
 

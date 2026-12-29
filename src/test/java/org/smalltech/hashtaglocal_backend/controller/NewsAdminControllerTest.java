@@ -153,11 +153,17 @@ class NewsAdminControllerTest {
   @Test
   void aRunInProgressIsAConflict() throws Exception {
     when(newsJob.runNow(7L)).thenReturn(false, true);
+    when(setupService.locality(7L))
+        .thenReturn(
+            new NewsAdminData.Locality(
+                7L, "#hello", "Hello", true, java.time.Instant.EPOCH, "error", "No credit", 0));
     mvc.perform(post("/admin/news/localities/7/run").header("Authorization", "Bearer admin"))
         .andExpect(status().isConflict())
         .andExpect(jsonPath("$.message").isNotEmpty());
     mvc.perform(post("/admin/news/localities/7/run").header("Authorization", "Bearer admin"))
-        .andExpect(status().isOk());
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.last_status").value("error"))
+        .andExpect(jsonPath("$.last_note").value("No credit"));
   }
 
   @Test

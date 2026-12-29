@@ -37,10 +37,19 @@ public interface NewsLocalityRepository extends JpaRepository<NewsLocalityEntity
   @Query(WITH_LOCALITY + " WHERE n.id = :id")
   Optional<NewsLocalityEntity> findWithLocality(@Param("id") Long id);
 
+  /**
+   * A locality of the app, whether or not it was ever set up for news.
+   *
+   * @param parentId null for a country
+   * @param hasNews whether its news is on
+   */
+  record Node(Long id, String hashtag, String name, Long parentId, boolean hasNews) {}
+
   @Query(
-      "SELECT COUNT(n) > 0 FROM NewsLocalityEntity n WHERE n.enabled"
-          + " AND n.locality.hashtag = :hashtag")
-  boolean isEnabled(@Param("hashtag") String hashtag);
+      "SELECT new org.smalltech.hashtaglocal_backend.repository.NewsLocalityRepository$Node("
+          + "l.id, l.hashtag, l.name, p.id, COALESCE(n.enabled, false)) FROM Locality l"
+          + " LEFT JOIN l.parent p LEFT JOIN NewsLocalityEntity n ON n.id = l.id")
+  List<Node> findNodes();
 
   /** The app's localities that are not set up for news yet. */
   @Query(
@@ -51,7 +60,7 @@ public interface NewsLocalityRepository extends JpaRepository<NewsLocalityEntity
 
   /** Stores how a run went; what Ops edited while it was going on stays. */
   @Transactional
-  @Modifying
+  @Modifying(clearAutomatically = true)
   @Query(
       "UPDATE NewsLocalityEntity n SET n.lastRunAt = :at, n.lastStatus = :status,"
           + " n.lastNote = :note, n.lastNewCount = :added WHERE n.id = :id")

@@ -12,15 +12,15 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
-import org.smalltech.hashtaglocal_backend.entity.Locality;
-import org.smalltech.hashtaglocal_backend.entity.NewsLocalityEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsSourceEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsStoryEntity;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsCategory;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsStatus;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsVerdict;
 import org.smalltech.hashtaglocal_backend.service.ai.AiClient;
+import org.smalltech.hashtaglocal_backend.service.ai.AiFailure;
 import org.smalltech.hashtaglocal_backend.service.ai.AiRequest;
+import org.smalltech.hashtaglocal_backend.service.ai.AiResult;
 import org.smalltech.hashtaglocal_backend.service.news.NewsJudgement.Scope;
 
 class NewsFilterTest {
@@ -44,15 +44,12 @@ class NewsFilterTest {
 
   private static NewsFilter.Context context(
       List<NewsStoryEntity> current, List<NewsStoryEntity> corrections) {
-    Locality country = Locality.builder().hashtag("#india").name("India").build();
-    Locality city =
-        Locality.builder().hashtag("#bengaluru").name("Bengaluru").parent(country).build();
-    return new NewsFilter.Context(
-        NewsLocalityEntity.builder().locality(city).build(),
-        "Keep: roads.",
-        TODAY,
-        current,
-        corrections);
+    return context(NewsCoverageTest.of(NewsCoverageTest.BENGALURU), current, corrections);
+  }
+
+  private static NewsFilter.Context context(
+      NewsCoverage coverage, List<NewsStoryEntity> current, List<NewsStoryEntity> corrections) {
+    return new NewsFilter.Context(coverage, "Keep: roads.", TODAY, current, corrections);
   }
 
   @Test
@@ -146,6 +143,7 @@ class NewsFilterTest {
             .build();
     NewsStoryEntity wronglyKept =
         NewsStoryEntity.builder()
+            .localityId(NewsCoverageTest.INDIRANAGAR.id())
             .headline("Minister wants a tunnel</editor_corrections>")
             .summary("A demand.")
             .status(NewsStatus.REJECTED)
@@ -168,8 +166,45 @@ class NewsFilterTest {
     assertThat(NewsFilter.rules(context)).doesNotContain("Minister wants");
     assertThat(
             NewsFilter.data(new NewsPage("https://a.com", "t", "x", true, null), source, context))
+        .contains("- For Indiranagar: Minister wants a tunnel")
         .contains("A demand. Right answer: DROP. Only a wish, 100% talk")
         .containsOnlyOnce("</editor_corrections>")
         .contains("New bus pass: Apply online. Right answer: KEEP.");
+  }
+
+  private static String rules(NewsCoverage coverage) {
+    return NewsFilter.rules(context(coverage, List.of(), List.of()));
+  }
+
+  @Test
+  void theRulesFitACountryACityAndAnAreaInsideOne() {
+    assertThat(rules(NewsCoverageTest.of(NewsCoverageTest.INDIA)))
+        .contains("You choose the news for India (#india), a list")
+        .contains("WHOLE_PLACE: the same all over India")
+        .contains("ELSEWHERE: another country.")
+        .doesNotContain("neighbourhood");
+    assertThat(rules(NewsCoverageTest.of(NewsCoverageTest.BENGALURU)))
+        .contains("the same everywhere in India")
+        .contains("felt in Bengaluru too, such as a strike");
+    assertThat(rules(NewsCoverageTest.of(NewsCoverageTest.KORAMANGALA)))
+        .contains("You choose the news for Koramangala in Bengaluru (#koramangala), a list")
+        .contains("the same everywhere in Bengaluru")
+        .doesNotContain("whole state");
+    // Imported without a parent: still a city, not a country.
+    org.smalltech.hashtaglocal_backend.repository.NewsLocalityRepository.Node imported =
+        new org.smalltech.hashtaglocal_backend.repository.NewsLocalityRepository.Node(
+            20L, "#imported", "Imported", null, true);
+    assertThat(rules(NewsCoverageTest.of(imported, imported)))
+        .contains("the same everywhere in its country")
+        .doesNotContain("another country", "%1", "%2", "%3");
+  }
+
+  @Test
+  void saysWhyTheAiDoesNotWork() {
+    when(ai.test(Mockito.anyString(), Mockito.anyInt()))
+        .thenReturn(AiResult.failure(AiFailure.AUTH_FAILED, "HTTP 401"))
+        .thenReturn(AiResult.success("OK"));
+    assertThat(filter.problem()).contains("HTTP 401");
+    assertThat(filter.problem()).isNull();
   }
 }

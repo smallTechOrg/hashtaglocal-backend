@@ -24,8 +24,8 @@ Once a day, for each locality that is on:
 
 1. **Search.** Run the common searches with the locality's name in them, and get the page text.
    #local does not know or care which provider answered; that is router0's job.
-2. **Skip what was seen.** A page already read for this locality is not read again, unless it was dropped
-   on a short extract and its full text is there now.
+2. **Skip what was seen.** A page that was already read for this locality, or that Ops added, is not read
+   again, unless it was dropped on a short extract and its full text is there now.
 3. **Filter.** One AI call per new page answers fixed questions: what happens, where, who is affected,
    from when until when, and is it one of the stories we already have. Then it decides: `KEEP`, `DROP`
    or `UNSURE`.
@@ -58,27 +58,36 @@ A story is filed under the hashtag it is about, and only that one.
   water, big festivals, government services). What hits several neighbourhoods at once, such as a power
   cut in Fraser Town, Cox Town and Benson Town, counts too: no single hashtag fits, and it would be lost.
 - `#koramangala`: matters mostly to people who live in or go to Koramangala, including any of its blocks.
-- `#india`: matters to the whole country, such as a tax deadline or a national strike. What is the same
-  everywhere in India is not repeated under each city.
+- `#india`: is the same all over the country or in many of its states, such as a tax deadline, a national
+  strike or fog that stops trains across the north. What happens in one city is that city's news, however
+  big it is there. What is the same everywhere in India is not repeated under each city.
 
-What a run finds about one smaller locality inside it ("only Koramangala", or for `#india` "only
-Mysuru") is filed under that one's hashtag:
+**Every locality has exactly one run that covers it:** its own if its news is on, otherwise that of the
+nearest larger locality whose news is on (`NewsCoverage`). That run finds its stories, compares new pages
+with them and looks for changes, also for the ones Ops adds by hand. So when a run finds something about
+one smaller place ("only Koramangala", or for `#india` "only Mysuru"):
 
-- The app has the hashtag: it goes to Ops as a story of that locality.
-- That locality has its own news: dropped here ("which has its own news"), because its own run files it.
-  Otherwise the same story would come up twice.
-- The app does not have the hashtag: dropped, "Only about Koramangala". It keeps `#koramangala` even then,
-  so bringing it back never shows it to the whole city.
+- The app has that locality inside this one, and this run covers it: it goes to Ops under its hashtag.
+- Another run covers it: dropped here ("the news for #mysuru covers it"), or it would come up twice.
+- The app has no such locality inside this one: dropped, "Only about Koramangala", without a hashtag, so
+  Ops cannot show it to the wrong people by one click. The same name elsewhere does not count: a water cut
+  in Bengaluru's Gandhinagar is not news for Gandhinagar in Gujarat.
+
+Names match without regard to spaces, hyphens and accents ("Pimpri Chinchwad", `#pimpri-chinchwad`).
+
+A state has no hashtag of its own today. So what happens in a whole state and is felt in a city, such as a
+bus strike, is news of that city.
 
 `#india` lists the stories of every place, as it already does for issues and events. Each story shows
 its own hashtag.
 
 ## 3. The filter
 
-`NewsFilter` sends the rules and the brief as the system prompt; both are the same for every locality. The page, the current stories
-and Ops' latest corrections, which all hold words from web pages, are data (escaped, inside tags, never
-instructions). The reply is one JSON object. The facts
-come before the verdict, so the verdict is based on them.
+`NewsFilter` sends the rules and the brief as the system prompt. Both are the same for every locality,
+except for what counts as "the whole place": that differs between a country and anything inside one. The
+page, the current stories and Ops' latest corrections, which all hold words from web pages, are data
+(escaped, inside tags, never instructions). The reply is one JSON object. The facts come before the
+verdict, so the verdict is based on them.
 
 `NewsChecks` then applies rules that must not depend on the AI:
 
@@ -93,7 +102,7 @@ come before the verdict, so the verdict is based on them.
 | The wording repeats a whole phrase from the page (12 words, names and dates aside) | `UNSURE` |
 | It is only about one part of the locality, but that part is not named | `UNSURE` |
 | The last day has passed | `DROP` |
-| About another place, or only about a smaller locality that has its own news or no hashtag | `DROP` |
+| About another place, or only about a smaller one that another run covers or that has no hashtag | `DROP` |
 
 A page with news about a current story is never dropped: "the road has reopened" is over, but Ops must
 see it, or the old story stays in the app. It reaches Ops as `UNSURE` with the reason.
@@ -119,8 +128,8 @@ update, because pages are not read in the order they came out:
 per run), so an extension or an early end is noticed.
 
 **It learns from Ops.** The latest corrections (a story rejected with a note, a dropped page brought
-back) go into the next prompts as examples. What Ops decides for one locality teaches the filter for all.
-A rejection without a note teaches nothing: with eight real ones in the prompt, recall on the labelled
+back) go into the next prompts as examples. What Ops decides for one locality teaches the filter for all; the
+prompt says which one it was. A rejection without a note teaches nothing: with eight real ones in the prompt, recall on the labelled
 pages fell from 1.00 to 0.9, because the filter took "duplicate" or "no date" for "unwanted topic". A
 story that was public and is taken down, or is rejected after its last day, teaches nothing either: it may
 have been right. Waiting stories leave the queue by themselves after their last day.
@@ -220,7 +229,7 @@ longest first; when all are done it does nothing. In-process runs are off unless
 developer's machine never spends search credits by itself.
 
 News needs no new key: search and AI both use `ROUTER0_API_KEY`. If that router0 token has a list of
-allowed models, `web-search` must be on it. With no key the job logs that it is off and does nothing.
+allowed models, `web-search` must be on it.
 
 A call starts a locality in its first 10 minutes only, starts no search or page after 25, and reads at
 most 120 pages per locality. The first run of a locality takes about 15 minutes, a daily one about 5, so
@@ -231,8 +240,10 @@ more at the end, and a failed search once more at once. A page that was still no
 the next run reads it if a search finds it again (nearly always: most searches look back a week, only the
 last-day ones do not).
 
-`POST /jobs/news` answers 500 when the search or the AI stops working, so the scheduler's alert goes out;
-Ops → News → Setup shows why. It then leaves the other localities for the next call.
+**When the search or the AI stops working,** the locality's status is `error`, the other localities wait
+for the next call, and `POST /jobs/news` answers 500, so the scheduler's alert goes out; Ops → News → Setup
+shows why. A locality with an `error` is tried again the same day, which also reads the pages that were
+left. Each call first asks the AI for one word: searches cost money, so none is made while the AI is down.
 
 Now and then, compare a run with an ordinary web search for that week's news of the same locality. The filter can only
 judge what a search brings in: the first check found no search for trains, voter lists or health.

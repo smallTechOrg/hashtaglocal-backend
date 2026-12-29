@@ -47,9 +47,7 @@ public class NewsRunService {
   static final int MAX_FOLLOW_UPS = 5;
   private static final Duration FOLLOW_UP_EVERY = Duration.ofDays(3);
   // Cloud Scheduler and Cloud Run stop a job after 30 minutes. No locality is started late in a
-  // run:
-  // its searches would be paid for without time to read what they find, and its next turn is
-  // tomorrow.
+  // run: its searches would be paid for without time to read what they find.
   private static final Duration TIME_LIMIT = Duration.ofMinutes(25);
   private static final Duration START_LIMIT = Duration.ofMinutes(10);
   private static final int MAX_FAILURES_IN_A_ROW = 5;
@@ -122,9 +120,15 @@ public class NewsRunService {
   }
 
   private boolean run(List<NewsLocalityEntity> due) {
-    if (!filter.isConfigured()) {
-      log.warn("[NEWS] Skipped: ROUTER0_API_KEY is not set, so there is no search and no AI");
+    if (due.isEmpty()) {
       return true;
+    }
+    String problem = filter.problem();
+    if (problem != null) {
+      // Found out before any search is paid for: the scheduler calls again and again all morning.
+      String note = "Nothing was searched, because the AI does not work: " + problem;
+      record(due.getFirst(), NewsLocalityEntity.STATUS_ERROR, note, 0);
+      return false;
     }
     Instant start = clock.instant();
     boolean allWorked = true;
@@ -150,7 +154,8 @@ public class NewsRunService {
 
   /** False when the search or the AI stopped working, which hits every other locality too. */
   private boolean run(NewsLocalityEntity locality, Instant deadline) {
-    Found found = findNewPages(locality, deadline);
+    NewsCoverage coverage = importService.coverage(locality);
+    Found found = findNewPages(coverage, deadline);
     List<String> notes = new ArrayList<>();
     if (found.failedSearches() > 0) {
       notes.add(found.failedSearches() + " searches failed: " + found.firstError());
@@ -169,7 +174,7 @@ public class NewsRunService {
       NewsPage page = queue.poll();
       calls++;
       try {
-        NewsStoryEntity story = importService.importPage(locality, page);
+        NewsStoryEntity story = importService.importPage(coverage, page);
         read++;
         unread.remove(page.url());
         failedInARow = 0;
@@ -201,15 +206,16 @@ public class NewsRunService {
       notes.add(unread.size() + " pages could not be read; the next run tries them again");
     }
 
-    boolean nothingWorked = found.allSearchesFailed() || (read == 0 && (gaveUp || left > 0));
+    // An error is tried again the same day: what a last-day search found may be gone tomorrow.
+    boolean stopped = found.allSearchesFailed() || gaveUp || (read == 0 && left > 0);
     String status =
-        nothingWorked
+        stopped
             ? NewsLocalityEntity.STATUS_ERROR
             : notes.isEmpty() ? NewsLocalityEntity.STATUS_OK : NewsLocalityEntity.STATUS_PARTIAL;
     notes.addFirst(
         "%d new pages, %d read, %d for review".formatted(found.pages().size(), read, added));
     record(locality, status, String.join(". ", notes), added);
-    return !nothingWorked && !gaveUp;
+    return !stopped;
   }
 
   private static void pause(Duration time) {
@@ -235,7 +241,8 @@ public class NewsRunService {
     }
   }
 
-  private Found findNewPages(NewsLocalityEntity locality, Instant deadline) {
+  private Found findNewPages(NewsCoverage coverage, Instant deadline) {
+    NewsLocalityEntity locality = coverage.locality();
     List<List<NewsPage>> results = new ArrayList<>();
     int failed = 0;
     String firstError = null;
@@ -258,7 +265,7 @@ public class NewsRunService {
 
     List<NewsStoryEntity> followUps =
         importService.dueForFollowUp(
-            locality, clock.instant().minus(FOLLOW_UP_EVERY), MAX_FOLLOW_UPS);
+            coverage, clock.instant().minus(FOLLOW_UP_EVERY), MAX_FOLLOW_UPS);
     for (NewsStoryEntity story : followUps) {
       try {
         checkTime(deadline);
@@ -277,7 +284,7 @@ public class NewsRunService {
         if (rank < result.size()) {
           NewsPage page = result.get(rank);
           boolean old = page.publishedOn() != null && page.publishedOn().isBefore(oldest);
-          if (!old && !pages.containsKey(page.url()) && importService.isNew(locality, page)) {
+          if (!old && !pages.containsKey(page.url()) && importService.isNew(coverage, page)) {
             pages.put(page.url(), page);
           }
         }
