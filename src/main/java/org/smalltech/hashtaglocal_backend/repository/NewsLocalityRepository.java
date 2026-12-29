@@ -23,16 +23,17 @@ public interface NewsLocalityRepository extends JpaRepository<NewsLocalityEntity
   List<NewsLocalityEntity> findAllByName();
 
   /**
-   * The enabled ones that did not run since {@code before}, or whose last run got nothing done. The
-   * one that waits longest comes first.
+   * The enabled ones that did not run since {@code before}, or whose last run stopped working
+   * before {@code retryBefore}. The one that waits longest comes first.
    */
   @Query(
       WITH_LOCALITY
           + " WHERE n.enabled AND (n.lastRunAt IS NULL OR n.lastRunAt < :before"
-          + " OR n.lastStatus = '"
+          + " OR (n.lastRunAt < :retryBefore AND n.lastStatus = '"
           + NewsLocalityEntity.STATUS_ERROR
-          + "') ORDER BY n.lastRunAt NULLS FIRST, n.id")
-  List<NewsLocalityEntity> findDue(@Param("before") Instant before);
+          + "')) ORDER BY n.lastRunAt NULLS FIRST, n.id")
+  List<NewsLocalityEntity> findDue(
+      @Param("before") Instant before, @Param("retryBefore") Instant retryBefore);
 
   @Query(WITH_LOCALITY + " WHERE n.id = :id")
   Optional<NewsLocalityEntity> findWithLocality(@Param("id") Long id);

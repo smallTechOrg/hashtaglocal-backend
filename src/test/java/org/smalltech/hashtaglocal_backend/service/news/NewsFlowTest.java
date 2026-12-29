@@ -696,6 +696,21 @@ class NewsFlowTest {
   }
 
   @Test
+  void aPageDroppedOnAnExtractIsNotReadAgainOnceOpsAddedIt() {
+    localities.save(locality("Testarea", city.getLocality()));
+    NewsPage extract = new NewsPage("https://a.example/1", "t", "Ring", false, null);
+    when(search.search(any(), any(), any())).thenReturn(List.of(extract));
+    filterSays(
+        "https://a.example/1",
+        answer(NewsVerdict.DROP, Scope.WHOLE_PLACE, null, null, null, false));
+    run();
+    news.add(written("https://a.example/1", "testarea"), 1L);
+    searchFinds("https://a.example/1");
+    run();
+    verify(filter, times(1)).judge(any(), any(), any());
+  }
+
+  @Test
   void anEditOfADroppedStoryIsNotUndoneByTheNextRun() {
     NewsPage extract = new NewsPage("https://a.example/1", "t", "Ring", false, null);
     when(search.search(eq("Testcity roads"), any(), any())).thenReturn(List.of(extract));
@@ -788,7 +803,11 @@ class NewsFlowTest {
     clock.now = clock.now.plus(Duration.ofMinutes(30));
     assertThat(runs.run()).isFalse();
     verify(search).search(eq("Secondcity roads"), any(), any());
-    clock.now = clock.now.plus(Duration.ofMinutes(30));
+    // Trying costs money, so a failed one waits two hours.
+    clock.now = clock.now.plus(Duration.ofMinutes(89));
+    assertThat(runs.run()).isTrue();
+    verify(search, times(2)).search(any(), any(), any());
+    clock.now = clock.now.plus(Duration.ofMinutes(2));
     assertThat(runs.run()).isFalse();
     verify(search, times(2)).search(eq("Testcity roads"), any(), any());
   }
@@ -796,20 +815,20 @@ class NewsFlowTest {
   @Test
   void nothingIsSearchedWhileTheAiIsDown() {
     when(filter.problem()).thenReturn("the key was rejected");
-    for (int call = 0; call < 12; call++) {
-      assertThat(runs.run()).isFalse();
-    }
+    assertThat(runs.run()).isFalse();
+    verify(filter, times(3)).problem();
     verify(search, never()).search(any(), any(), any());
     city = reload(city);
     assertThat(city.getLastStatus()).isEqualTo("error");
     assertThat(city.getLastNote()).contains("Nothing was searched").contains("key was rejected");
 
-    when(filter.problem()).thenReturn(null);
+    clock.now = clock.now.plus(Duration.ofMinutes(121));
+    when(filter.problem()).thenReturn("busy").thenReturn(null);
     assertThat(runs.run()).isTrue();
     assertThat(reload(city).getLastStatus()).isEqualTo("ok");
     // Nothing is due any more, so the AI is not even asked.
     assertThat(runs.run()).isTrue();
-    verify(filter, times(13)).problem();
+    verify(filter, times(5)).problem();
   }
 
   @Test
@@ -824,7 +843,7 @@ class NewsFlowTest {
     verify(search, never()).search(eq("Secondcity roads"), any(), any());
     assertThat(reload(city).getLastNote()).contains("2 new pages, 1 read").contains("Stopped");
 
-    clock.now = clock.now.plus(Duration.ofMinutes(30));
+    clock.now = clock.now.plus(Duration.ofMinutes(121));
     assertThat(runs.run()).isTrue();
     assertThat(waiting()).containsExactlyInAnyOrder("A", "B");
   }

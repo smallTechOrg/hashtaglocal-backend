@@ -44,6 +44,11 @@ class NewsMigrationTest {
             + " summary, show_until, status) SELECT c.id, s.id, 'https://a.example/1',"
             + " '#koramangala', 'WATER', 'H', 'S', '2027-01-01', 'PENDING'"
             + " FROM news_channels c, news_sources s LIMIT 1");
+    jdbc.execute(
+        "INSERT INTO news_stories (channel_id, source_id, url, hashtag, category, headline,"
+            + " summary, show_until, status) SELECT channel_id, source_id, 'https://a.example/2',"
+            + " '#gandhinagar', category, headline, summary, show_until, 'DROPPED'"
+            + " FROM news_stories");
     jdbc.execute("UPDATE news_channels SET brief = 'Edited by Ops'");
     migrate("V21__news_localities.sql");
 
@@ -51,8 +56,10 @@ class NewsMigrationTest {
     assertThat(migrated).isNotEmpty().isEqualTo(jdbc.queryForList(COLUMNS, String.class, tests));
     assertThat(jdbc.queryForList("SELECT locality_id FROM news_localities", Long.class))
         .containsExactly(42L);
-    assertThat(jdbc.queryForList("SELECT locality_id FROM news_stories", Long.class))
+    assertThat(jdbc.queryForList("SELECT DISTINCT locality_id FROM news_stories", Long.class))
         .containsExactly(42L);
+    assertThat(jdbc.queryForList("SELECT hashtag FROM news_stories ORDER BY url", String.class))
+        .containsExactly("#koramangala", "");
     assertThat(jdbc.queryForList("SELECT query FROM news_searches", String.class))
         .hasSize(17)
         .allMatch(query -> query.startsWith(NewsSearchEntity.LOCALITY + " "));

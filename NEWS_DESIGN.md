@@ -75,6 +75,9 @@ one smaller place ("only Koramangala", or for `#india` "only Mysuru"):
 
 Names match without regard to spaces, hyphens and accents ("Pimpri Chinchwad", `#pimpri-chinchwad`).
 
+When no locality around it has its news on, nobody looks after a story that Ops adds: it stays until its
+last day. With `#india` on, every locality that has a parent is covered.
+
 A state has no hashtag of its own today. So what happens in a whole state and is felt in a city, such as a
 bus strike, is news of that city.
 
@@ -242,8 +245,8 @@ last-day ones do not).
 
 **When the search or the AI stops working,** the locality's status is `error`, the other localities wait
 for the next call, and `POST /jobs/news` answers 500, so the scheduler's alert goes out; Ops → News → Setup
-shows why. A locality with an `error` is tried again the same day, which also reads the pages that were
-left. Each call first asks the AI for one word: searches cost money, so none is made while the AI is down.
+shows why. A locality with an `error` is tried again two hours later, which also reads the pages that were
+left. Searches cost money, so each call first asks the AI for one word, and makes none while it is down.
 
 Now and then, compare a run with an ordinary web search for that week's news of the same locality. The filter can only
 judge what a search brings in: the first check found no search for trains, voter lists or health.

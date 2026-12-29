@@ -27,6 +27,8 @@ FROM news_channels c
 JOIN localities l ON l.hashtag = c.hashtag
 WHERE c.id = s.channel_id;
 ALTER TABLE news_stories ALTER COLUMN locality_id SET NOT NULL;
+-- A page dropped as "Only about Gandhinagar" had a guessed hashtag, which another city may have.
+UPDATE news_stories SET hashtag = '' WHERE status = 'DROPPED' AND hashtag <> '#bengaluru';
 ALTER TABLE news_stories DROP COLUMN channel_id;
 ALTER TABLE news_stories ADD CONSTRAINT news_stories_locality_url_key UNIQUE (locality_id, url);
 

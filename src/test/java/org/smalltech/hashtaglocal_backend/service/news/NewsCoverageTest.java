@@ -81,6 +81,18 @@ class NewsCoverageTest {
       assertThat(india.find(name).orElseThrow().hashtag()).isEqualTo("#pimpri-chinchwad");
     }
     assertThat(india.find("Amaravati")).isEqualTo(india.find("Amar\u0101vati")).isPresent();
+
+    // With both spellings in the app, each finds its own.
+    NewsCoverage both = of(INDIA, AMARAVATI, new Node(11L, "#amaravati", "Amaravati", 1L, false));
+    assertThat(both.find("Amaravati").orElseThrow().hashtag()).isEqualTo("#amaravati");
+    assertThat(both.find("Amar\u0101vati").orElseThrow().hashtag()).isEqualTo("#amar\u0101vati");
+  }
+
+  @Test
+  void aWrongParentDoesNotHangTheRun() {
+    Node one = new Node(12L, "#one", "One", 13L, false);
+    Node two = new Node(13L, "#two", "Two", 12L, false);
+    assertThat(of(INDIA, one, two).hashtags()).doesNotContain("#one", "#two");
   }
 
   @Test

@@ -91,14 +91,15 @@ class NewsImportService {
    * dropped on a short extract and now has its full text.
    */
   boolean isNew(NewsCoverage coverage, NewsPage page) {
-    Long localityId = coverage.locality().getId();
-    if (stories.existsByLocalityIdAndUrl(localityId, page.url())) {
-      return page.fullText()
-          && stories.existsByLocalityIdAndUrlAndStatusAndChecks(
-              localityId, page.url(), NewsStatus.DROPPED, NewsChecks.EXTRACT_ONLY);
+    if (stories.existsByUrlAndHashtagInAndStatusNot(
+        page.url(), coverage.hashtags(), NewsStatus.DROPPED)) {
+      return false;
     }
-    return !stories.existsByUrlAndHashtagInAndStatusNot(
-        page.url(), coverage.hashtags(), NewsStatus.DROPPED);
+    Long localityId = coverage.locality().getId();
+    return !stories.existsByLocalityIdAndUrl(localityId, page.url())
+        || (page.fullText()
+            && stories.existsByLocalityIdAndUrlAndStatusAndChecks(
+                localityId, page.url(), NewsStatus.DROPPED, NewsChecks.EXTRACT_ONLY));
   }
 
   /**

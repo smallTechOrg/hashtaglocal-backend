@@ -7,6 +7,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.smalltech.hashtaglocal_backend.entity.NewsLocalityEntity;
 import org.smalltech.hashtaglocal_backend.repository.NewsLocalityRepository.Node;
@@ -21,6 +22,9 @@ final class NewsCoverage {
   /** A locality inside the one that is read, and the hashtag of the run that covers it. */
   record Place(String hashtag, String coveredBy) {}
 
+  /** More than a country, its states, cities and areas need; a wrong parent must not loop. */
+  private static final int MAX_LEVELS = 10;
+
   private final NewsLocalityEntity locality;
   private final Map<Long, Node> all;
   private final Map<Node, Node> inside = new HashMap<>();
@@ -34,7 +38,8 @@ final class NewsCoverage {
     this.all = all.stream().collect(Collectors.toMap(Node::id, node -> node));
     for (Node node : all) {
       Node coveredBy = null;
-      for (Node at = node; at != null; at = this.all.get(at.parentId())) {
+      Node at = node;
+      for (int level = 0; at != null && level < MAX_LEVELS; level++) {
         boolean isRead = at.id().equals(locality.getId());
         if (coveredBy == null && (at.hasNews() || isRead)) {
           coveredBy = at;
@@ -43,6 +48,7 @@ final class NewsCoverage {
           inside.put(node, coveredBy);
           break;
         }
+        at = this.all.get(at.parentId());
       }
     }
   }
@@ -64,12 +70,19 @@ final class NewsCoverage {
    * count: Gandhinagar in Bengaluru is not the city of Gandhinagar.
    */
   Optional<Place> find(String name) {
-    String key = key(name);
-    List<Node> byHashtag =
-        inside.keySet().stream().filter(n -> key(n.hashtag()).equals(key)).toList();
-    List<Node> byName = inside.keySet().stream().filter(n -> key(n.name()).equals(key)).toList();
-    List<Node> found = byHashtag.isEmpty() ? byName : byHashtag;
-    return !key.isEmpty() && found.size() == 1
+    if (name == null || key(name).isEmpty()) {
+      return Optional.empty();
+    }
+    // The app has both #amaravati and #amarāvati, so the exact hashtag goes first.
+    return named(n -> letters(n.hashtag()).equals(letters(name)))
+        .or(() -> named(n -> key(n.hashtag()).equals(key(name))))
+        .or(() -> named(n -> key(n.name()).equals(key(name))));
+  }
+
+  /** The only one inside that fits; with several, nobody knows which is meant. */
+  private Optional<Place> named(Predicate<Node> fits) {
+    List<Node> found = inside.keySet().stream().filter(fits).toList();
+    return found.size() == 1
         ? Optional.of(new Place(found.getFirst().hashtag(), inside.get(found.getFirst()).hashtag()))
         : Optional.empty();
   }
@@ -85,12 +98,13 @@ final class NewsCoverage {
     return node == null ? "another locality" : node.name();
   }
 
-  /**
-   * "Pimpri-Chinchwad" and "#pimprichinchwad" are the same, and so are "Amarāvati" and "Amaravati".
-   */
+  /** "Pimpri-Chinchwad" and "#pimprichinchwad" are the same. */
+  private static String letters(String name) {
+    return name.replaceAll("[^\\p{L}\\p{N}]", "").toLowerCase(Locale.ROOT);
+  }
+
+  /** And so are "Amarāvati" and "Amaravati". */
   private static String key(String name) {
-    return Normalizer.normalize(name == null ? "" : name, Normalizer.Form.NFD)
-        .replaceAll("[^\\p{L}\\p{N}]", "")
-        .toLowerCase(Locale.ROOT);
+    return letters(Normalizer.normalize(name, Normalizer.Form.NFD));
   }
 }

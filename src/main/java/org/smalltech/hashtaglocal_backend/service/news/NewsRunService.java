@@ -51,6 +51,9 @@ public class NewsRunService {
   private static final Duration TIME_LIMIT = Duration.ofMinutes(25);
   private static final Duration START_LIMIT = Duration.ofMinutes(10);
   private static final int MAX_FAILURES_IN_A_ROW = 5;
+  // Each try pays for all searches again, so three a morning are enough.
+  private static final Duration TRY_AGAIN_AFTER = Duration.ofHours(2);
+  private static final int AI_TRIES = 3;
   // After a rate limit or a short outage; longer after each failure, about three minutes in all.
   private static final Duration RETRY_WAIT = Duration.ofSeconds(20);
 
@@ -104,7 +107,7 @@ public class NewsRunService {
    */
   public boolean run() {
     Instant today = LocalDate.now(clock).atStartOfDay(clock.getZone()).toInstant();
-    return run(localities.findDue(today));
+    return run(localities.findDue(today, clock.instant().minus(TRY_AGAIN_AFTER)));
   }
 
   /** Runs one locality now, also when it ran today or is turned off. */
@@ -123,7 +126,7 @@ public class NewsRunService {
     if (due.isEmpty()) {
       return true;
     }
-    String problem = filter.problem();
+    String problem = aiProblem();
     if (problem != null) {
       // Found out before any search is paid for: the scheduler calls again and again all morning.
       String note = "Nothing was searched, because the AI does not work: " + problem;
@@ -150,6 +153,16 @@ public class NewsRunService {
       }
     }
     return allWorked;
+  }
+
+  /** Why the AI does not work, or null. A short outage or a rate limit gets time to pass. */
+  private String aiProblem() {
+    String problem = filter.problem();
+    for (int tries = 1; problem != null && tries < AI_TRIES; tries++) {
+      pause(retryWait.multipliedBy(tries));
+      problem = filter.problem();
+    }
+    return problem;
   }
 
   /** False when the search or the AI stopped working, which hits every other locality too. */
