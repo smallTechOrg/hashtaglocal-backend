@@ -12,6 +12,7 @@ public interface IssueImportJobRepository extends JpaRepository<IssueImportJob, 
   /** Find all import jobs for a platform, newest first. */
   List<IssueImportJob> findBySourceOrderByStartedAtDesc(IssueImportSource source);
 
-  /** Whether an import for this platform is already running. */
-  boolean existsBySourceAndStatus(IssueImportSource source, IssueImportJob.JobStatus status);
+  /** The jobs of a platform with this status (RUNNING: the import in progress, if any). */
+  List<IssueImportJob> findBySourceAndStatus(
+      IssueImportSource source, IssueImportJob.JobStatus status);
 }

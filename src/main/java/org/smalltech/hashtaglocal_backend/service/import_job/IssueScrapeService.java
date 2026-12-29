@@ -126,9 +126,12 @@ public class IssueScrapeService {
       }
       String trackingId = Long.toString(number);
       try {
-        JsonNode output =
-            scraper0Client.lookup(
-                BBMP_SITE, BBMP_ACTION, Map.of("tracking_id", trackingId), null, LOOKUP_TIMEOUT_S);
+        JsonNode output = lookupWithOneRetry(trackingId);
+        if (output == null) {
+          // Slow twice: counted as not found, so one stuck number doesn't end the run.
+          missingInARow++;
+          continue;
+        }
         items.add(item(trackingId, output));
         missingInARow = 0;
       } catch (Scraper0Exception e) {
@@ -165,6 +168,35 @@ public class IssueScrapeService {
     DataDump dump = dataDumpService.saveScrapedDump(source, toBytes(file), items.size());
     log.info("[IMPORT] BBMP scraped: {} complaints in dump {}", items.size(), dump.getId());
     return dump;
+  }
+
+  /**
+   * Looks up one complaint. When scraper0 answers late (still running, or timed out) the lookup is
+   * tried once more.
+   *
+   * @return the complaint, or null when both tries were late
+   */
+  private JsonNode lookupWithOneRetry(String trackingId) {
+    for (int attempt = 1; ; attempt++) {
+      try {
+        return scraper0Client.lookup(
+            BBMP_SITE, BBMP_ACTION, Map.of("tracking_id", trackingId), null, LOOKUP_TIMEOUT_S);
+      } catch (Scraper0Exception e) {
+        if (!isLate(e)) {
+          throw e;
+        }
+        log.warn("[IMPORT] BBMP lookup {} late (try {}): {}", trackingId, attempt, e.describe());
+        if (attempt == 2) {
+          return null;
+        }
+      }
+    }
+  }
+
+  /** scraper0 did not finish the lookup in time: still running, or no answer. */
+  static boolean isLate(Scraper0Exception e) {
+    return Scraper0Exception.RUNNING.equals(e.getCode())
+        || Scraper0Exception.TIMEOUT.equals(e.getCode());
   }
 
   /** The number after the highest one in the newest BBMP dumps, else the configured start. */

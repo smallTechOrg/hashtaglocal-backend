@@ -1,5 +1,6 @@
 package org.smalltech.hashtaglocal_backend.service.import_job;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,6 +27,12 @@ import org.springframework.web.server.ResponseStatusException;
 @Slf4j
 public class IssueImportService {
 
+  /**
+   * A running import saves its job after every record. When none of a platform's RUNNING jobs has
+   * saved for this long, the import has stopped (for example the backend restarted mid-import).
+   */
+  static final Duration STUCK_AFTER = Duration.ofMinutes(30);
+
   private final IssueImportJobRepository jobRepository;
   private final DataDumpRepository dataDumpRepository;
   private final IssueSourceMappers mappers;
@@ -47,14 +54,14 @@ public class IssueImportService {
 
   /**
    * @throws IllegalArgumentException for a platform that cannot be imported (400)
-   * @throws IllegalStateException when an import for the platform is already running (409)
+   * @throws IllegalStateException when an import for the platform is already running (409). An
+   *     import that has stopped saving progress (see {@link #STUCK_AFTER}) is not running: its jobs
+   *     are marked FAILED and their files are imported again by this call.
    * @throws ResponseStatusException 404 when the platform has no new files
    */
   public ImportStartedResponseDTO startImport(IssueImportSource source) {
     int mapperVersion = mappers.forSource(source).version();
-    if (jobRepository.existsBySourceAndStatus(source, IssueImportJob.JobStatus.RUNNING)) {
-      throw new IllegalStateException("an import for " + source + " is already running");
-    }
+    failStuckImport(source);
     List<DataDump> files =
         dataDumpRepository.findBySourceAndStatusAndIsActiveTrueOrderByCreatedAtAsc(
             source, DataDump.Status.UPLOADED);
@@ -87,6 +94,37 @@ public class IssueImportService {
         .jobIds(jobIds)
         .status(IssueImportJob.JobStatus.RUNNING)
         .build();
+  }
+
+  /**
+   * Refuses while an import for the platform is alive; marks the jobs of a stopped one FAILED. A
+   * stopped job's file was never marked IMPORTED or IMPORT_FAILED, so it is still UPLOADED and this
+   * import picks it up again (records already imported are updated, not duplicated).
+   */
+  private void failStuckImport(IssueImportSource source) {
+    List<IssueImportJob> running =
+        jobRepository.findBySourceAndStatus(source, IssueImportJob.JobStatus.RUNNING);
+    if (running.isEmpty()) {
+      return;
+    }
+    LocalDateTime now = LocalDateTime.now();
+    LocalDateTime aliveSince = now.minus(STUCK_AFTER);
+    boolean alive =
+        running.stream()
+            .anyMatch(j -> j.getUpdatedAt() != null && j.getUpdatedAt().isAfter(aliveSince));
+    if (alive) {
+      throw new IllegalStateException("an import for " + source + " is already running");
+    }
+    for (IssueImportJob job : running) {
+      job.setStatus(IssueImportJob.JobStatus.FAILED);
+      job.setCompletedAt(now);
+      jobRepository.save(job);
+    }
+    log.warn(
+        "[IMPORT] {} import had stopped (no progress for {} min): jobs {} marked FAILED",
+        source,
+        STUCK_AFTER.toMinutes(),
+        running.stream().map(IssueImportJob::getId).toList());
   }
 
   private void runSafely(Long jobId) {

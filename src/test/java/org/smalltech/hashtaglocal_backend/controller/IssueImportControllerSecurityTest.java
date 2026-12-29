@@ -15,9 +15,12 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.smalltech.hashtaglocal_backend.config.SecurityConfig;
+import org.smalltech.hashtaglocal_backend.dto.DataDumpDTO;
 import org.smalltech.hashtaglocal_backend.dto.DumpUploadUrlResponseDTO;
 import org.smalltech.hashtaglocal_backend.dto.ImportStartedResponseDTO;
+import org.smalltech.hashtaglocal_backend.entity.DataDump;
 import org.smalltech.hashtaglocal_backend.entity.IssueImportJob;
+import org.smalltech.hashtaglocal_backend.entity.IssueImportStatus;
 import org.smalltech.hashtaglocal_backend.entity.UserAuthSessionEntity;
 import org.smalltech.hashtaglocal_backend.entity.UserEntity;
 import org.smalltech.hashtaglocal_backend.model.IssueImportSource;
@@ -110,6 +113,91 @@ class IssueImportControllerSecurityTest {
         .andExpect(status().isAccepted())
         .andExpect(jsonPath("$.job_ids[0]").value(11))
         .andExpect(jsonPath("$.status").value("RUNNING"));
+  }
+
+  @Test
+  void adminsSeeAJobsStatusAndCounts() throws Exception {
+    when(jobRepository.findById(11L))
+        .thenReturn(
+            Optional.of(
+                IssueImportJob.builder()
+                    .id(11L)
+                    .source(IssueImportSource.TYG)
+                    .status(IssueImportJob.JobStatus.COMPLETED)
+                    .totalCount(5)
+                    .successCount(2)
+                    .updatedCount(1)
+                    .skippedCount(1)
+                    .failureCount(1)
+                    .build()));
+
+    mvc.perform(get("/admin/issues/import/11").header("Authorization", "Bearer admin-token"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("COMPLETED"))
+        .andExpect(jsonPath("$.total_count").value(5))
+        .andExpect(jsonPath("$.success_count").value(2))
+        .andExpect(jsonPath("$.updated_count").value(1))
+        .andExpect(jsonPath("$.skipped_count").value(1))
+        .andExpect(jsonPath("$.failure_count").value(1));
+  }
+
+  @Test
+  void anUnknownJobIsNotFound() throws Exception {
+    when(jobRepository.findById(404L)).thenReturn(Optional.empty());
+
+    mvc.perform(get("/admin/issues/import/404").header("Authorization", "Bearer admin-token"))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  void adminsSeeWhatHappenedToEachRecord() throws Exception {
+    when(statusRepository.findByJobId(11L))
+        .thenReturn(
+            List.of(
+                IssueImportStatus.builder()
+                    .sourceIssueId("TYG-1")
+                    .importStatus(IssueImportStatus.ImportStatus.SUCCESS)
+                    .build(),
+                IssueImportStatus.builder()
+                    .sourceIssueId("TYG-2")
+                    .importStatus(IssueImportStatus.ImportStatus.UPDATED)
+                    .build()));
+
+    mvc.perform(get("/admin/issues/import/11/status").header("Authorization", "Bearer admin-token"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].source_issue_id").value("TYG-1"))
+        .andExpect(jsonPath("$[0].import_status").value("SUCCESS"))
+        .andExpect(jsonPath("$[1].import_status").value("UPDATED"));
+  }
+
+  @Test
+  void onlyAdminsMarkAnUploadAsDoneOrSeeJobs() throws Exception {
+    mvc.perform(
+            post("/admin/issues/import/dumps/9/uploaded")
+                .header("Authorization", "Bearer user-token"))
+        .andExpect(status().isForbidden());
+    mvc.perform(get("/admin/issues/import/11").header("Authorization", "Bearer user-token"))
+        .andExpect(status().isForbidden());
+    mvc.perform(get("/admin/issues/import/11/status").header("Authorization", "Bearer user-token"))
+        .andExpect(status().isForbidden());
+    verify(dataDumpService, never()).markUploaded(any());
+  }
+
+  @Test
+  void adminsMarkAnUploadAsDoneAndSeeThePlatformsDumps() throws Exception {
+    DataDumpDTO dump = DataDumpDTO.builder().dumpId(9L).status(DataDump.Status.UPLOADED).build();
+    when(dataDumpService.markUploaded(9L)).thenReturn(dump);
+    when(dataDumpService.listDumps(IssueImportSource.BBMP)).thenReturn(List.of(dump));
+
+    mvc.perform(
+            post("/admin/issues/import/dumps/9/uploaded")
+                .header("Authorization", "Bearer admin-token"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.status").value("UPLOADED"));
+    mvc.perform(
+            get("/admin/issues/import/dumps/BBMP").header("Authorization", "Bearer admin-token"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].dump_id").value(9));
   }
 
   private void session(String token, Long userId, UserRole role) {

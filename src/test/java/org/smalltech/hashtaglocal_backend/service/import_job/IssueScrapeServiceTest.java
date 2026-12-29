@@ -216,8 +216,7 @@ class IssueScrapeServiceTest {
   void aScraper0FailureStopsTheRunAndKeepsWhatWasFound() throws Exception {
     when(dumpRepository.findBySourceOrderByCreatedAtDesc(any())).thenReturn(List.of());
     lookup("100", found("OPEN", null));
-    lookupFails(
-        "101", new Scraper0Exception(0, Scraper0Exception.TIMEOUT, "scraper0 did not answer"));
+    lookupFails("101", new Scraper0Exception(0, Scraper0Exception.UNREACHABLE, "scraper0 is down"));
     when(dumps.saveScrapedDump(any(), any(), anyInt()))
         .thenReturn(DataDump.builder().id(1L).build());
 
@@ -225,6 +224,46 @@ class IssueScrapeServiceTest {
 
     assertEquals(1, savedItems().size());
     verify(scraper0, times(2)).lookup(any(), any(), anyMap(), any(), anyInt());
+  }
+
+  @Test
+  void aLateLookupIsTriedOnceMore() throws Exception {
+    when(dumpRepository.findBySourceOrderByCreatedAtDesc(any())).thenReturn(List.of());
+    when(scraper0.lookup(any(), any(), eq(Map.of("tracking_id", "100")), any(), anyInt()))
+        .thenThrow(new Scraper0Exception(202, Scraper0Exception.RUNNING, "still running"))
+        .thenReturn(found("OPEN", null));
+    lookupFails("101", notFound());
+    when(dumps.saveScrapedDump(any(), any(), anyInt()))
+        .thenReturn(DataDump.builder().id(1L).build());
+
+    service(100L, 50, 1).scrape(IssueImportSource.BBMP);
+
+    assertEquals("100", savedItems().get(0).get("tracking_id").asText());
+    verify(scraper0, times(2))
+        .lookup(any(), any(), eq(Map.of("tracking_id", "100")), any(), anyInt());
+  }
+
+  @Test
+  void aNumberLateTwiceCountsAsNotFoundAndTheRunGoesOn() throws Exception {
+    when(dumpRepository.findBySourceOrderByCreatedAtDesc(any())).thenReturn(List.of());
+    lookupFails("100", new Scraper0Exception(0, Scraper0Exception.TIMEOUT, "no answer"));
+    lookup("101", found("CLOSED", null));
+    lookupFails("102", new Scraper0Exception(202, Scraper0Exception.RUNNING, "still running"));
+    lookupFails("103", notFound());
+    when(dumps.saveScrapedDump(any(), any(), anyInt()))
+        .thenReturn(DataDump.builder().id(1L).build());
+
+    service(100L, 50, 2).scrape(IssueImportSource.BBMP);
+
+    JsonNode items = savedItems();
+    assertEquals(1, items.size());
+    assertEquals("101", items.get(0).get("tracking_id").asText());
+    // 100 and 102 tried twice each; 102 (late) and 103 (not found) make 2 in a row, so it stops.
+    verify(scraper0, times(2))
+        .lookup(any(), any(), eq(Map.of("tracking_id", "100")), any(), anyInt());
+    verify(scraper0, times(2))
+        .lookup(any(), any(), eq(Map.of("tracking_id", "102")), any(), anyInt());
+    verify(scraper0, times(6)).lookup(any(), any(), anyMap(), any(), anyInt());
   }
 
   @Test

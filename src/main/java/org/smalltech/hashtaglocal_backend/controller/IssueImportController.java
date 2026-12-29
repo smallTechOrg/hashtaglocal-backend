@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /** Issue importer, admin only (tech design, API design Parts 1 and 3). */
 @RestController
@@ -70,7 +71,8 @@ public class IssueImportController {
   public IssueImportJob getJob(@PathVariable Long jobId) {
     return jobRepository
         .findById(jobId)
-        .orElseThrow(() -> new RuntimeException("Job not found: " + jobId));
+        .orElseThrow(
+            () -> new ResponseStatusException(HttpStatus.NOT_FOUND, "job not found: " + jobId));
   }
 
   /** Part 3: see what happened to each issue. */

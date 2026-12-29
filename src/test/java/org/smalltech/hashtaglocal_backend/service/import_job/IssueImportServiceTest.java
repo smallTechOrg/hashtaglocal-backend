@@ -1,6 +1,7 @@
 package org.smalltech.hashtaglocal_backend.service.import_job;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
@@ -98,13 +99,53 @@ class IssueImportServiceTest {
     verify(jobs, never()).save(any());
   }
 
+  private static IssueImportJob runningJob(long id, java.time.LocalDateTime lastSaved) {
+    return IssueImportJob.builder()
+        .id(id)
+        .source(IssueImportSource.TYG)
+        .status(IssueImportJob.JobStatus.RUNNING)
+        .dataDumpIds(List.of(id))
+        .updatedAt(lastSaved)
+        .build();
+  }
+
   @Test
   void aRunningImportForThePlatformIsAConflict() {
-    when(jobs.existsBySourceAndStatus(IssueImportSource.TYG, IssueImportJob.JobStatus.RUNNING))
-        .thenReturn(true);
+    when(jobs.findBySourceAndStatus(IssueImportSource.TYG, IssueImportJob.JobStatus.RUNNING))
+        .thenReturn(List.of(runningJob(5L, java.time.LocalDateTime.now().minusMinutes(1))));
 
     assertThrows(IllegalStateException.class, () -> service.startImport(IssueImportSource.TYG));
     verify(jobs, never()).save(any());
+  }
+
+  @Test
+  void anImportStillWorkingThroughEarlierFilesIsAConflict() {
+    // One click, two files: the first job is saving progress, the second waits its turn.
+    java.time.LocalDateTime now = java.time.LocalDateTime.now();
+    when(jobs.findBySourceAndStatus(IssueImportSource.TYG, IssueImportJob.JobStatus.RUNNING))
+        .thenReturn(
+            List.of(runningJob(5L, now.minusSeconds(5)), runningJob(6L, now.minusHours(2))));
+
+    assertThrows(IllegalStateException.class, () -> service.startImport(IssueImportSource.TYG));
+    verify(jobs, never()).save(any());
+  }
+
+  @Test
+  void aStoppedImportIsMarkedFailedAndItsFileImportedAgain() {
+    IssueImportJob stuck = runningJob(5L, java.time.LocalDateTime.now().minusMinutes(31));
+    when(jobs.findBySourceAndStatus(IssueImportSource.TYG, IssueImportJob.JobStatus.RUNNING))
+        .thenReturn(List.of(stuck));
+    // The stopped job's file was never marked done, so it is still a new file.
+    when(dumps.findBySourceAndStatusAndIsActiveTrueOrderByCreatedAtAsc(
+            IssueImportSource.TYG, DataDump.Status.UPLOADED))
+        .thenReturn(List.of(file(5L)));
+
+    ImportStartedResponseDTO response = service.startImport(IssueImportSource.TYG);
+
+    assertEquals(IssueImportJob.JobStatus.FAILED, stuck.getStatus());
+    assertNotNull(stuck.getCompletedAt());
+    assertEquals(1, response.getJobIds().size(), "a new job imports the file again");
+    verify(runner).run(response.getJobIds().get(0));
   }
 
   @Test

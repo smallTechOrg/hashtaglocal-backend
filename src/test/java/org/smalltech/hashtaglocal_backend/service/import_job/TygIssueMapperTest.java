@@ -59,6 +59,50 @@ class TygIssueMapperTest {
     assertEquals(IssueTypeModel.OTHER, TygIssueMapper.type(List.of("Other")));
   }
 
+  @org.junit.jupiter.params.ParameterizedTest(name = "{0} -> {1}")
+  @org.junit.jupiter.params.provider.CsvSource({
+    "Open dumping, WASTE",
+    "Plastic waste, WASTE",
+    "Overflowing bin, WASTE",
+    "Construction debris, WASTE",
+    "Food or market waste, WASTE",
+    "Garden or tree waste, WASTE",
+    "Bulky waste, WASTE",
+    "Dumping on an empty plot, WASTE",
+    "Garbage not collected from door, WASTE",
+    "Burnt waste, POLLUTION",
+    "Blocked drain, HYGIENE",
+    "Sewage or stagnant water, HYGIENE",
+    "Dead animal, HYGIENE",
+    "Hazardous or medical waste, HYGIENE",
+    "Other, OTHER"
+  })
+  void everyValueInTheDocsTypeTableMaps(String wasteType, IssueTypeModel expected) {
+    assertEquals(expected, TygIssueMapper.type(List.of(wasteType)));
+  }
+
+  @Test
+  void aDateThatIsNotADateCannotBeMapped() throws Exception {
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            mapper.map(
+                read(
+                    "{\"report_id\": \"TYG-2\", \"status\": \"waiting\","
+                        + " \"date_reported\": \"12/04/2026\"}")));
+  }
+
+  @Test
+  void aLocationThatIsNotANumberCannotBeMapped() throws Exception {
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            mapper.map(
+                read(
+                    "{\"report_id\": \"TYG-3\", \"status\": \"waiting\", \"latitude\": \"north\","
+                        + " \"longitude\": 77.5}")));
+  }
+
   @Test
   void typeIsTheFirstKnownValueAndUnknownValuesAreIgnored() {
     assertEquals(

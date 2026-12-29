@@ -1,0 +1,760 @@
+[
+ {
+  "id": "21335000",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T04:57:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335001",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T04:57:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335002",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "OPEN",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:01:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335003",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "OPEN",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:08:00",
+  "photoUrl": "https://example.invalid/bbmp-photo.jpg",
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335004",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "OPEN",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:12:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335005",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:15:00",
+  "photoUrl": "https://example.invalid/bbmp-photo.jpg",
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335006",
+  "outcome": "MAPPED",
+  "type": "OTHER",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:17:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335007",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:23:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335008",
+  "outcome": "MAPPED",
+  "type": "OTHER",
+  "status": "OPEN",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:25:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335009",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:27:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335010",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "OPEN",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:27:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335011",
+  "outcome": "MAPPED",
+  "type": "FOOTPATH",
+  "status": "OPEN",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:27:00",
+  "photoUrl": "https://example.invalid/bbmp-photo.jpg",
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335012",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:28:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335013",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:29:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335014",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "OPEN",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:30:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335015",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:31:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335016",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:33:00",
+  "photoUrl": "https://example.invalid/bbmp-photo.jpg",
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335017",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "OPEN",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:34:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335018",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "OPEN",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:36:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335019",
+  "outcome": "MAPPED",
+  "type": "OTHER",
+  "status": "OPEN",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:36:00",
+  "photoUrl": "https://example.invalid/bbmp-photo.jpg",
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335020",
+  "outcome": "MAPPED",
+  "type": "FOOTPATH",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:36:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335021",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:38:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335022",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "OPEN",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:39:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335023",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:40:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335024",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "OPEN",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:40:00",
+  "photoUrl": "https://example.invalid/bbmp-photo.jpg",
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335025",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:41:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335026",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:42:00",
+  "photoUrl": "https://example.invalid/bbmp-photo.jpg",
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335027",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "OPEN",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:42:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335028",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "OPEN",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:43:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335029",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "OPEN",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:44:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335030",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "OPEN",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:45:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335031",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "OPEN",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:45:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335032",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "OPEN",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:46:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335033",
+  "outcome": "MAPPED",
+  "type": "OTHER",
+  "status": "OPEN",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:46:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21335034",
+  "outcome": "MAPPED",
+  "type": "OTHER",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-27T05:56:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21000000",
+  "outcome": "MAPPED",
+  "type": "OTHER",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-01-15T05:05:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21015000",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-02-01T00:07:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21030000",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-02-18T03:09:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21045000",
+  "outcome": "MAPPED",
+  "type": "OTHER",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-03-02T05:40:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21060000",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-03-16T05:43:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21075000",
+  "outcome": "MAPPED",
+  "type": "OTHER",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-03-28T05:21:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21090000",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-04-10T00:51:00",
+  "photoUrl": "https://example.invalid/bbmp-photo.jpg",
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21105000",
+  "outcome": "MAPPED",
+  "type": "OTHER",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-04-23T00:29:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21120000",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-05-07T02:53:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21135000",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-05-20T20:39:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21150000",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-06-01T20:21:00",
+  "photoUrl": "https://example.invalid/bbmp-photo.jpg",
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21165000",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-06-15T02:56:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21180000",
+  "outcome": "MAPPED",
+  "type": "OTHER",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-06-27T20:01:00",
+  "photoUrl": "https://example.invalid/bbmp-photo.jpg",
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21195000",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-07-12T07:06:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21210000",
+  "outcome": "MAPPED",
+  "type": "OTHER",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-07-26T02:22:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21225000",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-08-12T04:22:00",
+  "photoUrl": "https://example.invalid/bbmp-photo.jpg",
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21240000",
+  "outcome": "MAPPED",
+  "type": "OTHER",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-08-24T21:08:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21255000",
+  "outcome": "MAPPED",
+  "type": "POTHOLE",
+  "status": "OPEN",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-09-10T06:36:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21270000",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-09-30T06:00:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21285000",
+  "outcome": "MAPPED",
+  "type": "OTHER",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-10-18T21:36:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21300000",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-11-04T19:55:00",
+  "photoUrl": "https://example.invalid/bbmp-photo.jpg",
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21315000",
+  "outcome": "MAPPED",
+  "type": "OTHER",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-11-25T07:08:00",
+  "photoUrl": null,
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21330000",
+  "outcome": "MAPPED",
+  "type": "WASTE",
+  "status": "RESOLVED",
+  "lat": 12.97,
+  "lng": 77.59,
+  "createdAt": "2026-12-18T04:31:00",
+  "photoUrl": "https://example.invalid/bbmp-photo.jpg",
+  "descriptionContains": [
+   "(complaint text removed for the eval)"
+  ]
+ },
+ {
+  "id": "21200000",
+  "outcome": "FAILED"
+ }
+]

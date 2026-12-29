@@ -107,4 +107,45 @@ class IssueImportJobRunnerTest {
     verify(recordImporter, never()).importRecord(any(), any(), any(), any());
     verify(dumps).save(dump);
   }
+
+  @Test
+  void anEmptyFileCompletesWithNothingImported() {
+    when(gcs.readObject(GCS)).thenReturn("{\"records\": []}".getBytes(StandardCharsets.UTF_8));
+
+    runner.run(1L);
+
+    assertEquals(IssueImportJob.JobStatus.COMPLETED, job.getStatus());
+    assertEquals(0, job.getTotalCount());
+    assertEquals(DataDump.Status.IMPORTED, dump.getStatus());
+    verify(recordImporter, never()).importRecord(any(), any(), any(), any());
+  }
+
+  @Test
+  void aFileInAnotherPlatformsFormatFailsTheJobAndTheFile() {
+    // Valid JSON, but a BBMP file ("items") in a TYG job, which needs "records".
+    when(gcs.readObject(GCS)).thenReturn("{\"items\": [{}]}".getBytes(StandardCharsets.UTF_8));
+
+    runner.run(1L);
+
+    assertEquals(IssueImportJob.JobStatus.FAILED, job.getStatus());
+    assertEquals(DataDump.Status.IMPORT_FAILED, dump.getStatus());
+    verify(recordImporter, never()).importRecord(any(), any(), any(), any());
+  }
+
+  @Test
+  void anUnexpectedErrorPartWayFailsTheJobAndKeepsTheCountsSoFar() {
+    when(gcs.readObject(GCS))
+        .thenReturn("{\"records\": [{\"n\":1}, {\"n\":2}]}".getBytes(StandardCharsets.UTF_8));
+    when(recordImporter.importRecord(any(), any(), any(), any()))
+        .thenReturn(ImportStatus.SUCCESS)
+        .thenThrow(new IllegalStateException("database down"));
+
+    runner.run(1L);
+
+    assertEquals(IssueImportJob.JobStatus.FAILED, job.getStatus());
+    assertEquals(2, job.getTotalCount());
+    assertEquals(1, job.getSuccessCount());
+    assertNotNull(job.getCompletedAt());
+    assertEquals(DataDump.Status.IMPORT_FAILED, dump.getStatus());
+  }
 }

@@ -9,9 +9,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Daily BBMP scrape (tech design, API design Part 2). Off until scraper0 has the fetch_issues
- * action ({@code issueimport.bbmp.enabled}). On Cloud Run, Cloud Scheduler calls {@code POST
- * /jobs/scrape/BBMP} instead of this timer.
+ * Daily BBMP scrape (tech design, API design Part 2): looks up new complaints one number at a time
+ * with scraper0's track_issue action. Off unless {@code issueimport.bbmp.enabled}. On Cloud Run,
+ * Cloud Scheduler calls {@code POST /jobs/scrape/BBMP} instead of this timer.
  */
 @Component
 @RequiredArgsConstructor
