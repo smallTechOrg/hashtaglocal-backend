@@ -17,7 +17,10 @@ public class IssueHomeQueryService {
   /** Only issues reported on or after this moment appear in the home feed and the map. */
   private static final LocalDateTime SHOW_ISSUES_SINCE = LocalDateTime.of(2026, 2, 1, 0, 0);
 
-  /** Issues imported from other platforms are shown for this many months (Issue Importer). */
+  /**
+   * Issues imported from other platforms are shown for this many months (Issue Importer), and only
+   * when they have a photo. Imported issues without one are stored but not shown.
+   */
   static final int SHOW_IMPORTED_ISSUES_MONTHS = 6;
 
   private final IssueRepository issueRepository;

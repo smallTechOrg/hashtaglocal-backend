@@ -7,12 +7,17 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.smalltech.hashtaglocal_backend.entity.IssueActionEntity;
 import org.smalltech.hashtaglocal_backend.entity.IssueEntity;
 import org.smalltech.hashtaglocal_backend.entity.Locality;
 import org.smalltech.hashtaglocal_backend.entity.Location;
+import org.smalltech.hashtaglocal_backend.entity.MediaEntity;
+import org.smalltech.hashtaglocal_backend.model.IssueActionApprovalStatus;
+import org.smalltech.hashtaglocal_backend.model.IssueActionModel;
 import org.smalltech.hashtaglocal_backend.model.IssueImportSource;
 import org.smalltech.hashtaglocal_backend.model.IssueStatusModel;
 import org.smalltech.hashtaglocal_backend.model.IssueTypeModel;
+import org.smalltech.hashtaglocal_backend.model.MediaTypeModel;
 import org.smalltech.hashtaglocal_backend.util.LocationUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
@@ -21,7 +26,8 @@ import org.springframework.test.context.ActiveProfiles;
 
 /**
  * Access pattern "Find issues to show on web and mobile" (tech design): our own issues as before,
- * imported issues only for 6 months.
+ * imported issues only for 6 months and only with a photo (those without one are stored, not
+ * shown).
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -35,12 +41,15 @@ class IssueRepositoryImportedIssuesTest {
   @Autowired private IssueRepository issueRepository;
   @Autowired private LocationRepository locationRepository;
   @Autowired private LocalityRepository localityRepository;
+  @Autowired private MediaRepository mediaRepository;
+  @Autowired private IssueActionRepository issueActionRepository;
 
   private final LocalDateTime now = LocalDateTime.now();
   private final LocalDateTime importedSince = now.minusMonths(6);
   private Long ownOld;
   private Long importedOld;
   private Long importedRecent;
+  private Long importedRecentNoPhoto;
 
   @BeforeEach
   void setUp() {
@@ -59,6 +68,28 @@ class IssueRepositoryImportedIssuesTest {
     ownOld = save(location, null, eightMonthsAgo);
     importedOld = save(location, IssueImportSource.TYG, eightMonthsAgo);
     importedRecent = save(location, IssueImportSource.BBMP, now.minusMonths(1));
+    addPhoto(importedRecent, location);
+    importedRecentNoPhoto = save(location, IssueImportSource.BBMP, now.minusDays(3));
+  }
+
+  /** The photo as the importer adds it: media owned by a REPORT action. */
+  private void addPhoto(Long issueId, Location location) {
+    MediaEntity media =
+        mediaRepository.save(
+            MediaEntity.builder()
+                .type(MediaTypeModel.PHOTO)
+                .url("issues/BBMP/test")
+                .location(location)
+                .createdAt(now)
+                .build());
+    issueActionRepository.save(
+        IssueActionEntity.builder()
+            .issueEntity(issueRepository.findById(issueId).orElseThrow())
+            .action(IssueActionModel.REPORT)
+            .approvalStatus(IssueActionApprovalStatus.NOT_REQUIRED)
+            .media(media)
+            .createdAt(now)
+            .build());
   }
 
   private Long save(Location location, IssueImportSource source, LocalDateTime createdAt) {
@@ -78,11 +109,14 @@ class IssueRepositoryImportedIssuesTest {
 
   /** Other tests may leave issues in the shared test database. */
   private boolean createdHere(Long id) {
-    return id.equals(ownOld) || id.equals(importedOld) || id.equals(importedRecent);
+    return id.equals(ownOld)
+        || id.equals(importedOld)
+        || id.equals(importedRecent)
+        || id.equals(importedRecentNoPhoto);
   }
 
   @Test
-  void theFeedHidesImportedIssuesOlderThanSixMonths() {
+  void theFeedHidesImportedIssuesOlderThanSixMonthsOrWithoutAPhoto() {
     List<Long> ids =
         issueRepository
             .findByStatusInOrOnholdOwnedAndCreatedAtAfterOrderByCreatedAtDesc(
@@ -95,7 +129,7 @@ class IssueRepositoryImportedIssuesTest {
   }
 
   @Test
-  void theLocalityFeedHidesImportedIssuesOlderThanSixMonths() {
+  void theLocalityFeedHidesImportedIssuesOlderThanSixMonthsOrWithoutAPhoto() {
     List<Long> ids =
         issueRepository
             .findByStatusInOrOnholdOwnedAndCreatedAtAfterAndLocalityHashtagOrderByCreatedAtDesc(
@@ -108,7 +142,7 @@ class IssueRepositoryImportedIssuesTest {
   }
 
   @Test
-  void theMapHidesImportedIssuesOlderThanSixMonths() {
+  void theMapHidesImportedIssuesOlderThanSixMonthsOrWithoutAPhoto() {
     List<Long> ids =
         issueRepository
             .findByStatusInOrOnholdOwnedAndCreatedAtAfterAndWithinRadius(
