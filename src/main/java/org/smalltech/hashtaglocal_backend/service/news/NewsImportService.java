@@ -109,7 +109,8 @@ class NewsImportService {
                 corrections(channel.getId())));
     NewsStoryEntity same =
         current.stream().filter(s -> s.getId().equals(answer.sameAs())).findFirst().orElse(null);
-    boolean updates = same != null && answer.newFacts() && same.getStatus() != NewsStatus.REJECTED;
+    boolean newFacts = answer.newFacts() && !isOlder(page, same);
+    boolean updates = same != null && newFacts && same.getStatus() != NewsStatus.REJECTED;
     NewsChecks.Result result =
         NewsChecks.check(
             answer,
@@ -120,13 +121,24 @@ class NewsImportService {
             updates ? same : null,
             today);
     NewsStoryEntity story = story(channel, page, source, answer, result, today);
-    link(story, same, answer.newFacts());
+    link(story, same, newFacts);
     return transaction.execute(
         status -> {
           stories.deletePage(
               channel.getId(), page.url(), NewsStatus.DROPPED, NewsChecks.EXTRACT_ONLY);
           return stories.save(story);
         });
+  }
+
+  /**
+   * Pages are not read in the order they were published. What an older page says differently is not
+   * news about the story: it is what was known before.
+   */
+  private static boolean isOlder(NewsPage page, NewsStoryEntity story) {
+    return story != null
+        && page.publishedOn() != null
+        && story.getPublishedOn() != null
+        && page.publishedOn().isBefore(story.getPublishedOn());
   }
 
   /** Where Ops disagreed with the filter. That a story is over by now is no disagreement. */

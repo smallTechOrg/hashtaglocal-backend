@@ -89,7 +89,8 @@ every check and was there when Ops approved the story.
 
 **Updates.** Only when a reader of the old story would now do the wrong thing (a closure is extended,
 cancelled or over) does the page become a new story that points to the old one (`replaces_id`). Nothing
-happens to the old one until Ops decides:
+happens to the old one until Ops decides. A page published before the old story's page is never an
+update, because pages are not read in the order they came out:
 
 - Ops sees the update with the old version next to it; an old version still waiting is not listed twice.
 - Approving a version retires every other one, so two versions are never public together.
@@ -213,8 +214,12 @@ Now and then, compare a run with an ordinary web search for that week's city new
 judge what a search brings in: the first check found no search for trains, voter lists or health.
 
 Cost for one city: 17 searches a day plus up to five follow-ups, at most 660 search credits a month, and
-one AI call per new page (about 1.5 US cents). Tavily's free plan has 1,000 credits a month, so only
-production runs on a schedule; on staging, press "Run now" in Ops.
+one AI call per new page (about 0.1 US cents with Claude Haiku 5.5, 1.5 with Sonnet 5.5). Tavily's free
+plan has 1,000 credits a month, so only production runs on a schedule; on staging, press "Run now" in Ops.
+
+The filter uses the model set in Ops → AI Provider, like every other AI feature. Haiku and Sonnet both
+pass the labelled pages; Haiku more often calls extra detail an update. Run `NewsFilterLiveTest` with
+`ROUTER0_MODEL` before choosing another one.
 
 ## 7. Left out on purpose
 

@@ -150,8 +150,11 @@ class NewsFlowTest {
   }
 
   private static NewsPage page(String url) {
-    return new NewsPage(
-        url, "Road closed", "The road will be closed.", true, LocalDate.of(2026, 12, 28));
+    return page(url, LocalDate.of(2026, 12, 28));
+  }
+
+  private static NewsPage page(String url, LocalDate publishedOn) {
+    return new NewsPage(url, "Road closed", "The road will be closed.", true, publishedOn);
   }
 
   /** An answer that keeps the page; change it with the arguments that matter to the test. */
@@ -199,7 +202,13 @@ class NewsFlowTest {
 
   /** One run that finds only this page; returns its story's id. */
   private Long found(String url, NewsJudgement answer) {
-    searchFinds(url);
+    return foundOn(LocalDate.of(2026, 12, 28), url, answer);
+  }
+
+  /** The same, for a page published on this day; null when that is not known. */
+  private Long foundOn(LocalDate publishedOn, String url, NewsJudgement answer) {
+    when(search.search(eq("roads"), any(), any(), any()))
+        .thenReturn(List.of(page(url, publishedOn)));
     filterSays(url, answer);
     run();
     return story(url).getId();
@@ -377,6 +386,32 @@ class NewsFlowTest {
     approved("https://a.example/2"); // changed their mind
     assertThat(shown()).containsExactly("Shut till 9 Jan");
     assertThat(waiting()).isEmpty();
+  }
+
+  @Test
+  void anOlderPageDoesNotReplaceANewerStory() {
+    Long first = found("https://a.example/1", keep("Shut till 9 Jan", jan(9), null, false));
+    foundOn(LocalDate.of(2026, 12, 27), "https://b.example/2", keep("Till 2", jan(2), first, true));
+    assertThat(waiting()).containsExactly("Shut till 9 Jan");
+    assertThat(story("https://b.example/2").getStatus()).isEqualTo(NewsStatus.DUPLICATE);
+  }
+
+  @Test
+  void aPageOfTheSameOrAnUnknownDayCanUpdateAStory() {
+    Long first = found("https://a.example/1", keep("Shut till 9 Jan", jan(9), null, false));
+    Long second = found("https://b.example/2", keep("Till 5", jan(5), first, true));
+    assertThat(waiting()).containsExactly("Till 5");
+    foundOn(null, "https://c.example/3", keep("Till 7", jan(7), second, true));
+    assertThat(waiting()).containsExactly("Till 7");
+  }
+
+  @Test
+  void anOlderPageThatSaysItIsOverIsLeftOut() {
+    Long first = found("https://a.example/1", keep("Shut till 9 Jan", jan(9), null, false));
+    NewsJudgement over = answer(NewsVerdict.DROP, Scope.WHOLE_PLACE, null, null, first, true);
+    foundOn(LocalDate.of(2026, 12, 27), "https://b.example/2", over);
+    assertThat(story("https://b.example/2").getStatus()).isEqualTo(NewsStatus.DROPPED);
+    assertThat(waiting()).containsExactly("Shut till 9 Jan");
   }
 
   @Test

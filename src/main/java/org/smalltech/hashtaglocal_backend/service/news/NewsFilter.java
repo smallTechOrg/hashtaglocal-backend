@@ -33,7 +33,9 @@ import org.springframework.stereotype.Component;
 class NewsFilter {
 
   static final int MAX_PAGE_CHARS = 10_000;
-  private static final int MAX_TOKENS = 2000;
+  // The reply is about 400 tokens. Some models think first, and that counts too: with 2000 Claude
+  // Haiku was cut off on one page in ten. Only what is used is paid for.
+  private static final int MAX_TOKENS = 8000;
   // As steady as the model can be; the newest Claude models ignore it.
   private static final double TEMPERATURE = 0.0;
   private static final DateTimeFormatter DAY =
