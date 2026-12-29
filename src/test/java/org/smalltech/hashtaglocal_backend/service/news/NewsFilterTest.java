@@ -61,6 +61,13 @@ class NewsFilterTest {
   }
 
   @Test
+  void aQuoteMayHoldWhatPagesHoldButJsonForbids() {
+    String quote = "\\*\\*Ring Road\\*\\*\nwill\tbe closed";
+    assertThat(filter.parse(REPLY.replace("will be closed", quote), "m").proof())
+        .containsExactly("**Ring Road**\nwill\tbe closed");
+  }
+
+  @Test
   void anAnswerThatCannotBeReadIsAnErrorNotAGuess() {
     for (String bad :
         List.of(

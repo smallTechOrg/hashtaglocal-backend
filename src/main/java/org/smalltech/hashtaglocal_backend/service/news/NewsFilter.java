@@ -1,5 +1,6 @@
 package org.smalltech.hashtaglocal_backend.service.news;
 
+import com.fasterxml.jackson.core.json.JsonReadFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
@@ -230,7 +231,13 @@ class NewsFilter {
 
   NewsJudgement parse(String reply, String judgedBy) {
     try {
-      JsonNode json = objectMapper.readTree(jsonObject(reply));
+      // Quotes are copied from pages as they are, with things like \* and line breaks in them.
+      JsonNode json =
+          objectMapper
+              .reader()
+              .with(JsonReadFeature.ALLOW_BACKSLASH_ESCAPING_ANY_CHARACTER)
+              .with(JsonReadFeature.ALLOW_UNESCAPED_CONTROL_CHARS)
+              .readTree(jsonObject(reply));
       List<String> proof = new ArrayList<>();
       json.path("proof").forEach(quote -> proof.add(quote.asText("")));
       return new NewsJudgement(
