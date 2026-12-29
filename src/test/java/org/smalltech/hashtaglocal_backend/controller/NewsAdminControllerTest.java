@@ -6,6 +6,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -24,6 +25,7 @@ import org.smalltech.hashtaglocal_backend.job.NewsJob;
 import org.smalltech.hashtaglocal_backend.model.UserRole;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsCategory;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsStatus;
+import org.smalltech.hashtaglocal_backend.model.request.NewsAdminInput;
 import org.smalltech.hashtaglocal_backend.model.response.NewsAdminData;
 import org.smalltech.hashtaglocal_backend.model.response.NewsListResponseData;
 import org.smalltech.hashtaglocal_backend.repository.UserAuthSessionRepository;
@@ -36,6 +38,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 /** Who may call the news endpoints, and what they look like on the wire. */
 @WebMvcTest({NewsAdminController.class, NewsController.class})
@@ -154,5 +157,26 @@ class NewsAdminControllerTest {
         .andExpect(jsonPath("$.message").isNotEmpty());
     mvc.perform(post("/admin/news/run").header("Authorization", "Bearer admin"))
         .andExpect(status().isOk());
+  }
+
+  @Test
+  void aSettingThatIsLeftOutArrivesAsUnchanged() throws Exception {
+    mvc.perform(settings("/admin/news/sources/3", "{\"show_in_app\": false}"))
+        .andExpect(status().isNoContent());
+    verify(setupService).updateSource(3L, new NewsAdminInput.SourceChange(null, null, false));
+
+    mvc.perform(settings("/admin/news/channels/3", "{\"brief\": \" \"}"))
+        .andExpect(status().isBadRequest());
+    mvc.perform(settings("/admin/news/channels/3", "{\"brief\": \"Roads\\nand water\"}"))
+        .andExpect(status().isOk());
+    verify(setupService)
+        .updateChannel(3L, new NewsAdminInput.ChannelChange("Roads\nand water", null));
+  }
+
+  private static MockHttpServletRequestBuilder settings(String url, String body) {
+    return patch(url)
+        .header("Authorization", "Bearer admin")
+        .contentType(MediaType.APPLICATION_JSON)
+        .content(body);
   }
 }

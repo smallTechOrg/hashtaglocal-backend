@@ -27,8 +27,10 @@ import org.mockito.ArgumentCaptor;
 import org.smalltech.hashtaglocal_backend.config.TimeConstants;
 import org.smalltech.hashtaglocal_backend.entity.NewsChannelEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsSearchEntity;
+import org.smalltech.hashtaglocal_backend.entity.NewsSourceEntity;
 import org.smalltech.hashtaglocal_backend.entity.NewsStoryEntity;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsCategory;
+import org.smalltech.hashtaglocal_backend.model.enums.NewsPeriod;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsStatus;
 import org.smalltech.hashtaglocal_backend.model.enums.NewsVerdict;
 import org.smalltech.hashtaglocal_backend.model.request.NewsAdminInput;
@@ -978,12 +980,50 @@ class NewsFlowTest {
   }
 
   @Test
+  void aSettingChangesOnlyWhatItIsSent() {
+    NewsSetupService setup = new NewsSetupService(channels, searches, sources);
+    Long search =
+        setup
+            .addSearch(
+                channel.getId(),
+                new NewsAdminInput.Search("power", List.of("a.example"), NewsPeriod.DAY, true))
+            .id();
+    found("https://a.example/1", keep("A", null, null, false));
+    Long source = sources.findByKey("a.example").orElseThrow().getId();
+
+    setup.updateChannel(channel.getId(), new NewsAdminInput.ChannelChange(" New brief ", null));
+    setup.updateChannel(channel.getId(), new NewsAdminInput.ChannelChange(null, false));
+    setup.updateSource(source, new NewsAdminInput.SourceChange(null, null, false));
+    setup.updateSource(source, new NewsAdminInput.SourceChange(null, true, null));
+    setup.updateSearch(search, new NewsAdminInput.SearchChange(null, null, null, false));
+    setup.updateSearch(
+        search, new NewsAdminInput.SearchChange("water", null, NewsPeriod.WEEK, null));
+    db.flush();
+    db.clear();
+
+    assertThat(channels.findById(channel.getId()).orElseThrow())
+        .returns("New brief", NewsChannelEntity::getBrief)
+        .returns(false, NewsChannelEntity::isEnabled);
+    assertThat(sources.findById(source).orElseThrow())
+        .returns("a.example", NewsSourceEntity::getName)
+        .returns(true, NewsSourceEntity::isOfficial)
+        .returns(false, NewsSourceEntity::isShowInApp);
+    assertThat(searches.findById(search).orElseThrow())
+        .returns("water", NewsSearchEntity::getQuery)
+        .returns("a.example", NewsSearchEntity::getSites)
+        .returns(NewsPeriod.WEEK, NewsSearchEntity::getPeriod)
+        .returns(false, NewsSearchEntity::isEnabled);
+    setup.updateSearch(search, new NewsAdminInput.SearchChange(null, List.of(), null, null));
+    assertThat(searches.findById(search).orElseThrow().getSites()).isNull();
+  }
+
+  @Test
   void turningASourceOffHidesItsStoriesButKeepsOthersThatReportIt() {
     Long id = found("https://a.example/1", keep("A", null, null, false));
     approved("https://a.example/1");
     NewsSetupService setup = new NewsSetupService(channels, searches, sources);
     Long source = sources.findByKey("a.example").orElseThrow().getId();
-    setup.updateSource(source, new NewsAdminInput.Source("A Paper", false, false));
+    setup.updateSource(source, new NewsAdminInput.SourceChange("A Paper", null, false));
     db.flush();
     db.clear();
     assertThat(sources.findByKey("a.example").orElseThrow().getName()).isEqualTo("A Paper");

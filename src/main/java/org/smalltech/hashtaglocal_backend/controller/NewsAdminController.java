@@ -20,6 +20,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -98,10 +99,12 @@ public class NewsAdminController {
     return setupService.channels();
   }
 
-  @PutMapping("/channels/{id}")
-  @Operation(summary = "Change a channel's brief, or turn it on or off")
+  @PatchMapping("/channels/{id}")
+  @Operation(
+      summary = "Change a channel's brief, or turn it on or off",
+      description = "Fields that are left out stay as they are.")
   public NewsAdminData.Channel updateChannel(
-      @PathVariable Long id, @Valid @RequestBody NewsAdminInput.Channel input) {
+      @PathVariable Long id, @Valid @RequestBody NewsAdminInput.ChannelChange input) {
     return setupService.updateChannel(id, input);
   }
 
@@ -112,10 +115,12 @@ public class NewsAdminController {
     return ResponseEntity.status(HttpStatus.CREATED).body(setupService.addSearch(id, input));
   }
 
-  @PutMapping("/searches/{id}")
-  @Operation(summary = "Edit a search")
+  @PatchMapping("/searches/{id}")
+  @Operation(
+      summary = "Change a search",
+      description = "Fields that are left out stay as they are.")
   public NewsAdminData.Search updateSearch(
-      @PathVariable Long id, @Valid @RequestBody NewsAdminInput.Search input) {
+      @PathVariable Long id, @Valid @RequestBody NewsAdminInput.SearchChange input) {
     return setupService.updateSearch(id, input);
   }
 
@@ -132,12 +137,14 @@ public class NewsAdminController {
     return setupService.sources();
   }
 
-  @PutMapping("/sources/{id}")
+  @PatchMapping("/sources/{id}")
   @Operation(
       summary = "Change a source",
-      description = "show_in_app off takes its stories out of the app at once.")
+      description =
+          "show_in_app off takes its stories out of the app at once. Fields that are left out stay"
+              + " as they are.")
   public ResponseEntity<Void> updateSource(
-      @PathVariable Long id, @Valid @RequestBody NewsAdminInput.Source input) {
+      @PathVariable Long id, @Valid @RequestBody NewsAdminInput.SourceChange input) {
     setupService.updateSource(id, input);
     return ResponseEntity.noContent().build();
   }

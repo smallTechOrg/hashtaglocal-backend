@@ -179,11 +179,11 @@ PUT  /admin/news/stories/{id}                             edit headline, summary
 POST /admin/news/stories/{id}/approve                     from any status except REPLACED; 409 says what to complete first
 POST /admin/news/stories/{id}/reject    {"note": "…"}     from any status except REPLACED
 GET  /admin/news/channels                                 channels with their searches and last run
-PUT  /admin/news/channels/{id}          {"brief", "enabled"}
+PATCH /admin/news/channels/{id}         {"brief", "enabled"}
 POST /admin/news/channels/{id}/searches {"query", "sites": [], "period": "DAY"|"WEEK", "enabled"}
-PUT  /admin/news/searches/{id}          DELETE /admin/news/searches/{id}
+PATCH /admin/news/searches/{id}         DELETE /admin/news/searches/{id}
 GET  /admin/news/sources
-PUT  /admin/news/sources/{id}           {"name", "official", "show_in_app"}
+PATCH /admin/news/sources/{id}          {"name", "official", "show_in_app"}
 POST /admin/news/run                                      runs now, answers when done; 409 when already running
 ```
 

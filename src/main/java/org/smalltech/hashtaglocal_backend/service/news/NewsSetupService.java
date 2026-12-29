@@ -37,10 +37,14 @@ public class NewsSetupService {
   }
 
   @Transactional
-  public NewsAdminData.Channel updateChannel(Long id, NewsAdminInput.Channel input) {
+  public NewsAdminData.Channel updateChannel(Long id, NewsAdminInput.ChannelChange input) {
     NewsChannelEntity channel = channels.findById(id).orElseThrow(() -> notFound("Channel", id));
-    channel.setBrief(input.brief().trim());
-    channel.setEnabled(input.enabled());
+    if (input.brief() != null) {
+      channel.setBrief(input.brief().trim());
+    }
+    if (input.enabled() != null) {
+      channel.setEnabled(input.enabled());
+    }
     List<NewsSearchEntity> own =
         searches.findAllByOrderByIdAsc().stream().filter(s -> s.getChannelId().equals(id)).toList();
     return NewsAdminData.Channel.from(channels.save(channel), own);
@@ -50,21 +54,40 @@ public class NewsSetupService {
     if (!channels.existsById(channelId)) {
       throw notFound("Channel", channelId);
     }
-    return save(NewsSearchEntity.builder().channelId(channelId).build(), input);
+    return save(
+        NewsSearchEntity.builder()
+            .channelId(channelId)
+            .query(input.query().trim())
+            .sites(joined(input.sites()))
+            .period(input.period())
+            .enabled(input.enabled())
+            .build());
   }
 
-  public NewsAdminData.Search updateSearch(Long id, NewsAdminInput.Search input) {
-    return save(searches.findById(id).orElseThrow(() -> notFound("Search", id)), input);
+  public NewsAdminData.Search updateSearch(Long id, NewsAdminInput.SearchChange input) {
+    NewsSearchEntity search = searches.findById(id).orElseThrow(() -> notFound("Search", id));
+    if (input.query() != null) {
+      search.setQuery(input.query().trim());
+    }
+    if (input.sites() != null) {
+      search.setSites(joined(input.sites()));
+    }
+    if (input.period() != null) {
+      search.setPeriod(input.period());
+    }
+    if (input.enabled() != null) {
+      search.setEnabled(input.enabled());
+    }
+    return save(search);
   }
 
-  private NewsAdminData.Search save(NewsSearchEntity search, NewsAdminInput.Search input) {
-    search.setQuery(input.query().trim());
-    search.setSites(
-        input.sites() == null || input.sites().isEmpty()
-            ? null
-            : input.sites().stream().map(String::trim).collect(Collectors.joining(",")));
-    search.setPeriod(input.period());
-    search.setEnabled(input.enabled());
+  private static String joined(List<String> sites) {
+    return sites == null || sites.isEmpty()
+        ? null
+        : sites.stream().map(String::trim).collect(Collectors.joining(","));
+  }
+
+  private NewsAdminData.Search save(NewsSearchEntity search) {
     try {
       return NewsAdminData.Search.from(searches.saveAndFlush(search));
     } catch (DataIntegrityViolationException e) {
@@ -85,11 +108,17 @@ public class NewsSetupService {
   }
 
   @Transactional
-  public void updateSource(Long id, NewsAdminInput.Source input) {
+  public void updateSource(Long id, NewsAdminInput.SourceChange input) {
     NewsSourceEntity source = sources.findById(id).orElseThrow(() -> notFound("Source", id));
-    source.setName(input.name().trim());
-    source.setOfficial(input.official());
-    source.setShowInApp(input.showInApp());
+    if (input.name() != null) {
+      source.setName(input.name().trim());
+    }
+    if (input.official() != null) {
+      source.setOfficial(input.official());
+    }
+    if (input.showInApp() != null) {
+      source.setShowInApp(input.showInApp());
+    }
     sources.save(source);
   }
 
