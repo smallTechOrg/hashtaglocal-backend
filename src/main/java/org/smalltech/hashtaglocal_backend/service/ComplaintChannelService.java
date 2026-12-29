@@ -32,6 +32,9 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ComplaintChannelService {
 
+  /** 91, then a 10-digit mobile number (Indian mobile numbers start with 6, 7, 8 or 9). */
+  private static final Pattern INDIAN_MOBILE = Pattern.compile("^91[6-9][0-9]{9}$");
+
   private static final Pattern TWITTER_HANDLE = Pattern.compile("^[A-Za-z0-9_]{1,15}$");
   private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
 
@@ -122,11 +125,11 @@ public class ComplaintChannelService {
   }
 
   /**
-   * WhatsApp: the country code and number as wa.me wants them (919689900002). Spaces, dashes and
+   * WhatsApp: an Indian mobile number, stored as wa.me wants it (919689900002). Spaces, dashes and
    * '+' are dropped, an international 00 or a domestic 0 in front is dropped, a 10-digit number
-   * gets 91, and "+91 0 96899 00002" loses the 0. Rejected: a result that still starts with 0
-   * (wa.me can't open it), an Indian (91) number that isn't 10 digits after the 91, and anything
-   * outside 11 to 15 digits. X: no '@'. Email: trimmed, lower case.
+   * gets 91, and "+91 0 96899 00002" loses the 0. The result must be 91 and 10 digits starting with
+   * 6 to 9: that refuses toll-free numbers (1800 123 4567 would open as a US number), other
+   * countries and landlines. X: no '@'. Email: trimmed, lower case.
    */
   static String normaliseAddress(ComplaintPlatform platform, String raw) {
     String value = raw.trim();
@@ -141,16 +144,13 @@ public class ComplaintChannelService {
         if (digits.length() == 13 && digits.startsWith("910")) {
           digits = "91" + digits.substring(3); // +91 0 96899 00002
         }
-        boolean invalid = digits.startsWith("0"); // wa.me can't open it
         if (digits.length() == 10) {
           digits = "91" + digits;
         }
-        if (invalid
-            || digits.length() < 11
-            || digits.length() > 15
-            || (digits.startsWith("91") && (digits.length() != 12 || digits.charAt(2) == '0'))) {
+        if (!INDIAN_MOBILE.matcher(digits).matches()) {
           throw new InvalidChannelException(
-              "A WhatsApp number needs 10 digits, or the country code and the number");
+              "A WhatsApp number must be an Indian mobile number: 10 digits starting with 6, 7, 8"
+                  + " or 9, with or without +91");
         }
         return digits;
       }

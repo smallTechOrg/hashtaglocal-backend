@@ -85,7 +85,7 @@ class ComplaintChannelAdminControllerTest {
     when(service.create(any()))
         .thenThrow(
             new InvalidChannelException(
-                "A WhatsApp number needs 10 digits, or the country code and the number"));
+                "A WhatsApp number must be an Indian mobile number: 10 digits starting with 6, 7, 8 or 9, with or without +91"));
     mvc.perform(
             post("/admin/complaint-channels")
                 .header("Authorization", ADMIN)
@@ -98,7 +98,8 @@ class ComplaintChannelAdminControllerTest {
         .andExpect(status().isBadRequest())
         .andExpect(
             jsonPath("$.message")
-                .value("A WhatsApp number needs 10 digits, or the country code and the number"));
+                .value(
+                    "A WhatsApp number must be an Indian mobile number: 10 digits starting with 6, 7, 8 or 9, with or without +91"));
   }
 
   @Test

@@ -116,17 +116,29 @@ class ComplaintChannelServiceTest {
   }
 
   @Test
-  void rejectsNumbersWaMeCannotOpen() {
-    for (String typed : List.of("000096899000", "91968990000", "9196899000021", "1234567")) {
+  void acceptsOnlyIndianMobileNumbers() {
+    for (String typed :
+        List.of(
+            "000096899000", // still starts with 0: wa.me can't open it
+            "91968990000", // too short after 91
+            "9196899000021", // too long after 91
+            "1234567",
+            "1800 123 4567", // toll-free: wa.me would open +1 800 123 4567 in the US
+            "+91 1800 123 4567",
+            "+44 7911 123456", // another country
+            "022 2266 0000", // Mumbai landline
+            "5689900002")) { // 10 digits, but no mobile number starts with 5
       assertThrows(
           InvalidChannelException.class,
           () -> ComplaintChannelService.normaliseAddress(ComplaintPlatform.WHATSAPP, typed),
           typed);
     }
-    // Other countries keep their own code.
-    assertEquals(
-        "447911123456",
-        ComplaintChannelService.normaliseAddress(ComplaintPlatform.WHATSAPP, "+44 7911 123456"));
+    for (String typed : List.of("6000000000", "7440311311", "8125966586", "919689900002")) {
+      assertTrue(
+          ComplaintChannelService.normaliseAddress(ComplaintPlatform.WHATSAPP, typed)
+              .matches("91[6-9][0-9]{9}"),
+          typed);
+    }
   }
 
   @Test
