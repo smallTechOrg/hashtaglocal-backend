@@ -1,12 +1,13 @@
--- Complaint channels: where a city's civic body takes complaints (a WhatsApp number today; an X
--- handle or an email later). The issue page offers "Escalate on WhatsApp" for the issue's city.
+-- Complaint channels: where a locality's civic body takes complaints (a WhatsApp number today; an
+-- X handle or an email later). The issue page offers "Escalate on WhatsApp" for the issue's
+-- #locality. Rows are never deleted: is_active = false switches one off (soft delete).
 -- Ops edits them on the Ops Dashboard (Complaint channels).
 -- Safe to re-run; Hibernate (ddl-auto: update) creates the same table where Flyway is off.
 -- Flyway runs before Hibernate, so the table is created here too, with its constraints.
 
 CREATE TABLE IF NOT EXISTS complaint_channels (
     id           BIGSERIAL    PRIMARY KEY,
-    -- The city it covers.
+    -- The #locality it covers.
     locality_id  BIGINT       NOT NULL REFERENCES localities (id),
     -- The civic body as people know it: 'PMC', 'BMC'.
     authority    VARCHAR(80)  NOT NULL,
@@ -16,7 +17,8 @@ CREATE TABLE IF NOT EXISTS complaint_channels (
     address      VARCHAR(255) NOT NULL,
     -- Issue types it takes, as a JSON list (["WASTE", "HYGIENE"]); NULL = every type.
     issue_types  JSONB,
-    active       BOOLEAN      NOT NULL DEFAULT true,
+    -- false: switched off; the app doesn't offer it (soft delete).
+    is_active    BOOLEAN      NOT NULL DEFAULT true,
     created_at   TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at   TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -33,7 +35,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_complaint_channels_locality_platform_addres
 -- Mumbai's garbage line is off until someone confirms it still answers; Bengaluru's pothole line
 -- (9480685700) is left out because it was unresponsive. Hyderabad issues often resolve to
 -- #secunderabad, which is also GHMC, so the number is on both.
-INSERT INTO complaint_channels (locality_id, authority, platform, address, issue_types, active)
+INSERT INTO complaint_channels (locality_id, authority, platform, address, issue_types, is_active)
 SELECT l.id, v.authority, 'WHATSAPP', v.address, v.issue_types, v.active
 FROM (VALUES
     ('#bengaluru',    'BBMP',                        '919448197197', '["WASTE", "HYGIENE"]'::JSONB, true),

@@ -73,8 +73,9 @@ public class ComplaintChannelEntity {
   @Column(name = "issue_types", columnDefinition = "jsonb")
   private List<String> issueTypes;
 
+  /** false: switched off, and the app doesn't offer it. Rows are never deleted (soft delete). */
   @Builder.Default
-  @Column(nullable = false)
+  @Column(name = "is_active", nullable = false)
   private boolean active = true;
 
   @CreationTimestamp

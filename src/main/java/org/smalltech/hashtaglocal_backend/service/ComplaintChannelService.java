@@ -88,14 +88,6 @@ public class ComplaintChannelService {
     return save(channel);
   }
 
-  @Transactional
-  public void delete(Long id) {
-    if (!repository.existsById(id)) {
-      throw new ChannelNotFoundException(id);
-    }
-    repository.deleteById(id);
-  }
-
   private ComplaintChannelData save(ComplaintChannelEntity channel) {
     try {
       return ComplaintChannelData.from(repository.saveAndFlush(channel));

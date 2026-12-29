@@ -18,7 +18,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -65,13 +64,6 @@ public class ComplaintChannelAdminController {
   public ComplaintChannelData update(
       @PathVariable Long id, @Valid @RequestBody ComplaintChannelInput input) {
     return service.update(id, input);
-  }
-
-  @DeleteMapping("/{id}")
-  @Operation(summary = "Delete a channel")
-  public ResponseEntity<Void> delete(@PathVariable Long id) {
-    service.delete(id);
-    return ResponseEntity.noContent().build();
   }
 
   // ---------------------------------------------------------------------------
