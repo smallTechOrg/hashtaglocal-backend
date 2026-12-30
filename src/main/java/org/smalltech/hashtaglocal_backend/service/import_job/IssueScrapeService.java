@@ -100,11 +100,29 @@ public class IssueScrapeService {
   }
 
   /**
+   * How a scrape ended.
+   *
+   * @param dump the new dump, or null when no new complaint was found
+   * @param scraper0Failure why scraper0 failed when that stopped the run early (what was found
+   *     before it is still saved), else null
+   */
+  public record ScrapeRun(DataDump dump, String scraper0Failure) {
+    public boolean stoppedByScraper0() {
+      return scraper0Failure != null;
+    }
+  }
+
+  /**
    * Looks up the complaints after the highest number saved and saves them as one dump.
    *
    * @return the new dump, or null when no new complaint was found
    */
   public DataDump scrape(IssueImportSource source) {
+    return run(source).dump();
+  }
+
+  /** As {@link #scrape}, and says whether a scraper0 failure ended the run early. */
+  public ScrapeRun run(IssueImportSource source) {
     if (source != IssueImportSource.BBMP) {
       throw new IllegalArgumentException("only BBMP is scraped, not " + source);
     }
@@ -115,6 +133,7 @@ public class IssueScrapeService {
     int lookups = 0;
     long number = first;
     String stoppedBecause = "the lookup limit (" + maxLookups + ")";
+    String scraper0Failure = null;
     for (; lookups < maxLookups; lookups++, number++) {
       if (missingInARow >= stopAfterMissing) {
         stoppedBecause = missingInARow + " numbers in a row not found";
@@ -148,7 +167,8 @@ public class IssueScrapeService {
         } else if (isNotFound(e)) {
           missingInARow++;
         } else {
-          stoppedBecause = "scraper0 failed at " + trackingId + ": " + e.describe();
+          scraper0Failure = "scraper0 failed at " + trackingId + ": " + e.describe();
+          stoppedBecause = scraper0Failure;
           log.warn("[IMPORT] BBMP scrape stopped at {}: {}", trackingId, e.describe());
           break;
         }
@@ -161,13 +181,13 @@ public class IssueScrapeService {
         items.size(),
         stoppedBecause);
     if (items.isEmpty()) {
-      return null;
+      return new ScrapeRun(null, scraper0Failure);
     }
     ObjectNode file = objectMapper.createObjectNode();
     file.set("items", items);
     DataDump dump = dataDumpService.saveScrapedDump(source, toBytes(file), items.size());
     log.info("[IMPORT] BBMP scraped: {} complaints in dump {}", items.size(), dump.getId());
-    return dump;
+    return new ScrapeRun(dump, scraper0Failure);
   }
 
   /**

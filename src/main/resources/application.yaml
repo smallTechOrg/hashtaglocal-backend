@@ -244,7 +244,10 @@ ai:
 # Issue importer (tech design "Issue Data Importer"): the daily BBMP scrape looks up new Sahaaya
 # complaints one by one through scraper0 (site smartoneblr-com, action track_issue, which needs the
 # version that returns applicant_details), geocodes each address and saves them to GCS as a dump.
-# On Cloud Run, Cloud Scheduler calls POST /jobs/scrape/BBMP instead of the cron.
+# On Cloud Run the scrape runs as its own Cloud Run job (<service>-scrape-bbmp, started by Cloud
+# Scheduler at 02:00 IST): the deploy sets ISSUEIMPORT_RUN_ONCE=BBMP on the job only, so the app scrapes
+# once and exits (IssueScrapeRunOnce). Not set here on purpose: any value turns that mode on.
+# POST /jobs/scrape/BBMP stays for a manual run. Both do nothing unless enabled below is true.
 issueimport:
   bbmp:
     enabled: ${ISSUEIMPORT_BBMP_ENABLED:false}
@@ -253,7 +256,8 @@ issueimport:
     # already saved in a BBMP dump. Required until the first dump exists.
     start-number: ${ISSUEIMPORT_BBMP_START_NUMBER:}
     # A run stops after this many lookups, after this many numbers in a row are not found (the
-    # newest complaint), or after this many minutes (under Cloud Scheduler's 30 min limit).
+    # newest complaint), or after this many minutes (25 for a call to POST /jobs/scrape/BBMP, under
+    # Cloud Scheduler's 30 min limit; the Cloud Run job sets 110, under its 2 hour timeout).
     max-lookups: ${ISSUEIMPORT_BBMP_MAX_LOOKUPS:1500}
     stop-after-missing: ${ISSUEIMPORT_BBMP_STOP_AFTER_MISSING:25}
     max-run-minutes: ${ISSUEIMPORT_BBMP_MAX_RUN_MINUTES:25}

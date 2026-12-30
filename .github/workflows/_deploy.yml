@@ -333,6 +333,40 @@ jobs:
         if: env.FIRST_DEPLOY == 'false'
         run: gcloud run services update-traffic "$SERVICE" --region "$REGION" --to-latest --quiet
 
+      # The daily BBMP scrape (issue importer) runs as its own Cloud Run job, <service>-scrape-bbmp:
+      # Cloud Scheduler starts it, it scrapes once and exits (ISSUEIMPORT_RUN_ONCE=BBMP). The job, its
+      # schedule and IAM are created by smallTechOrg/infra; this step only moves it to the new image
+      # with the service's settings and secrets, after the service is healthy. Skipped until it exists.
+      - name: Update the BBMP scrape job
+        run: |
+          JOB="${SERVICE}-scrape-bbmp"
+          if ! gcloud run jobs describe "$JOB" --region "$REGION" >/dev/null 2>&1; then
+            echo "::warning::Cloud Run job ${JOB} not found (or this deploy account cannot see it): not updated. It is created by smallTechOrg/infra."
+            exit 0
+          fi
+          job_env="$RUNNER_TEMP/job-env.yaml"
+          grep -v -e '^ISSUEIMPORT_RUN_ONCE:' -e '^ISSUEIMPORT_BBMP_MAX_RUN_MINUTES:' "$RUNNER_TEMP/env.yaml" > "$job_env" || true
+          # Scrape only, then exit. A run may take up to 110 minutes (the job's timeout is 2 hours).
+          printf '%s: %s\n' ISSUEIMPORT_RUN_ONCE '"BBMP"' ISSUEIMPORT_BBMP_MAX_RUN_MINUTES '"110"' >> "$job_env"
+          args=(
+            --image "$IMAGE"
+            --region "$REGION"
+            --service-account "$RUNTIME_SA"
+            --cpu 1
+            --memory 1Gi
+            --task-timeout 7200s
+            --max-retries 0
+            --env-vars-file "$job_env"
+            "$SECRETS_ARG"
+            --update-labels "product=hashtaglocal,app=hashtaglocal-backend,env=${APP_ENV},commit=${GITHUB_SHA::12}"
+            --quiet
+          )
+          if [ "$VPC_NETWORK" != "none" ]; then
+            args+=(--network "$VPC_NETWORK" --subnet "$VPC_SUBNET" --vpc-egress private-ranges-only)
+          fi
+          gcloud run jobs update "$JOB" "${args[@]}"
+          echo "SCRAPE_JOB=${JOB}" >> "$GITHUB_ENV"
+
       - name: Summary
         run: |
           URL=$(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)')
@@ -341,5 +375,6 @@ jobs:
             echo "- URL: ${URL}"
             echo "- Image: \`${IMAGE}\`"
             echo "- Environment: ${APP_ENV}"
+            echo "- BBMP scrape job: ${SCRAPE_JOB:-not found, not updated}"
             echo "- Scheduler jobs, load-balancer route and IAM: smallTechOrg/infra (Terraform)"
           } >> "$GITHUB_STEP_SUMMARY"
