@@ -13,6 +13,7 @@ import org.smalltech.hashtaglocal_backend.entity.IssueActionEntity;
 import org.smalltech.hashtaglocal_backend.entity.IssueEntity;
 import org.smalltech.hashtaglocal_backend.mapper.IssueViewMapper;
 import org.smalltech.hashtaglocal_backend.model.GovPortalData;
+import org.smalltech.hashtaglocal_backend.model.Issue;
 import org.smalltech.hashtaglocal_backend.model.IssueActionApprovalStatus;
 import org.smalltech.hashtaglocal_backend.model.IssueActionModel;
 import org.smalltech.hashtaglocal_backend.model.IssueStatusModel;
@@ -38,15 +39,19 @@ public class IssueStoryService {
   public List<IssueStory> getStories(String localityHashtag) {
     LocalDateTime startDate = LocalDateTime.now().minusYears(2);
     List<IssueStatusModel> statuses = List.of(IssueStatusModel.RESOLVED, IssueStatusModel.OPEN);
+    // Imported issues follow the same rule as the feeds: under 6 months old and with a photo.
+    LocalDateTime importedSince =
+        LocalDateTime.now().minusMonths(IssueHomeQueryService.SHOW_IMPORTED_ISSUES_MONTHS);
 
     List<IssueEntity> candidates;
     if (localityHashtag != null && !localityHashtag.isBlank()) {
       candidates =
           issueRepository.findByStatusInAndCreatedAtAfterAndLocalityHashtagOrderByCreatedAtDesc(
-              statuses, startDate, localityHashtag);
+              statuses, startDate, importedSince, localityHashtag);
     } else {
       candidates =
-          issueRepository.findByStatusInAndCreatedAtAfterOrderByCreatedAtDesc(statuses, startDate);
+          issueRepository.findByStatusInAndCreatedAtAfterOrderByCreatedAtDesc(
+              statuses, startDate, importedSince);
     }
 
     // Pre-load portal data and verification flags for all candidates in two bulk queries
@@ -111,6 +116,14 @@ public class IssueStoryService {
     return ordered.stream().map(this::buildStory).toList();
   }
 
+  /** Who reported the issue: the platform for an imported issue, else our user. */
+  static String reportedBy(Issue issue) {
+    if (issue.getSourceAttribution() != null) {
+      return "Issue reported on " + issue.getSourceAttribution().getName();
+    }
+    return "Issue reported by " + issue.getUser().getUsername();
+  }
+
   private IssueStory buildStory(IssueEntity issueEntity) {
     IssueResponseData responseData = issueViewMapper.map(issueEntity);
     var issue = responseData.getIssue();
@@ -122,7 +135,7 @@ public class IssueStoryService {
         TimelineEvent.builder()
             .event("REPORTED")
             .timestamp(issueEntity.getCreatedAt())
-            .details("Issue reported by " + issue.getUser().getUsername())
+            .details(reportedBy(issue))
             .build());
 
     // 2. VERIFIED — earliest VERIFY action (use createdAt = when user submitted, not approvedAt)

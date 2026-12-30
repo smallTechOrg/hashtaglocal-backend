@@ -25,4 +25,10 @@ public class Issue {
   private String status;
   private int rank;
   private ViewerContext viewerContext;
+
+  /** Platform the issue was imported from (for example TYG); null for our own issues. */
+  private String source;
+
+  /** The credit to show for an imported issue (name, link, licence); null for our own issues. */
+  private SourceAttribution sourceAttribution;
 }
