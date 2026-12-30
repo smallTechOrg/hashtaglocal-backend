@@ -1,13 +1,16 @@
 package org.smalltech.hashtaglocal_backend.service.import_job;
 
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.dto.ImportStartedResponseDTO;
 import org.smalltech.hashtaglocal_backend.entity.DataDump;
 import org.smalltech.hashtaglocal_backend.entity.IssueImportJob;
+import org.smalltech.hashtaglocal_backend.job.JobLock;
 import org.smalltech.hashtaglocal_backend.model.IssueImportSource;
 import org.smalltech.hashtaglocal_backend.repository.DataDumpRepository;
 import org.smalltech.hashtaglocal_backend.repository.IssueImportJobRepository;
@@ -20,7 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
  * files for the platform, makes one import job for each, and runs the jobs one after another,
  * oldest file first, inside the request. On Cloud Run a request gets no CPU after its response, so
  * the jobs are not left to run in the background; a TYG file imports in seconds, well within the
- * request timeout.
+ * request timeout. {@link JobLock} keeps two imports of the same platform from running at once.
  */
 @Service
 @Slf4j
@@ -36,16 +39,19 @@ public class IssueImportService {
   private final DataDumpRepository dataDumpRepository;
   private final IssueSourceMappers mappers;
   private final IssueImportJobRunner jobRunner;
+  private final JobLock lock;
 
   public IssueImportService(
       IssueImportJobRepository jobRepository,
       DataDumpRepository dataDumpRepository,
       IssueSourceMappers mappers,
-      IssueImportJobRunner jobRunner) {
+      IssueImportJobRunner jobRunner,
+      JobLock lock) {
     this.jobRepository = jobRepository;
     this.dataDumpRepository = dataDumpRepository;
     this.mappers = mappers;
     this.jobRunner = jobRunner;
+    this.lock = lock;
   }
 
   /**
@@ -53,11 +59,28 @@ public class IssueImportService {
    * @throws IllegalStateException when an import for the platform is already running (409). An
    *     import that has stopped saving progress (see {@link #STUCK_AFTER}) is not running: its jobs
    *     are marked FAILED and their files are imported again by this call.
-   * @throws ResponseStatusException 404 when the platform has no new files
+   * @throws ResponseStatusException 404 when the platform has no new files; 503 when the database
+   *     cannot be reached to take the lock
    * @return the jobs once they have all run: COMPLETED when every job completed, else FAILED
    */
   public ImportStartedResponseDTO startImport(IssueImportSource source) {
     int mapperVersion = mappers.forSource(source).version();
+    AtomicReference<ImportStartedResponseDTO> result = new AtomicReference<>();
+    boolean ran;
+    try {
+      ran =
+          lock.runExclusive("import/" + source, () -> result.set(runImport(source, mapperVersion)));
+    } catch (SQLException e) {
+      throw new ResponseStatusException(
+          HttpStatus.SERVICE_UNAVAILABLE, "the database cannot be reached", e);
+    }
+    if (!ran) {
+      throw new IllegalStateException("an import for " + source + " is already running");
+    }
+    return result.get();
+  }
+
+  private ImportStartedResponseDTO runImport(IssueImportSource source, int mapperVersion) {
     failStuckImport(source);
     List<DataDump> files =
         dataDumpRepository.findBySourceAndStatusOrderByCreatedAtAsc(

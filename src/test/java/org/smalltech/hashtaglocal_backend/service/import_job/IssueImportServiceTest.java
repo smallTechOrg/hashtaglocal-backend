@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -21,6 +22,7 @@ import org.mockito.InOrder;
 import org.smalltech.hashtaglocal_backend.dto.ImportStartedResponseDTO;
 import org.smalltech.hashtaglocal_backend.entity.DataDump;
 import org.smalltech.hashtaglocal_backend.entity.IssueImportJob;
+import org.smalltech.hashtaglocal_backend.job.JobLock;
 import org.smalltech.hashtaglocal_backend.model.IssueImportSource;
 import org.smalltech.hashtaglocal_backend.repository.DataDumpRepository;
 import org.smalltech.hashtaglocal_backend.repository.IssueImportJobRepository;
@@ -33,11 +35,12 @@ class IssueImportServiceTest {
   private IssueImportJobRepository jobs;
   private DataDumpRepository dumps;
   private IssueImportJobRunner runner;
+  private JobLock lock;
   private IssueImportService service;
   private final List<IssueImportJob> savedJobs = new ArrayList<>();
 
   @BeforeEach
-  void setUp() {
+  void setUp() throws Exception {
     jobs = mock(IssueImportJobRepository.class);
     dumps = mock(DataDumpRepository.class);
     runner = mock(IssueImportJobRunner.class);
@@ -62,9 +65,17 @@ class IssueImportServiceTest {
         .when(runner)
         .run(anyLong());
     when(jobs.findAllById(any())).thenAnswer(inv -> List.copyOf(savedJobs));
+    // No other import holds the lock: the import runs.
+    lock = mock(JobLock.class);
+    when(lock.runExclusive(eq("import/TYG"), any()))
+        .thenAnswer(
+            inv -> {
+              inv.<Runnable>getArgument(1).run();
+              return true;
+            });
     service =
         new IssueImportService(
-            jobs, dumps, new IssueSourceMappers(List.of(new TygIssueMapper())), runner);
+            jobs, dumps, new IssueSourceMappers(List.of(new TygIssueMapper())), runner, lock);
   }
 
   private static DataDump file(long id) {
@@ -157,6 +168,18 @@ class IssueImportServiceTest {
     assertNotNull(stuck.getCompletedAt());
     assertEquals(1, response.getJobIds().size(), "a new job imports the file again");
     verify(runner).run(response.getJobIds().get(0));
+  }
+
+  @Test
+  void anImportStartedWhileAnotherHoldsTheLockIsAConflictAndRunsNothing() throws Exception {
+    when(lock.runExclusive(eq("import/TYG"), any())).thenReturn(false);
+
+    IllegalStateException e =
+        assertThrows(IllegalStateException.class, () -> service.startImport(IssueImportSource.TYG));
+
+    assertEquals("an import for TYG is already running", e.getMessage());
+    verify(jobs, never()).save(any());
+    verify(runner, never()).run(anyLong());
   }
 
   @Test
