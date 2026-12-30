@@ -19,6 +19,7 @@ import org.smalltech.hashtaglocal_backend.model.ViewerContext;
 import org.smalltech.hashtaglocal_backend.model.response.IssueResponseData;
 import org.smalltech.hashtaglocal_backend.repository.GovPortalRepository;
 import org.smalltech.hashtaglocal_backend.repository.IssueActionRepository;
+import org.smalltech.hashtaglocal_backend.service.ComplaintChannelService;
 import org.smalltech.hashtaglocal_backend.service.GCSService;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -50,6 +51,22 @@ public class IssueViewMapper {
   private final GovPortalRepository govPortalRepository;
   private final IssueActionRepository issueActionRepository;
   private final GCSService gcsService;
+  private final ComplaintChannelService complaintChannelService;
+
+  /**
+   * Maps an issue for its detail page: {@link #map(IssueEntity, Long)} plus the complaint channels
+   * of the issue's #locality ({@code escalation_channels}), which the app offers as "Escalate on
+   * WhatsApp". Lists leave them out.
+   */
+  public IssueResponseData mapDetail(IssueEntity entity, Long viewerUserId) {
+    IssueResponseData data = map(entity, viewerUserId);
+    org.smalltech.hashtaglocal_backend.entity.Location locEntity = entity.getLocation();
+    data.getIssue()
+        .setEscalationChannels(
+            complaintChannelService.channelsFor(
+                locEntity == null ? null : locEntity.getLocality(), entity.getType()));
+    return data;
+  }
 
   /** Maps an issue for an anonymous / unauthenticated viewer. Only approved media is included. */
   public IssueResponseData map(IssueEntity entity) {
