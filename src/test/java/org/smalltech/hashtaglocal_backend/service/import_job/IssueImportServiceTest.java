@@ -64,7 +64,14 @@ class IssueImportServiceTest {
             })
         .when(runner)
         .run(anyLong());
-    when(jobs.findAllById(any())).thenAnswer(inv -> List.copyOf(savedJobs));
+    when(jobs.findAllById(any()))
+        .thenAnswer(
+            inv -> {
+              Iterable<Long> wanted = inv.getArgument(0);
+              List<Long> wantedIds = new ArrayList<>();
+              wanted.forEach(wantedIds::add);
+              return savedJobs.stream().filter(j -> wantedIds.contains(j.getId())).toList();
+            });
     // No other import holds the lock: the import runs.
     lock = mock(JobLock.class);
     when(lock.runExclusive(eq("import/TYG"), any()))
@@ -132,29 +139,32 @@ class IssueImportServiceTest {
   }
 
   @Test
-  void aRunningImportForThePlatformIsAConflict() {
-    when(jobs.findBySourceAndStatus(IssueImportSource.TYG, IssueImportJob.JobStatus.RUNNING))
-        .thenReturn(List.of(runningJob(5L, java.time.LocalDateTime.now().minusMinutes(1))));
-
-    assertThrows(IllegalStateException.class, () -> service.startImport(IssueImportSource.TYG));
-    verify(jobs, never()).save(any());
-  }
-
-  @Test
-  void anImportStillWorkingThroughEarlierFilesIsAConflict() {
-    // One click, two files: the first job is saving progress, the second waits its turn.
+  void jobsLeftRunningByAnImportThatDiedAMinuteAgoAreFailedAtOnceNotAConflict() {
+    // An instance stopped mid-import a minute ago: its lock went with its connection, but its two
+    // jobs (one part-way, one waiting its turn) are still RUNNING. No other import holds the lock,
+    // so nothing is running: they are failed and their files imported again, with no wait.
     java.time.LocalDateTime now = java.time.LocalDateTime.now();
+    IssueImportJob partWay = runningJob(5L, now.minusMinutes(1));
+    IssueImportJob waiting = runningJob(6L, now.minusSeconds(5));
     when(jobs.findBySourceAndStatus(IssueImportSource.TYG, IssueImportJob.JobStatus.RUNNING))
-        .thenReturn(
-            List.of(runningJob(5L, now.minusSeconds(5)), runningJob(6L, now.minusHours(2))));
+        .thenReturn(List.of(partWay, waiting));
+    when(dumps.findBySourceAndStatusOrderByCreatedAtAsc(
+            IssueImportSource.TYG, DataDump.Status.UPLOADED))
+        .thenReturn(List.of(file(5L), file(6L)));
 
-    assertThrows(IllegalStateException.class, () -> service.startImport(IssueImportSource.TYG));
-    verify(jobs, never()).save(any());
+    ImportStartedResponseDTO response = service.startImport(IssueImportSource.TYG);
+
+    assertEquals(IssueImportJob.JobStatus.FAILED, partWay.getStatus());
+    assertEquals(IssueImportJob.JobStatus.FAILED, waiting.getStatus());
+    assertNotNull(partWay.getCompletedAt());
+    assertNotNull(waiting.getCompletedAt());
+    assertEquals(2, response.getJobIds().size(), "new jobs import both files again");
+    assertEquals(IssueImportJob.JobStatus.COMPLETED, response.getStatus());
   }
 
   @Test
-  void aStoppedImportIsMarkedFailedAndItsFileImportedAgain() {
-    IssueImportJob stuck = runningJob(5L, java.time.LocalDateTime.now().minusMinutes(31));
+  void aJobLeftRunningLongAgoIsMarkedFailedAndItsFileImportedAgain() {
+    IssueImportJob stuck = runningJob(5L, java.time.LocalDateTime.now().minusHours(3));
     when(jobs.findBySourceAndStatus(IssueImportSource.TYG, IssueImportJob.JobStatus.RUNNING))
         .thenReturn(List.of(stuck));
     // The stopped job's file was never marked done, so it is still a new file.

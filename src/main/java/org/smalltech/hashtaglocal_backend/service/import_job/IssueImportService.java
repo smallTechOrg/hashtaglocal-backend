@@ -1,7 +1,6 @@
 package org.smalltech.hashtaglocal_backend.service.import_job;
 
 import java.sql.SQLException;
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,12 +28,6 @@ import org.springframework.web.server.ResponseStatusException;
 @Slf4j
 public class IssueImportService {
 
-  /**
-   * A running import saves its job after every record. When none of a platform's RUNNING jobs has
-   * saved for this long, the import has stopped (for example the backend restarted mid-import).
-   */
-  static final Duration STUCK_AFTER = Duration.ofMinutes(30);
-
   private final IssueImportJobRepository jobRepository;
   private final DataDumpRepository dataDumpRepository;
   private final IssueSourceMappers mappers;
@@ -56,9 +49,10 @@ public class IssueImportService {
 
   /**
    * @throws IllegalArgumentException for a platform that cannot be imported (400)
-   * @throws IllegalStateException when an import for the platform is already running (409). An
-   *     import that has stopped saving progress (see {@link #STUCK_AFTER}) is not running: its jobs
-   *     are marked FAILED and their files are imported again by this call.
+   * @throws IllegalStateException when an import for the platform is already running (409): another
+   *     request holds the platform's lock. Jobs left RUNNING by an import that died (its instance
+   *     stopped mid-import) are not running: they are marked FAILED and their files are imported
+   *     again by this call.
    * @throws ResponseStatusException 404 when the platform has no new files; 503 when the database
    *     cannot be reached to take the lock
    * @return the jobs once they have all run: COMPLETED when every job completed, else FAILED
@@ -81,7 +75,7 @@ public class IssueImportService {
   }
 
   private ImportStartedResponseDTO runImport(IssueImportSource source, int mapperVersion) {
-    failStuckImport(source);
+    failAbandonedJobs(source);
     List<DataDump> files =
         dataDumpRepository.findBySourceAndStatusOrderByCreatedAtAsc(
             source, DataDump.Status.UPLOADED);
@@ -116,34 +110,29 @@ public class IssueImportService {
   }
 
   /**
-   * Refuses while an import for the platform is alive; marks the jobs of a stopped one FAILED. A
-   * stopped job's file was never marked IMPORTED or IMPORT_FAILED, so it is still UPLOADED and this
-   * import picks it up again (records already imported are updated, not duplicated).
+   * Called holding the platform's lock. Jobs are only made and run under that lock, and the
+   * database releases it when the request's connection dies, so a job still RUNNING now was left
+   * by an import that died mid-way (for example its instance was stopped). It is marked FAILED at
+   * once, with no waiting period. Its file was never marked IMPORTED or IMPORT_FAILED, so it is
+   * still UPLOADED and this import picks it up again (records already imported are skipped or
+   * updated, not duplicated).
    */
-  private void failStuckImport(IssueImportSource source) {
-    List<IssueImportJob> running =
+  private void failAbandonedJobs(IssueImportSource source) {
+    List<IssueImportJob> abandoned =
         jobRepository.findBySourceAndStatus(source, IssueImportJob.JobStatus.RUNNING);
-    if (running.isEmpty()) {
+    if (abandoned.isEmpty()) {
       return;
     }
     LocalDateTime now = LocalDateTime.now();
-    LocalDateTime aliveSince = now.minus(STUCK_AFTER);
-    boolean alive =
-        running.stream()
-            .anyMatch(j -> j.getUpdatedAt() != null && j.getUpdatedAt().isAfter(aliveSince));
-    if (alive) {
-      throw new IllegalStateException("an import for " + source + " is already running");
-    }
-    for (IssueImportJob job : running) {
+    for (IssueImportJob job : abandoned) {
       job.setStatus(IssueImportJob.JobStatus.FAILED);
       job.setCompletedAt(now);
       jobRepository.save(job);
     }
     log.warn(
-        "[IMPORT] {} import had stopped (no progress for {} min): jobs {} marked FAILED",
+        "[IMPORT] {} import had stopped before finishing: jobs {} marked FAILED",
         source,
-        STUCK_AFTER.toMinutes(),
-        running.stream().map(IssueImportJob::getId).toList());
+        abandoned.stream().map(IssueImportJob::getId).toList());
   }
 
   private void runSafely(Long jobId) {
