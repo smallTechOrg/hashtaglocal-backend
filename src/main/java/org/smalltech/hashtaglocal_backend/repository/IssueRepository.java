@@ -55,20 +55,22 @@ public interface IssueRepository extends JpaRepository<IssueEntity, Long> {
 
   @EntityGraph(attributePaths = {"userEntity", "location", "location.locality"})
   @Query(
-      "SELECT i FROM IssueEntity i WHERE (i.status IN :statuses OR (i.status = org.smalltech.hashtaglocal_backend.model.IssueStatusModel.ONHOLD AND i.userEntity.id = :ownerUserId)) AND i.createdAt >= :startDate ORDER BY i.createdAt DESC")
+      "SELECT i FROM IssueEntity i WHERE (i.status IN :statuses OR (i.status = org.smalltech.hashtaglocal_backend.model.IssueStatusModel.ONHOLD AND i.userEntity.id = :ownerUserId)) AND i.createdAt >= :startDate AND (i.source IS NULL OR (i.createdAt >= :importedSince AND EXISTS (SELECT a FROM IssueActionEntity a WHERE a.issueEntity = i AND a.media IS NOT NULL))) ORDER BY i.createdAt DESC")
   List<IssueEntity> findByStatusInOrOnholdOwnedAndCreatedAtAfterOrderByCreatedAtDesc(
       @Param("statuses") List<IssueStatusModel> statuses,
       @Param("ownerUserId") Long ownerUserId,
-      @Param("startDate") LocalDateTime startDate);
+      @Param("startDate") LocalDateTime startDate,
+      @Param("importedSince") LocalDateTime importedSince);
 
   @EntityGraph(attributePaths = {"userEntity", "location", "location.locality"})
   @Query(
-      "SELECT i FROM IssueEntity i WHERE (i.status IN :statuses OR (i.status = org.smalltech.hashtaglocal_backend.model.IssueStatusModel.ONHOLD AND i.userEntity.id = :ownerUserId)) AND i.createdAt >= :startDate AND LOWER(i.location.locality.hashtag) = LOWER(:localityHashtag) ORDER BY i.createdAt DESC")
+      "SELECT i FROM IssueEntity i WHERE (i.status IN :statuses OR (i.status = org.smalltech.hashtaglocal_backend.model.IssueStatusModel.ONHOLD AND i.userEntity.id = :ownerUserId)) AND i.createdAt >= :startDate AND (i.source IS NULL OR (i.createdAt >= :importedSince AND EXISTS (SELECT a FROM IssueActionEntity a WHERE a.issueEntity = i AND a.media IS NOT NULL))) AND LOWER(i.location.locality.hashtag) = LOWER(:localityHashtag) ORDER BY i.createdAt DESC")
   List<IssueEntity>
       findByStatusInOrOnholdOwnedAndCreatedAtAfterAndLocalityHashtagOrderByCreatedAtDesc(
           @Param("statuses") List<IssueStatusModel> statuses,
           @Param("ownerUserId") Long ownerUserId,
           @Param("startDate") LocalDateTime startDate,
+          @Param("importedSince") LocalDateTime importedSince,
           @Param("localityHashtag") String localityHashtag);
 
   @Query(
@@ -77,6 +79,8 @@ public interface IssueRepository extends JpaRepository<IssueEntity, Long> {
               + "INNER JOIN locations l ON i.location_id = l.id "
               + "WHERE (i.status IN :statuses OR (i.status = 'ONHOLD' AND i.user_id = :ownerUserId)) "
               + "AND i.created_at >= :startDate "
+              + "AND (i.source IS NULL OR (i.created_at >= :importedSince "
+              + "AND EXISTS (SELECT 1 FROM issue_actions a WHERE a.issue_id = i.id AND a.media_id IS NOT NULL))) "
               + "AND ST_DWithin(l.point::geography, ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography, :radiusMeters) "
               + "ORDER BY i.created_at DESC",
       nativeQuery = true)
@@ -84,6 +88,7 @@ public interface IssueRepository extends JpaRepository<IssueEntity, Long> {
       @Param("statuses") List<String> statuses,
       @Param("ownerUserId") Long ownerUserId,
       @Param("startDate") LocalDateTime startDate,
+      @Param("importedSince") LocalDateTime importedSince,
       @Param("lat") double lat,
       @Param("lng") double lng,
       @Param("radiusMeters") double radiusMeters);
