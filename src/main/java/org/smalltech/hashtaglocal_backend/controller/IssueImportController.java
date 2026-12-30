@@ -11,6 +11,7 @@ import org.smalltech.hashtaglocal_backend.dto.ImportPlatformDTO;
 import org.smalltech.hashtaglocal_backend.dto.ImportStartedResponseDTO;
 import org.smalltech.hashtaglocal_backend.dto.IssueImportStatusDTO;
 import org.smalltech.hashtaglocal_backend.entity.IssueImportJob;
+import org.smalltech.hashtaglocal_backend.exception.ApiErrorResponse;
 import org.smalltech.hashtaglocal_backend.model.IssueImportSource;
 import org.smalltech.hashtaglocal_backend.repository.IssueImportJobRepository;
 import org.smalltech.hashtaglocal_backend.repository.IssueImportStatusRepository;
@@ -18,6 +19,7 @@ import org.smalltech.hashtaglocal_backend.service.import_job.DataDumpService;
 import org.smalltech.hashtaglocal_backend.service.import_job.IssueImportService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -46,6 +48,32 @@ public class IssueImportController {
         .toList();
   }
 
+  /**
+   * The importer's 404 / 422 errors (no new files, file not in GCS yet, unknown job) carry their
+   * reason in the same body as the other API errors, so the Ops page can show it. Spring's default
+   * body leaves the reason out.
+   */
+  @ExceptionHandler(ResponseStatusException.class)
+  public ResponseEntity<ApiErrorResponse> handleStatus(ResponseStatusException ex) {
+    String message = ex.getReason() != null ? ex.getReason() : ex.getStatusCode().toString();
+    HttpStatus status = HttpStatus.resolve(ex.getStatusCode().value());
+    String type = status != null ? status.name() : String.valueOf(ex.getStatusCode().value());
+    return ResponseEntity.status(ex.getStatusCode())
+        .body(
+            ApiErrorResponse.builder()
+                .error(
+                    ApiErrorResponse.ErrorEnvelope.builder()
+                        .message(message)
+                        .errors(
+                            List.of(
+                                ApiErrorResponse.ApiError.builder()
+                                    .type(type)
+                                    .message(message)
+                                    .build()))
+                        .build())
+                .build());
+  }
+
   /** Part 1: ask for an upload link. */
   @PostMapping("/issues/import/dumps/upload-url")
   public DumpUploadUrlResponseDTO uploadUrl(@Valid @RequestBody DumpUploadUrlRequestDTO request) {
@@ -68,7 +96,8 @@ public class IssueImportController {
   @PostMapping("/issues/import/dumps/{source}/import")
   public ResponseEntity<ImportStartedResponseDTO> importDumps(
       @PathVariable IssueImportSource source) {
-    return ResponseEntity.status(HttpStatus.ACCEPTED).body(issueImportService.startImport(source));
+    // The jobs run inside this request (no CPU after the response on Cloud Run): 200 when done.
+    return ResponseEntity.ok(issueImportService.startImport(source));
   }
 
   /** Access pattern "find all import jobs for a platform": the runs of a platform, newest first. */

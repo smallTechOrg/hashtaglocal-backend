@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -151,6 +152,82 @@ class IssueRecordImporterTest {
     assertEquals("edited by our users", existing.getDescription());
     verify(locations, never()).save(any());
     assertEquals(ImportStatus.UPDATED, savedStatus().getImportStatus());
+  }
+
+  private IssueEntity importedBefore(IssueStatusModel ours, JsonNode lastRecord) {
+    IssueEntity existing =
+        IssueEntity.builder()
+            .id(41L)
+            .status(ours)
+            .type(IssueTypeModel.WASTE)
+            .location(Location.builder().build())
+            .build();
+    when(importedIssues.findBySourceAndSourceIssueId(IssueImportSource.TYG, "TYG-7"))
+        .thenReturn(
+            Optional.of(
+                ImportedIssue.builder()
+                    .source(IssueImportSource.TYG)
+                    .sourceIssueId("TYG-7")
+                    .data(lastRecord.toString())
+                    .issue(existing)
+                    .build()));
+    return existing;
+  }
+
+  @Test
+  void aRecordWithNoChangeSinceTheLastImportIsSkippedAndChangesNothing() throws Exception {
+    JsonNode same = record("waiting", "2026-11-02", "12.9");
+    importedBefore(IssueStatusModel.OPEN, same);
+
+    ImportStatus result = importer.importRecord(job, mapper, same, SINCE);
+
+    assertEquals(ImportStatus.SKIPPED, result);
+    assertEquals("no change since the last import", savedStatus().getErrorMessage());
+    verify(issues, never()).save(any());
+    verify(importedIssues, never()).save(any());
+  }
+
+  @Test
+  void anAdminsRejectedOrOnHoldIsNeverReplacedByThePlatform() throws Exception {
+    for (IssueStatusModel ours : List.of(IssueStatusModel.REJECTED, IssueStatusModel.ONHOLD)) {
+      setUp();
+      IssueEntity existing = importedBefore(ours, record("waiting", "2026-11-02", "12.9"));
+
+      ImportStatus result =
+          importer.importRecord(job, mapper, record("cleaned", "2026-11-02", "12.9"), SINCE);
+
+      assertEquals(ImportStatus.UPDATED, result, "the record is saved");
+      assertEquals(ours, existing.getStatus(), "our status stays");
+      assertEquals("kept our status " + ours, savedStatus().getErrorMessage());
+      verify(issues, never()).save(any());
+    }
+  }
+
+  @Test
+  void ourStatusStaysWhenThePlatformDidNotChangeItsStatus() throws Exception {
+    // Our users resolved it; the platform still lists it as waiting, but another field changed.
+    IssueEntity existing =
+        importedBefore(IssueStatusModel.RESOLVED, record("waiting", "2026-11-02", "12.9"));
+
+    ImportStatus result =
+        importer.importRecord(job, mapper, record("waiting", "2026-11-02", "12.95"), SINCE);
+
+    assertEquals(ImportStatus.UPDATED, result);
+    assertEquals(IssueStatusModel.RESOLVED, existing.getStatus());
+    verify(issues, never()).save(any());
+  }
+
+  @Test
+  void aStatusThePlatformChangedIsApplied() throws Exception {
+    IssueEntity existing =
+        importedBefore(IssueStatusModel.OPEN, record("waiting", "2026-11-02", "12.9"));
+
+    ImportStatus result =
+        importer.importRecord(job, mapper, record("cleaned", "2026-11-02", "12.9"), SINCE);
+
+    assertEquals(ImportStatus.UPDATED, result);
+    assertEquals(IssueStatusModel.RESOLVED, existing.getStatus());
+    assertNull(savedStatus().getErrorMessage());
   }
 
   @Test

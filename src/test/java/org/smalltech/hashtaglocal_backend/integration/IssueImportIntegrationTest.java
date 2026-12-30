@@ -125,14 +125,14 @@ class IssueImportIntegrationTest {
         DataDump.Status.IMPORTED,
         dumpRepository.findById(first.getDataDumpIds().get(0)).orElseThrow().getStatus());
 
-    // The same file again: every issue it created is updated, none is added.
+    // The same file again: nothing changed, so every record is skipped and none is added.
     IssueImportJob second =
         importOnly(IssueImportSource.TYG, "gs://local/dumps/TYG/run2.json", file);
 
     assertEquals(IssueImportJob.JobStatus.COMPLETED, second.getStatus());
     assertEquals(0, second.getSuccessCount(), "no new issue on re-import");
-    assertEquals(first.getSuccessCount(), second.getUpdatedCount());
-    assertEquals(first.getSkippedCount(), second.getSkippedCount());
+    assertEquals(0, second.getUpdatedCount(), "nothing changed since the last import");
+    assertEquals(343, second.getSkippedCount());
     assertEquals(created, issueRepository.count() - issuesBefore, "no duplicate issues");
 
     assertEquals(

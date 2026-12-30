@@ -153,4 +153,45 @@ class IssueRepositoryImportedIssuesTest {
             .toList();
     assertEquals(List.of(importedRecent, ownOld), ids);
   }
+
+  @Test
+  void storiesHideImportedIssuesOlderThanSixMonthsOrWithoutAPhoto() {
+    List<Long> all =
+        issueRepository
+            .findByStatusInAndCreatedAtAfterOrderByCreatedAtDesc(
+                List.of(IssueStatusModel.OPEN), SINCE, importedSince)
+            .stream()
+            .map(IssueEntity::getId)
+            .filter(this::createdHere)
+            .toList();
+    assertEquals(List.of(importedRecent, ownOld), all);
+
+    List<Long> inLocality =
+        issueRepository
+            .findByStatusInAndCreatedAtAfterAndLocalityHashtagOrderByCreatedAtDesc(
+                List.of(IssueStatusModel.OPEN), SINCE, importedSince, "#ImportTest")
+            .stream()
+            .map(IssueEntity::getId)
+            .filter(this::createdHere)
+            .toList();
+    assertEquals(List.of(importedRecent, ownOld), inLocality);
+  }
+
+  @Test
+  void metricsCountOnlyOurUsersReports() {
+    LocalDateTime start = now.minusMonths(9);
+    List<Long> reported =
+        issueRepository.findReportedBetween(start, now).stream()
+            .map(IssueEntity::getId)
+            .filter(this::createdHere)
+            .toList();
+    assertEquals(List.of(ownOld), reported, "imported issues are not 'reported'");
+
+    long before = issueRepository.countReportedBetween(start, now);
+    save(
+        locationRepository.findAll().get(0),
+        IssueImportSource.TYG,
+        now.minusDays(1)); // one more imported issue
+    assertEquals(before, issueRepository.countReportedBetween(start, now));
+  }
 }

@@ -5,7 +5,7 @@ import lombok.Builder;
 import lombok.Value;
 import org.smalltech.hashtaglocal_backend.entity.IssueImportJob;
 
-/** Import has started: one job for each new file, run oldest first. */
+/** The import's result: one job for each new file, run oldest first, and how they ended. */
 @Value
 @Builder
 public class ImportStartedResponseDTO {

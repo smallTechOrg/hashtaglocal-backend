@@ -1,9 +1,12 @@
 package org.smalltech.hashtaglocal_backend.service.import_job;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
+import java.util.EnumSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.entity.ImportedIssue;
@@ -18,6 +21,7 @@ import org.smalltech.hashtaglocal_backend.entity.MediaEntity;
 import org.smalltech.hashtaglocal_backend.model.IssueActionApprovalStatus;
 import org.smalltech.hashtaglocal_backend.model.IssueActionModel;
 import org.smalltech.hashtaglocal_backend.model.IssueImportSource;
+import org.smalltech.hashtaglocal_backend.model.IssueStatusModel;
 import org.smalltech.hashtaglocal_backend.model.MediaTypeModel;
 import org.smalltech.hashtaglocal_backend.repository.ImportedIssueRepository;
 import org.smalltech.hashtaglocal_backend.repository.IssueActionRepository;
@@ -44,8 +48,11 @@ import org.springframework.web.client.RestTemplate;
  *
  * <ul>
  *   <li>FAILED: the record cannot be converted (no id, unknown status, bad number or date).
- *   <li>SKIPPED: no date, older than 6 months, no location, or outside our localities.
- *   <li>UPDATED: imported before; only the issue's status changes, so our users' changes stay.
+ *   <li>SKIPPED: no date, older than 6 months, no location, outside our localities, or imported
+ *       before with nothing changed since.
+ *   <li>UPDATED: imported before and the record changed. The issue's status follows the platform
+ *       only when the platform changed its status since the last import, and never over a REJECTED
+ *       or ONHOLD set on our side. Nothing else on the issue changes, so our users' changes stay.
  *   <li>SUCCESS: a new issue, with no user, its location and locality, and the platform's photo.
  * </ul>
  */
@@ -55,6 +62,12 @@ import org.springframework.web.client.RestTemplate;
 public class IssueRecordImporter {
 
   static final int DESCRIPTION_MAX = 1000;
+
+  /** Statuses set on our side (by an admin) that a platform's status never replaces. */
+  static final Set<IssueStatusModel> KEPT_STATUSES =
+      EnumSet.of(IssueStatusModel.REJECTED, IssueStatusModel.ONHOLD);
+
+  private static final ObjectMapper JSON = new ObjectMapper();
   static final int ERROR_MAX = 2000;
 
   private final ImportedIssueRepository importedIssueRepository;
@@ -85,7 +98,7 @@ public class IssueRecordImporter {
       MappedIssue issue = mapper.map(record);
       status.setSourceIssueId(issue.sourceIssueId());
       status.setSourceCreatedAt(issue.createdAt());
-      apply(status, source, issue, record, importSince);
+      apply(status, mapper, issue, record, importSince);
     } catch (IllegalArgumentException e) {
       result(status, ImportStatus.FAILED, e.getMessage());
     }
@@ -96,10 +109,11 @@ public class IssueRecordImporter {
 
   private void apply(
       IssueImportStatus status,
-      IssueImportSource source,
+      IssueSourceMapper mapper,
       MappedIssue mapped,
       JsonNode record,
       LocalDateTime importSince) {
+    IssueImportSource source = mapper.source();
     if (mapped.createdAt() == null) {
       result(status, ImportStatus.SKIPPED, "no date");
       return;
@@ -112,15 +126,7 @@ public class IssueRecordImporter {
     Optional<ImportedIssue> existing =
         importedIssueRepository.findBySourceAndSourceIssueId(source, mapped.sourceIssueId());
     if (existing.isPresent() && existing.get().getIssue() != null) {
-      ImportedIssue imported = existing.get();
-      IssueEntity issue = imported.getIssue();
-      issue.setStatus(mapped.status());
-      issue.setUpdatedAt(LocalDateTime.now());
-      issueRepository.save(issue);
-      imported.setData(record.toString());
-      importedIssueRepository.save(imported);
-      status.setIssue(issue);
-      result(status, ImportStatus.UPDATED, null);
+      update(status, mapper, mapped, record, existing.get());
       return;
     }
 
@@ -158,6 +164,64 @@ public class IssueRecordImporter {
             "[IMPORT] {} {}: photo not copied: {}", source, mapped.sourceIssueId(), e.getMessage());
         status.setErrorMessage(truncate("photo not copied: " + e.getMessage(), ERROR_MAX));
       }
+    }
+  }
+
+  /** A record imported before: see the class doc for what changes. */
+  private void update(
+      IssueImportStatus status,
+      IssueSourceMapper mapper,
+      MappedIssue mapped,
+      JsonNode record,
+      ImportedIssue imported) {
+    IssueEntity issue = imported.getIssue();
+    status.setIssue(issue);
+    if (record.equals(readJson(imported.getData()))) {
+      result(status, ImportStatus.SKIPPED, "no change since the last import");
+      return;
+    }
+    IssueStatusModel platformBefore = platformStatus(mapper, imported.getData());
+    imported.setData(record.toString());
+    importedIssueRepository.save(imported);
+
+    String note = null;
+    if (platformBefore != mapped.status()) {
+      if (KEPT_STATUSES.contains(issue.getStatus())) {
+        note = "kept our status " + issue.getStatus();
+      } else if (issue.getStatus() != mapped.status()) {
+        issue.setStatus(mapped.status());
+        issue.setUpdatedAt(LocalDateTime.now());
+        issueRepository.save(issue);
+      }
+    }
+    result(status, ImportStatus.UPDATED, note);
+  }
+
+  /**
+   * The record saved last time, or null when it can't be read. Compared as JSON, not as text:
+   * Postgres jsonb stores it with its own key order and spacing.
+   */
+  private static JsonNode readJson(String data) {
+    if (data == null) {
+      return null;
+    }
+    try {
+      return JSON.readTree(data);
+    } catch (Exception e) {
+      return null;
+    }
+  }
+
+  /** The platform's status in the record saved last time, or null when it can't be read. */
+  private static IssueStatusModel platformStatus(IssueSourceMapper mapper, String data) {
+    JsonNode old = readJson(data);
+    if (old == null) {
+      return null;
+    }
+    try {
+      return mapper.map(old).status();
+    } catch (Exception e) {
+      return null;
     }
   }
 

@@ -39,15 +39,19 @@ public class IssueStoryService {
   public List<IssueStory> getStories(String localityHashtag) {
     LocalDateTime startDate = LocalDateTime.now().minusYears(2);
     List<IssueStatusModel> statuses = List.of(IssueStatusModel.RESOLVED, IssueStatusModel.OPEN);
+    // Imported issues follow the same rule as the feeds: under 6 months old and with a photo.
+    LocalDateTime importedSince =
+        LocalDateTime.now().minusMonths(IssueHomeQueryService.SHOW_IMPORTED_ISSUES_MONTHS);
 
     List<IssueEntity> candidates;
     if (localityHashtag != null && !localityHashtag.isBlank()) {
       candidates =
           issueRepository.findByStatusInAndCreatedAtAfterAndLocalityHashtagOrderByCreatedAtDesc(
-              statuses, startDate, localityHashtag);
+              statuses, startDate, importedSince, localityHashtag);
     } else {
       candidates =
-          issueRepository.findByStatusInAndCreatedAtAfterOrderByCreatedAtDesc(statuses, startDate);
+          issueRepository.findByStatusInAndCreatedAtAfterOrderByCreatedAtDesc(
+              statuses, startDate, importedSince);
     }
 
     // Pre-load portal data and verification flags for all candidates in two bulk queries

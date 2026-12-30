@@ -4,7 +4,6 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.Executor;
 import lombok.extern.slf4j.Slf4j;
 import org.smalltech.hashtaglocal_backend.dto.ImportStartedResponseDTO;
 import org.smalltech.hashtaglocal_backend.entity.DataDump;
@@ -12,16 +11,16 @@ import org.smalltech.hashtaglocal_backend.entity.IssueImportJob;
 import org.smalltech.hashtaglocal_backend.model.IssueImportSource;
 import org.smalltech.hashtaglocal_backend.repository.DataDumpRepository;
 import org.smalltech.hashtaglocal_backend.repository.IssueImportJobRepository;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Import data (tech design, API design Part 3): Ops clicks Import TYG. The backend finds all new
- * files for the platform, makes one import job for each, answers "Import has started", and runs the
- * jobs one after another, oldest file first.
+ * files for the platform, makes one import job for each, and runs the jobs one after another,
+ * oldest file first, inside the request. On Cloud Run a request gets no CPU after its response, so
+ * the jobs are not left to run in the background; a TYG file imports in seconds, well within the
+ * request timeout.
  */
 @Service
 @Slf4j
@@ -37,19 +36,16 @@ public class IssueImportService {
   private final DataDumpRepository dataDumpRepository;
   private final IssueSourceMappers mappers;
   private final IssueImportJobRunner jobRunner;
-  private final Executor executor;
 
   public IssueImportService(
       IssueImportJobRepository jobRepository,
       DataDumpRepository dataDumpRepository,
       IssueSourceMappers mappers,
-      IssueImportJobRunner jobRunner,
-      @Autowired(required = false) @Qualifier("applicationTaskExecutor") Executor executor) {
+      IssueImportJobRunner jobRunner) {
     this.jobRepository = jobRepository;
     this.dataDumpRepository = dataDumpRepository;
     this.mappers = mappers;
     this.jobRunner = jobRunner;
-    this.executor = executor;
   }
 
   /**
@@ -58,6 +54,7 @@ public class IssueImportService {
    *     import that has stopped saving progress (see {@link #STUCK_AFTER}) is not running: its jobs
    *     are marked FAILED and their files are imported again by this call.
    * @throws ResponseStatusException 404 when the platform has no new files
+   * @return the jobs once they have all run: COMPLETED when every job completed, else FAILED
    */
   public ImportStartedResponseDTO startImport(IssueImportSource source) {
     int mapperVersion = mappers.forSource(source).version();
@@ -84,15 +81,14 @@ public class IssueImportService {
     }
     log.info("[IMPORT] {} import started: {} files, jobs {}", source, files.size(), jobIds);
 
-    Runnable runAll = () -> jobIds.forEach(this::runSafely);
-    if (executor == null) {
-      runAll.run();
-    } else {
-      executor.execute(runAll);
-    }
+    jobIds.forEach(this::runSafely);
+
+    boolean allCompleted =
+        jobRepository.findAllById(jobIds).stream()
+            .allMatch(j -> j.getStatus() == IssueImportJob.JobStatus.COMPLETED);
     return ImportStartedResponseDTO.builder()
         .jobIds(jobIds)
-        .status(IssueImportJob.JobStatus.RUNNING)
+        .status(allCompleted ? IssueImportJob.JobStatus.COMPLETED : IssueImportJob.JobStatus.FAILED)
         .build();
   }
 

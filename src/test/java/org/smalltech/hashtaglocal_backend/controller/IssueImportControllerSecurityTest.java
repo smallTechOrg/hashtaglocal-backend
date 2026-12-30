@@ -34,9 +34,11 @@ import org.smalltech.hashtaglocal_backend.service.import_job.IssueImportService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.server.ResponseStatusException;
 
 /** The issue importer endpoints are for Ops only (tech design, API design: admin only). */
 @WebMvcTest(IssueImportController.class)
@@ -69,7 +71,7 @@ class IssueImportControllerSecurityTest {
         .thenReturn(
             ImportStartedResponseDTO.builder()
                 .jobIds(List.of(11L, 12L))
-                .status(IssueImportJob.JobStatus.RUNNING)
+                .status(IssueImportJob.JobStatus.COMPLETED)
                 .build());
   }
 
@@ -121,11 +123,21 @@ class IssueImportControllerSecurityTest {
   }
 
   @Test
-  void adminsStartAnImportAndGetAccepted() throws Exception {
+  void adminsRunAnImportAndGetItsResult() throws Exception {
     mvc.perform(post(IMPORT).header("Authorization", "Bearer admin-token"))
-        .andExpect(status().isAccepted())
+        .andExpect(status().isOk())
         .andExpect(jsonPath("$.job_ids[0]").value(11))
-        .andExpect(jsonPath("$.status").value("RUNNING"));
+        .andExpect(jsonPath("$.status").value("COMPLETED"));
+  }
+
+  @Test
+  void importErrorsCarryTheirReasonForTheOpsPage() throws Exception {
+    when(issueImportService.startImport(IssueImportSource.TYG))
+        .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "no new files for TYG"));
+
+    mvc.perform(post(IMPORT).header("Authorization", "Bearer admin-token"))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.error.message").value("no new files for TYG"));
   }
 
   @Test
@@ -159,7 +171,8 @@ class IssueImportControllerSecurityTest {
     when(jobRepository.findById(404L)).thenReturn(Optional.empty());
 
     mvc.perform(get("/admin/issues/import/404").header("Authorization", "Bearer admin-token"))
-        .andExpect(status().isNotFound());
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.error.message").value("job not found: 404"));
   }
 
   @Test

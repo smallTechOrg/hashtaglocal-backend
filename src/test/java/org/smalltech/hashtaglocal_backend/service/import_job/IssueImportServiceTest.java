@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -48,10 +50,21 @@ class IssueImportServiceTest {
               savedJobs.add(job);
               return job;
             });
-    // No executor: the jobs run inline, so the test can check them.
+    // The runner completes each job it runs; the service reads the jobs back for the result.
+    doAnswer(
+            inv -> {
+              Long id = inv.getArgument(0);
+              savedJobs.stream()
+                  .filter(j -> j.getId().equals(id))
+                  .forEach(j -> j.setStatus(IssueImportJob.JobStatus.COMPLETED));
+              return null;
+            })
+        .when(runner)
+        .run(anyLong());
+    when(jobs.findAllById(any())).thenAnswer(inv -> List.copyOf(savedJobs));
     service =
         new IssueImportService(
-            jobs, dumps, new IssueSourceMappers(List.of(new TygIssueMapper())), runner, null);
+            jobs, dumps, new IssueSourceMappers(List.of(new TygIssueMapper())), runner);
   }
 
   private static DataDump file(long id) {
@@ -71,7 +84,10 @@ class IssueImportServiceTest {
     ImportStartedResponseDTO response = service.startImport(IssueImportSource.TYG);
 
     assertEquals(List.of(101L, 102L, 103L), response.getJobIds());
-    assertEquals(IssueImportJob.JobStatus.RUNNING, response.getStatus());
+    assertEquals(
+        IssueImportJob.JobStatus.COMPLETED,
+        response.getStatus(),
+        "the jobs have run when the response comes back");
     assertEquals(List.of(7L), savedJobs.get(0).getDataDumpIds());
     assertEquals(List.of(8L), savedJobs.get(1).getDataDumpIds());
     assertEquals(List.of(9L), savedJobs.get(2).getDataDumpIds());
