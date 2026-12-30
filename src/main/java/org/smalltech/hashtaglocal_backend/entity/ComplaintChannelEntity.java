@@ -27,10 +27,10 @@ import org.smalltech.hashtaglocal_backend.model.enums.ComplaintPlatform;
 /**
  * Where a city's civic body takes complaints: a WhatsApp number, an X handle or an email. The issue
  * page offers the channels of the issue's city. Edited on the Ops Dashboard. Created by {@code
- * db/migration/V18__complaint_channels.sql}.
+ * db/migration/V22__complaint_channels.sql}.
  */
 @Entity
-// Same name as the unique index V18 creates: where Flyway made it, Hibernate finds it by name and
+// Same name as the unique index V22 creates: where Flyway made it, Hibernate finds it by name and
 // leaves it; where Flyway is off (local runs, tests), Hibernate creates it.
 @Table(
     name = "complaint_channels",
